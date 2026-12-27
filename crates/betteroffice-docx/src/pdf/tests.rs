@@ -646,6 +646,49 @@ fn pdf_tracked_changes_use_word_appearance_without_paragraph_marks() {
     assert_ne!(inserted.1.to_ascii_lowercase(), "#000000");
 }
 
+#[cfg(feature = "fonts-latin")]
+#[test]
+fn pdf_single_spacing_uses_requested_family_line_metrics() {
+    let text = "word ".repeat(40);
+    let paragraph = format!(
+        r#"<w:p><w:pPr><w:spacing w:line="240" w:lineRule="auto"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii="Lucida Sans Unicode" w:hAnsi="Lucida Sans Unicode"/><w:sz w:val="22"/></w:rPr><w:t xml:space="preserve">{text}</w:t></w:r></w:p>"#
+    );
+    let body = paragraph.repeat(3);
+    let parts = [
+        ("[Content_Types].xml", r#"<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>"#.to_owned()),
+        ("_rels/.rels", r#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="doc" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>"#.to_owned()),
+        ("word/document.xml", format!(r#"<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>{body}<w:sectPr><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:top="720" w:right="720" w:bottom="720" w:left="720"/></w:sectPr></w:body></w:document>"#)),
+    ];
+    let parts: Vec<_> = parts
+        .into_iter()
+        .map(|(name, xml)| (name.to_owned(), xml.into_bytes()))
+        .collect();
+    let bytes = ooxml_opc::rezip_parts(&parts).unwrap();
+    let document = Document::open(&bytes).unwrap();
+    let baselines = document
+        .with_pdf_display_list(&PdfOptions::default(), |list, _, _| {
+            let mut ys: Vec<f64> = list.pages[0]
+                .primitives
+                .iter()
+                .filter_map(|primitive| match primitive {
+                    Primitive::Text(run) => run.baseline_y.as_f64(),
+                    Primitive::GlyphRun(run) => run.glyphs.first().map(|glyph| glyph.y),
+                    _ => None,
+                })
+                .collect();
+            ys.sort_by(f64::total_cmp);
+            ys.dedup_by(|a, b| (*a - *b).abs() < 0.5);
+            Ok(ys)
+        })
+        .unwrap();
+    assert!(baselines.len() >= 3, "lines missing: {baselines:?}");
+    let pitch_pt = (baselines[1] - baselines[0]) * 72.0 / 96.0;
+    assert!(
+        (16.4..17.4).contains(&pitch_pt),
+        "Lucida Sans Unicode single spacing pitch {pitch_pt:.2}pt, expected about 16.9pt"
+    );
+}
+
 #[test]
 fn pdf_tracked_insertion_keeps_hyperlink_field_result() {
     let body = concat!(
