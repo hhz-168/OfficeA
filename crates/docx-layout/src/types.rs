@@ -1102,6 +1102,9 @@ pub struct TableBlock {
     /// enlarge an autofit column past another cell's stated width.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub autofit_to_first_fixed_width_cell: Option<bool>,
+    /// `w:tblCellSpacing` in px: separate-borders gap around every cell.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cell_spacing: Option<f64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cell_margin_left: Option<f64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1784,6 +1787,7 @@ impl PartialEq for TableBlock {
             floating: _,
             compatibility_mode: _,
             autofit_to_first_fixed_width_cell: _,
+            cell_spacing: _,
             cell_margin_left: _,
             cell_margin_right: _,
             gridlines: _,
@@ -1810,6 +1814,7 @@ impl PartialEq for TableBlock {
             && self.floating == other.floating
             && self.compatibility_mode == other.compatibility_mode
             && self.autofit_to_first_fixed_width_cell == other.autofit_to_first_fixed_width_cell
+            && self.cell_spacing == other.cell_spacing
             && self.cell_margin_left == other.cell_margin_left
             && self.cell_margin_right == other.cell_margin_right
             && self.gridlines == other.gridlines

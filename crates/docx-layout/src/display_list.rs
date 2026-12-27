@@ -2477,6 +2477,8 @@ pub(crate) struct TableBlockIn {
     #[serde(default)]
     compatibility_mode: Option<u8>,
     #[serde(default)]
+    cell_spacing: Option<f64>,
+    #[serde(default)]
     cell_margin_left: Option<f64>,
     #[serde(default)]
     caption: Option<String>,
@@ -12484,14 +12486,20 @@ struct GridCell {
 fn compute_cell_grid(block: &TableBlockIn, column_widths: &[f64]) -> Vec<GridCell> {
     // rtl tables (`w:bidiVisual`) mirror x so logical column 0 lands rightmost
     let bidi = block.bidi == Some(true);
-    let table_width: f64 = column_widths.iter().sum();
+    let spacing = block
+        .cell_spacing
+        .filter(|spacing| spacing.is_finite() && *spacing > 0.0)
+        .unwrap_or(0.0);
+    let table_width: f64 =
+        column_widths.iter().sum::<f64>() + spacing * (column_widths.len() + 1) as f64;
 
-    // `column_x[c]` is the width left of column `c`; a column past the grid has none
+    // `column_x[c]` is the left edge of column `c`'s cell box, past the
+    // cell-spacing gap; a column past the grid has none
     let mut column_x = Vec::with_capacity(column_widths.len() + 1);
-    let mut left = 0.0;
+    let mut left = spacing;
     column_x.push(left);
     for width in column_widths {
-        left += width;
+        left += width + spacing;
         column_x.push(left);
     }
 
@@ -12507,6 +12515,9 @@ fn compute_cell_grid(block: &TableBlockIn, column_widths: &[f64]) -> Vec<GridCel
             let mut width = 0.0;
             for column_width in column_widths.iter().skip(column_index).take(col_span) {
                 width += column_width;
+            }
+            if width > 0.0 {
+                width += spacing * col_span.saturating_sub(1) as f64;
             }
             if bidi {
                 x = table_width - x - width;
@@ -12859,16 +12870,25 @@ impl TablePaintPlan {
                 if g.row_index != vr.row_index {
                     continue;
                 }
-                let cell_h = if g.row_span > 1 {
+                let sliced = vr.band_height.is_some() || frag.cell_row_cuts(g) != (false, false);
+                let spacing = if sliced {
+                    0.0
+                } else {
+                    block
+                        .cell_spacing
+                        .filter(|spacing| spacing.is_finite() && *spacing > 0.0)
+                        .unwrap_or(0.0)
+                };
+                let cell_h = (if g.row_span > 1 {
                     span_height(g)
                 } else {
                     row_h
-                };
-                let sliced = vr.band_height.is_some() || frag.cell_row_cuts(g) != (false, false);
+                } - 2.0 * spacing)
+                    .max(0.0);
                 let collapsed = sliced && collapsed_mark(g);
                 paints.push(CellPaint {
                     grid_index,
-                    cell_y: vr.frag_y,
+                    cell_y: vr.frag_y + spacing,
                     cell_h,
                     content_h: if vr.band_height.is_some() || (collapsed && g.row_span == 1) {
                         measure
@@ -16795,6 +16815,19 @@ fn normalize_integral_json_numbers(value: &mut Value) {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn cell_spacing_separates_cell_boxes_by_the_gap() {
+        use super::*;
+        let block: TableBlockIn = serde_json::from_value(serde_json::json!({
+            "id": 0, "cellSpacing": 10,
+            "rows": [{"cells": [{}, {"colSpan": 2}, {}]}]
+        }))
+        .unwrap();
+        let grid = compute_cell_grid(&block, &[100.0, 50.0, 50.0, 100.0]);
+        let boxes: Vec<(f64, f64)> = grid.iter().map(|cell| (cell.x, cell.width)).collect();
+        assert_eq!(boxes, vec![(10.0, 100.0), (120.0, 110.0), (240.0, 100.0)]);
+    }
 
     #[test]
     fn settled_cells_read_like_a_column_array_the_last_writer_fills() {

@@ -1591,10 +1591,19 @@ fn resolve_base_column_widths_with_nowrap_minimums(
     (column_widths, false)
 }
 
-/// Total pixel width: the resolved columns, else the explicit table width,
-/// else the whole content-width budget.
+/// The `w:tblCellSpacing` gap in px, or 0 when absent or invalid.
+pub(crate) fn table_cell_spacing_px(table_block: &TableBlock) -> f64 {
+    table_block
+        .cell_spacing
+        .filter(|spacing| spacing.is_finite() && *spacing > 0.0)
+        .unwrap_or(0.0)
+}
+
+/// Total pixel width: the resolved columns plus cell spacing around them,
+/// else the explicit table width, else the whole content-width budget.
 pub fn resolve_table_total_width_px(table_block: &TableBlock, content_width: f64) -> f64 {
     let column_widths = resolve_table_column_widths(table_block, content_width);
+    let spacing = table_cell_spacing_px(table_block) * (column_widths.len() + 1) as f64;
     let explicit_width_px = preferred_width_px(
         table_block.preferred_width.as_ref(),
         table_block.width,
@@ -1604,7 +1613,7 @@ pub fn resolve_table_total_width_px(table_block: &TableBlock, content_width: f64
     );
     let total = column_widths.iter().fold(0.0, |w, &cw| w + cw);
     if js_truthy(total) {
-        return total;
+        return total + spacing;
     }
     if let Some(explicit) = explicit_width_px
         && js_truthy(explicit)

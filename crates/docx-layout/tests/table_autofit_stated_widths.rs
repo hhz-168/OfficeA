@@ -224,3 +224,35 @@ fn stated_widths_past_a_grid_that_fills_the_text_width_stay_inside_it() {
     );
     assert_widths(&table.column_widths, &[100.0, 100.0]);
 }
+
+#[test]
+fn cell_spacing_adds_a_gap_around_every_cell() {
+    let config = config();
+    let spaced = |spacing: f64| {
+        let mut blocks: Vec<LayoutBlock> = serde_json::from_value(json!([{
+            "kind": "table", "id": "table", "tableLayout": "fixed",
+            "gridWidths": [100.0, 100.0], "cellSpacing": spacing,
+            "rows": [
+                {"id": "r0", "cells": [cell("a", 1500.0, "x"), cell("b", 1500.0, "x")]},
+                {"id": "r1", "cells": [cell("c", 1500.0, "x"), cell("d", 1500.0, "x")]}
+            ]
+        }]))
+        .unwrap();
+        let measures = measure_blocks(&mut blocks, 400.0, &config).unwrap();
+        let BlockExtent::Table(table) = &measures[0] else {
+            panic!("table extent")
+        };
+        table.clone()
+    };
+    let plain = spaced(0.0);
+    let table = spaced(10.0);
+    assert_widths(&table.column_widths, &[100.0, 100.0]);
+    assert!((table.total_width - 230.0).abs() < 1e-6, "{table:?}");
+    for (row, plain_row) in table.rows.iter().zip(&plain.rows) {
+        assert!(
+            (row.height - plain_row.height - 20.0).abs() < 1e-6,
+            "{row:?} vs {plain_row:?}"
+        );
+    }
+    assert!((table.total_height - plain.total_height - 40.0).abs() < 1e-6);
+}

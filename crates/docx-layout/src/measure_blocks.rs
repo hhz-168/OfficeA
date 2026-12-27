@@ -16,8 +16,8 @@ use crate::table_grid::{
     ResolvedGridCell, content_sized_columns, count_table_columns, fits_columns_to_words,
     grow_content_sized_columns, has_unknown_content_widths, legacy_preferred_width_px,
     preferred_width_px, resolve_cell_grid,
-    resolve_content_fitted_column_widths_with_percentage_basis, table_percentage_basis,
-    widen_columns_to_minimums,
+    resolve_content_fitted_column_widths_with_percentage_basis, table_cell_spacing_px,
+    table_percentage_basis, widen_columns_to_minimums,
 };
 use crate::types::{
     BlockExtent, BlockId, ChartExtent, ColumnLayout, FloatingTablePosition, ImageExtent,
@@ -4563,6 +4563,7 @@ fn measure_table_cells(
     measurement: TableCellMeasurement<'_>,
 ) -> Result<Vec<TableRowExtent>, String> {
     let config = measurement.config;
+    let spacing = table_cell_spacing_px(table);
     let mut rows = Vec::with_capacity(table.rows.len());
 
     for (row_index, row) in table.rows.iter_mut().enumerate() {
@@ -4578,6 +4579,9 @@ fn measure_table_cells(
                 .skip(column_index)
                 .take(col_span)
                 .sum::<f64>();
+            if cell_width > 0.0 {
+                cell_width += spacing * col_span.saturating_sub(1) as f64;
+            }
             if cell_width == 0.0 {
                 cell_width = if unknown {
                     cell.width.filter(|width| *width > 0.0).or_else(|| {
@@ -5273,15 +5277,21 @@ fn measure_table_with_compat_shift(
         };
     }
 
+    let spacing = table_cell_spacing_px(table);
+    if spacing > 0.0 {
+        for row in &mut rows {
+            row.height += 2.0 * spacing;
+        }
+    }
     let total_height = rows.iter().map(|row| row.height).sum();
     Ok(TableExtent {
-        rows,
-        column_widths,
         total_width: if resolved_total != 0.0 {
-            resolved_total
+            resolved_total + spacing * (column_widths.len() + 1) as f64
         } else {
             explicit_width.unwrap_or(content_width)
         },
+        rows,
+        column_widths,
         total_height,
     })
 }

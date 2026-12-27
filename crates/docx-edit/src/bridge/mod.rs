@@ -3144,6 +3144,14 @@ fn lower_table<T: ReadTxn>(
         .and_then(|value| map_number(value, "value"))
         .filter(|value| *value != 0.0)
         .map(twips_to_pixels);
+    let cell_spacing = tbl_pr
+        .get("cellSpacing")
+        .or_else(|| original.and_then(|value| value.get("cellSpacing")))
+        .and_then(any_map)
+        .filter(|value| matches!(map_string(value, "type").as_deref(), None | Some("dxa")))
+        .and_then(|value| map_number(value, "value"))
+        .filter(|value| value.is_finite() && *value > 0.0)
+        .map(twips_to_pixels);
     let floating = tbl_pr
         .get("floating")
         .and_then(any_map)
@@ -3188,6 +3196,7 @@ fn lower_table<T: ReadTxn>(
             .compatibility_flags
             .autofit_to_first_fixed_width_cell
             .then_some(true),
+        cell_spacing,
         cell_margin_left: table_margin("left"),
         cell_margin_right: table_margin("right"),
         gridlines: env.show_table_gridlines.then_some(true),
