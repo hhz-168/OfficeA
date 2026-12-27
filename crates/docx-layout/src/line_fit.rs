@@ -48,6 +48,7 @@ fn eligible_painted_descent(
     let mut tabs = None;
     if let Some(attrs) = &block.attrs {
         let ParagraphAttrs {
+            frame: _,
             leading_inline_box: None,
             justification_mode: _,
             has_source_content: _,

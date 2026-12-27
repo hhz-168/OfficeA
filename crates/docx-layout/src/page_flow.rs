@@ -809,6 +809,14 @@ impl Paginator {
         &self.margins
     }
 
+    /// The section's authored margins, before header/footer extension.
+    pub fn anchor_margins(&self) -> Option<PageMargins> {
+        self.section_page_float_bands
+            .sections
+            .get(self.section_index)
+            .and_then(|bands| bands.anchor_margins.clone())
+    }
+
     /// Returns the active section's content width.
     pub fn get_content_width(&self) -> f64 {
         self.page_size.w - self.margins.left - self.margins.right

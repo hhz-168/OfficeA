@@ -40,6 +40,7 @@ use crate::keep_together::{
 };
 use crate::line_fit::{page_break_paragraph, page_break_tail, slice_fit_height, trailing_leading};
 use crate::page_flow::{PageFlowGeometry, Paginator, exclude_bands, normalize_page_float_bands};
+use crate::paragraph_frame::{FramePage, frame_origin, positioned_frame, same_frame};
 use crate::paragraph_spacing::{
     apply_contextual_spacing_measured, get_spacing_after, get_spacing_before,
 };
@@ -281,6 +282,7 @@ fn is_floating_drawing(block: &LayoutBlock) -> bool {
         LayoutBlock::TextBox(text_box) => is_floating_text_box_block(text_box),
         LayoutBlock::Table(table) => table.floating.is_some(),
         LayoutBlock::Image(image) => is_anchored_image(image),
+        LayoutBlock::Paragraph(_) => positioned_frame(block).is_some(),
         _ => false,
     }
 }
@@ -1319,6 +1321,7 @@ fn place<F: PartialEq>(
         let mut keep_with_next_after = None;
         let keep_group = plan.keep_with_next.groups_by_head.range(..=i).next_back();
         if !section_mark
+            && positioned_frame(&mb.block).is_none()
             && let Some((_, whole_group)) = keep_group
             && i <= whole_group.tail_index
             && let (LayoutBlock::Paragraph(block), BlockExtent::Paragraph(measure)) =
@@ -1449,46 +1452,56 @@ fn place<F: PartialEq>(
                         "layoutParagraph: expected paragraph measure".into(),
                     ));
                 };
-                let lead_skip = if section_mark {
-                    0.0
+                if !section_mark && positioned_frame(&mb.block).is_some() {
+                    layout_frame_paragraph(measured, i, block, measure, paginator);
                 } else {
-                    stale_lead_skip(&measured[..i], block, measure, paginator, page_index_offset)
-                };
-                let before_page_break = matches!(
-                    measured.get(i + 1).map(|mb| &mb.block),
-                    Some(LayoutBlock::PageBreak(_))
-                );
-                let fit = if !before_page_break
-                    && !section_mark
-                    && block.runs.is_empty()
-                    && paginator.document_has_notes == Some(false)
-                    && let [line] = measure.lines.as_slice()
-                    && line.synthetic_fallback != Some(true)
-                    && line.float_skip_before.is_none()
-                    && block.attrs.as_ref().is_none_or(|attrs| {
-                        attrs.has_source_content != Some(true)
-                            && attrs.keep_next != Some(true)
-                            && attrs.doc_grid_pitch_px.is_none()
-                    })
-                    && plan.section_configs[section_idx]
-                        .columns
-                        .as_ref()
-                        .is_none_or(|columns| columns.count <= 1.0)
-                {
-                    let tail = page_break_tail(Some((block, line)));
-                    Some((get_spacing_before(block), tail))
-                } else {
-                    break_fit
-                };
-                layout_paragraph(
-                    block,
-                    measure,
-                    paginator,
-                    section_mark,
-                    fit,
-                    lead_skip,
-                    keep_with_next_after,
-                )?;
+                    let lead_skip = if section_mark {
+                        0.0
+                    } else {
+                        stale_lead_skip(
+                            &measured[..i],
+                            block,
+                            measure,
+                            paginator,
+                            page_index_offset,
+                        )
+                    };
+                    let before_page_break = matches!(
+                        measured.get(i + 1).map(|mb| &mb.block),
+                        Some(LayoutBlock::PageBreak(_))
+                    );
+                    let fit = if !before_page_break
+                        && !section_mark
+                        && block.runs.is_empty()
+                        && paginator.document_has_notes == Some(false)
+                        && let [line] = measure.lines.as_slice()
+                        && line.synthetic_fallback != Some(true)
+                        && line.float_skip_before.is_none()
+                        && block.attrs.as_ref().is_none_or(|attrs| {
+                            attrs.has_source_content != Some(true)
+                                && attrs.keep_next != Some(true)
+                                && attrs.doc_grid_pitch_px.is_none()
+                        })
+                        && plan.section_configs[section_idx]
+                            .columns
+                            .as_ref()
+                            .is_none_or(|columns| columns.count <= 1.0)
+                    {
+                        let tail = page_break_tail(Some((block, line)));
+                        Some((get_spacing_before(block), tail))
+                    } else {
+                        break_fit
+                    };
+                    layout_paragraph(
+                        block,
+                        measure,
+                        paginator,
+                        section_mark,
+                        fit,
+                        lead_skip,
+                        keep_with_next_after,
+                    )?;
+                }
             }
 
             LayoutBlock::Table(block) => {
@@ -2918,6 +2931,7 @@ fn owns_float_over_first_line(preceding: &[MeasuredBlock], line_foot: f64) -> bo
             LayoutBlock::TextBox(text_box) if is_floating_text_box_block(text_box) => Some(None),
             LayoutBlock::Table(table) if table.floating.is_some() => Some(None),
             LayoutBlock::Image(image) if is_anchored_image(image) => Some(None),
+            LayoutBlock::Paragraph(_) if positioned_frame(&measured.block).is_some() => Some(None),
             _ => None,
         })
         .any(|shape| {
@@ -3207,6 +3221,75 @@ fn layout_anchored_image(block: &ImageBlock, measure: &ImageExtent, paginator: &
     paginator.push_fragment_direct(fragment);
 }
 
+/// Places a positioned paragraph frame as an overlay on the current page
+/// without moving the pen. Consecutive paragraphs with the same frame stack
+/// in it, so the group height positions an aligned frame.
+fn layout_frame_paragraph(
+    measured: &[MeasuredBlock],
+    index: usize,
+    block: &ParagraphBlock,
+    measure: &ParagraphExtent,
+    paginator: &mut Paginator,
+) {
+    let Some(frame) = positioned_frame(&measured[index].block) else {
+        return;
+    };
+    let height_of = |mb: &MeasuredBlock| match &mb.measure {
+        BlockExtent::Paragraph(extent) => extent.total_height,
+        _ => 0.0,
+    };
+    let mut offset = 0.0;
+    let mut cursor = index;
+    while cursor > 0
+        && positioned_frame(&measured[cursor - 1].block).is_some_and(|prev| same_frame(prev, frame))
+    {
+        cursor -= 1;
+        offset += height_of(&measured[cursor]);
+    }
+    let mut group_height = offset + measure.total_height;
+    let mut tail = index + 1;
+    while tail < measured.len()
+        && positioned_frame(&measured[tail].block).is_some_and(|next| same_frame(next, frame))
+    {
+        group_height += height_of(&measured[tail]);
+        tail += 1;
+    }
+    let head = positioned_frame(&measured[cursor].block).unwrap_or(frame);
+    let state_idx = paginator.get_current();
+    let state = paginator.state(state_idx);
+    let page = &paginator.pages[state.page_index];
+    let margins = paginator
+        .anchor_margins()
+        .unwrap_or_else(|| page.margins.clone());
+    let (x, y) = frame_origin(
+        head,
+        &FramePage {
+            page_width: page.size.w,
+            page_height: page.size.h,
+            margin_left: margins.left,
+            margin_right: margins.right,
+            margin_top: margins.top.abs(),
+            margin_bottom: margins.bottom.abs(),
+        },
+        group_height,
+    );
+    paginator.push_fragment_direct(Fragment::Paragraph(ParagraphFragment {
+        horizontal_frame: None,
+        block_id: block.id.clone(),
+        x,
+        y: y + offset,
+        width: frame.width.unwrap_or(0.0),
+        pm_start: block.pm_start,
+        pm_end: block.pm_end,
+        from_line: 0,
+        to_line: measure.lines.len(),
+        height: measure.total_height,
+        carried_from_prev: None,
+        carried_to_next: None,
+        resolved_lines: None,
+    }));
+}
+
 /// Places floating text boxes as overlays and inline text boxes in flow.
 fn layout_text_box(block: &TextBoxBlock, measure: &TextBoxExtent, paginator: &mut Paginator) {
     if is_floating_text_box_block(block) {
@@ -3317,6 +3400,44 @@ mod pagination_rule_tests {
             },
         }))
         .unwrap()
+    }
+
+    /// A bottom-aligned paragraph frame beside the column stacks its
+    /// paragraphs at the content bottom and leaves the body pen at the top.
+    #[test]
+    fn a_positioned_paragraph_frame_overlays_without_moving_the_pen() {
+        let frame = json!({"frame": {
+            "width": 50, "hAnchor": "page", "x": 140,
+            "yAlign": "bottom", "wrap": "around"
+        }});
+        let spelled_out = json!({"frame": {
+            "width": 50, "x": 140, "vAnchor": "margin",
+            "yAlign": "bottom", "wrap": "around"
+        }});
+        let result = layout(vec![
+            paragraph(1, 1, 10.0, frame),
+            paragraph(2, 1, 10.0, spelled_out),
+            paragraph(3, 1, 10.0, json!({})),
+        ]);
+        assert_eq!(result.pages.len(), 1);
+        let placed: Vec<(f64, f64, f64)> = result.pages[0]
+            .fragments
+            .iter()
+            .map(|fragment| {
+                let Fragment::Paragraph(paragraph) = fragment else {
+                    panic!("paragraph fragment expected")
+                };
+                (paragraph.x, paragraph.y, paragraph.width)
+            })
+            .collect();
+        assert_eq!(
+            placed,
+            vec![
+                (140.0, 90.0, 50.0),
+                (140.0, 100.0, 50.0),
+                (10.0, 10.0, 180.0)
+            ]
+        );
     }
 
     fn layout_fingerprints(input: &Input) -> Vec<String> {

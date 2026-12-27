@@ -2682,6 +2682,7 @@ fn extend_input_for_header_footer(
             !bands.default.is_empty()
                 || bands.first.as_ref().is_some_and(|bands| !bands.is_empty())
                 || bands.even.as_ref().is_some_and(|bands| !bands.is_empty())
+                || bands.anchor_margins.is_some()
         })
         .then_some(float_bands);
     input.options.margins = input
@@ -2852,6 +2853,7 @@ fn extend_input_for_header_footer(
                 !bands.default.is_empty()
                     || bands.first.as_ref().is_some_and(|bands| !bands.is_empty())
                     || bands.even.as_ref().is_some_and(|bands| !bands.is_empty())
+                    || bands.anchor_margins.is_some()
             })
             .then_some(physical_float_bands);
     }

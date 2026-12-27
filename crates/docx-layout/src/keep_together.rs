@@ -6,6 +6,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use crate::line_fit::{page_break_paragraph, page_break_tail, slice_fit_height, trailing_leading};
 use crate::measure_blocks::measured_section_break_marks;
+use crate::paragraph_frame::positioned_frame;
 use crate::paragraph_spacing::{get_spacing_after, get_spacing_before};
 use crate::table_row_break::{RowBreaks, first_table_fragment_height};
 use crate::types::{
@@ -266,7 +267,10 @@ pub struct KeepWithNextScan {
 // true only for a paragraph block carrying a truthy keepNext flag
 fn is_bound_paragraph(block: &LayoutBlock) -> bool {
     match block {
-        LayoutBlock::Paragraph(p) => p.attrs.as_ref().and_then(|a| a.keep_next).unwrap_or(false),
+        LayoutBlock::Paragraph(p) => {
+            positioned_frame(block).is_none()
+                && p.attrs.as_ref().and_then(|a| a.keep_next).unwrap_or(false)
+        }
         _ => false,
     }
 }
@@ -317,6 +321,7 @@ pub(crate) fn analyze_keep_with_next_with_marks(
         let follower = if after_tail < measured.len()
             && !section_marks[after_tail]
             && !paragraph_breaks_before(&measured[after_tail].block)
+            && positioned_frame(&measured[after_tail].block).is_none()
             && match &measured[after_tail].block {
                 LayoutBlock::Paragraph(_)
                 | LayoutBlock::Table(_)

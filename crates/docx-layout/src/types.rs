@@ -647,9 +647,37 @@ pub struct ListNumPr {
     pub ilvl: Option<f64>,
 }
 
+/// A paragraph text frame (`w:framePr`), lengths in layout pixels. Word
+/// stacks consecutive paragraphs carrying the same frame properties in one
+/// frame placed against the page or margin box, out of the body flow.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct ParagraphFrame {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub width: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub height: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub h_anchor: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub v_anchor: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub x: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub y: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub x_align: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub y_align: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub wrap: Option<String>,
+}
+
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct ParagraphAttrs {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub frame: Option<ParagraphFrame>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub leading_inline_box: Option<LeadingInlineBox>,
     #[serde(skip_serializing_if = "Option::is_none")]

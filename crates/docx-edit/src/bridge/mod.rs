@@ -41,10 +41,10 @@ use docx_layout::types::{
     BlockId, BorderStyle, BoxEdges, CellBorderSpec, CellBorders, ChartBlock, ColumnBreakBlock,
     ColumnLayout, FieldRun, FloatingTablePosition, HorizontalRule, HyperlinkInfo, ImageRun,
     ImageRunPosition, LayoutBlock, LineBreakRun, ListNumPr, PageBreakBlock, PageMargins,
-    ParagraphAttrs, ParagraphBlock, ParagraphBorders, ParagraphIndent, ParagraphSpacing, Run,
-    RunFontSlots, RunFormatting, RunLanguageSlots, SdtGroup, SectionBreakBlock, SectionBreakType,
-    ShapeBlock, Size, SpacingExplicit, TabRun, TabStop, TableBlock, TableCell, TableRow, TextRun,
-    UnderlineSpec,
+    ParagraphAttrs, ParagraphBlock, ParagraphBorders, ParagraphFrame, ParagraphIndent,
+    ParagraphSpacing, Run, RunFontSlots, RunFormatting, RunLanguageSlots, SdtGroup,
+    SectionBreakBlock, SectionBreakType, ShapeBlock, Size, SpacingExplicit, TabRun, TabStop,
+    TableBlock, TableCell, TableRow, TextRun, UnderlineSpec,
 };
 use docx_parse::{drawingml::resolve_color_value_to_hex, scalars::ColorValue};
 use serde_json::{Map as JsonMap, Value};
@@ -6407,6 +6407,7 @@ fn lower_paragraph_attrs(
     lower_paragraph_indent(values, list_state, &mut result);
     lower_paragraph_tabs(values, &mut result);
 
+    result.frame = lower_paragraph_frame(values);
     result.has_source_content = true_property(values, "hasSourceContent");
     result.keep_next = true_property(values, "keepNext");
     result.keep_lines = true_property(values, "keepLines");
@@ -6547,6 +6548,28 @@ fn lower_paragraph_attrs(
     }
 
     result
+}
+
+/// The authored text frame (`w:framePr`) in layout pixels, from the direct
+/// paragraph formatting the seed preserved.
+fn lower_paragraph_frame(values: &BTreeMap<String, Any>) -> Option<ParagraphFrame> {
+    let frame = values
+        .get("_originalFormatting")
+        .and_then(any_map)?
+        .get("frame")
+        .and_then(any_map)?;
+    let length = |key: &str| map_number(frame, key).map(twips_to_pixels);
+    Some(ParagraphFrame {
+        width: length("width"),
+        height: length("height"),
+        h_anchor: map_string(frame, "hAnchor"),
+        v_anchor: map_string(frame, "vAnchor"),
+        x: length("x"),
+        y: length("y"),
+        x_align: map_string(frame, "xAlign"),
+        y_align: map_string(frame, "yAlign"),
+        wrap: map_string(frame, "wrap"),
+    })
 }
 
 fn lower_paragraph_borders(

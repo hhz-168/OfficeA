@@ -74,6 +74,7 @@ mod line_fit;
 mod mark_style;
 pub mod page_flow;
 pub mod page_text;
+pub(crate) mod paragraph_frame;
 pub mod paragraph_spacing;
 pub mod place;
 pub mod placement;

@@ -10,6 +10,7 @@ use unicode_segmentation::UnicodeSegmentation;
 use crate::cell_layout::{nested_table_float_offset, nested_table_horizontal_offset};
 use crate::display_list::{ShapeStrokeIn, shape_text_insets};
 use crate::floating_objects::{MIN_WRAP_SEGMENT_WIDTH, table_wrap_gaps};
+use crate::paragraph_frame::{FramePage, frame_zone, positioned_frame, same_frame};
 use crate::paragraph_spacing::contextual_spacing_suppression;
 use crate::table_grid::{
     ResolvedGridCell, content_sized_columns, count_table_columns, fits_columns_to_words,
@@ -1326,6 +1327,9 @@ pub fn has_floating_zones(
     config: &MeasurementConfig,
     page_geometry: Option<&FloatPageGeometry>,
 ) -> Result<bool, String> {
+    if blocks.iter().any(|block| positioned_frame(block).is_some()) {
+        return Ok(true);
+    }
     Ok(!extract_floating_zones(
         blocks,
         content_width,
@@ -1970,15 +1974,30 @@ impl FlowState {
             without_table_compat_shift,
         } = self;
         let mut width = width;
-        let column_bands = match column_bands {
-            Some(bands)
-                if active_zones.len() + bands.iter().filter(|band| band.width < width).count()
-                    > MAX_ACTIVE_ZONES =>
-            {
-                width = bands.iter().map(|band| band.width).fold(width, f64::min);
-                None
+        // A positioned paragraph frame measures at its own width, out of
+        // flow; header/footer flow keeps it in flow.
+        let frame_width = if *without_table_compat_shift {
+            None
+        } else {
+            positioned_frame(block).and_then(|frame| frame.width)
+        };
+        if let Some(frame_width) = frame_width {
+            width = frame_width;
+        }
+        let column_bands = if frame_width.is_some() {
+            None
+        } else {
+            match column_bands {
+                Some(bands)
+                    if active_zones.len()
+                        + bands.iter().filter(|band| band.width < width).count()
+                        > MAX_ACTIVE_ZONES =>
+                {
+                    width = bands.iter().map(|band| band.width).fold(width, f64::min);
+                    None
+                }
+                bands => bands,
             }
-            bands => bands,
         };
         // A bare paragraph mark carrying section properties is the section
         // break itself and prints no line, unless it is everything its section
@@ -1997,6 +2016,8 @@ impl FlowState {
                 }
             }));
             local_zones.as_slice()
+        } else if frame_width.is_some() {
+            &[]
         } else {
             active_zones.as_slice()
         };
@@ -2040,7 +2061,8 @@ impl FlowState {
                 y += line.line_height;
             }
         }
-        if !matches!(block, LayoutBlock::Table(table) if table.floating.is_some())
+        if frame_width.is_none()
+            && !matches!(block, LayoutBlock::Table(table) if table.floating.is_some())
             && !matches!(block, LayoutBlock::Shape(shape) if anchored_shape(shape))
         {
             *cumulative_y += extent_height(&extent);
@@ -3501,7 +3523,14 @@ fn extract_floating_zones_recorded(
                 ),
                 _ => {}
             }
-            Ok(())
+            extract_frame_zone(
+                blocks,
+                block_index,
+                content_width,
+                config,
+                page_geometry,
+                &mut zones,
+            )
         };
         if record_dependencies {
             let (result, reads) = FontChainDependencies::capture(extract);
@@ -3512,6 +3541,65 @@ fn extract_floating_zones_recorded(
         }
     }
     Ok((zones, dependencies))
+}
+
+/// The wrap zone of the paragraph-frame group headed at `block_index`, when
+/// it starts one. Consecutive paragraphs with the same frame stack in it.
+fn extract_frame_zone(
+    blocks: &[LayoutBlock],
+    block_index: usize,
+    content_width: f64,
+    config: &MeasurementConfig,
+    page_geometry: Option<&FloatPageGeometry>,
+    zones: &mut Vec<AnchoredFloatingZone>,
+) -> Result<(), String> {
+    let Some(frame) = positioned_frame(&blocks[block_index]) else {
+        return Ok(());
+    };
+    if block_index > 0
+        && positioned_frame(&blocks[block_index - 1]).is_some_and(|prev| same_frame(prev, frame))
+    {
+        return Ok(());
+    }
+    let Some(geometry) = page_geometry else {
+        return Ok(());
+    };
+    let width = frame.width.unwrap_or(0.0);
+    let mut group_height = 0.0;
+    for block in &blocks[block_index..] {
+        if !positioned_frame(block).is_some_and(|other| same_frame(other, frame)) {
+            break;
+        }
+        let LayoutBlock::Paragraph(paragraph) = block else {
+            break;
+        };
+        group_height += measure_paragraph(paragraph, width, config)?.total_height;
+    }
+    let page = FramePage {
+        page_width: geometry.page_width,
+        page_height: geometry.page_height,
+        margin_left: geometry.margin_left,
+        margin_right: geometry.page_width - geometry.margin_left - content_width,
+        margin_top: geometry.margin_top,
+        margin_bottom: geometry.page_height - geometry.margin_top - geometry.content_height,
+    };
+    if let Some((left_margin, right_margin, top_y, bottom_y, full_width_block)) =
+        frame_zone(frame, &page, content_width, group_height)
+    {
+        zones.push(AnchoredFloatingZone {
+            zone: FloatingZone {
+                left_margin,
+                right_margin,
+                top_y,
+                bottom_y,
+                segments: Vec::new(),
+                full_width_block,
+            },
+            anchor_block_index: block_index,
+            margin_relative: true,
+        });
+    }
+    Ok(())
 }
 
 /// Whether a line runs past a float rather than stopping at its wider side.
@@ -7217,6 +7305,45 @@ mod tests {
         assert_eq!(skips, vec![90.0, 0.0, 0.0]);
         let heights: Vec<f64> = measures.iter().map(extent_height).collect();
         assert_eq!(heights, vec![106.0, 16.0, 16.0]);
+    }
+
+    /// A positioned paragraph frame measures at the frame width and does
+    /// not advance the float flow, so the body paragraph after it shapes at
+    /// the column top.
+    #[test]
+    fn a_positioned_paragraph_frame_measures_at_its_own_width_out_of_flow() {
+        let font_id = crate::register_measure_font(include_bytes!(
+            "../../ooxml-text/tests/fonts/LiberationSans-Regular.ttf"
+        ))
+        .unwrap();
+        let config = MeasurementConfig {
+            font_chains: BTreeMap::from([("liberation sans|0|0".to_owned(), vec![font_id])]),
+            defaults: json!({"fontFamily":"Liberation Sans","fontSize":12}),
+            ..MeasurementConfig::default()
+        };
+        let mut blocks: Vec<LayoutBlock> = serde_json::from_value(json!([
+            {"kind":"paragraph","id":"framed",
+             "attrs":{"spacing":{"line":16,"lineRule":"exact"},
+                      "frame":{"width":60,"hAnchor":"page","x":500,
+                               "yAlign":"bottom","wrap":"around"}},
+             "runs":[{"kind":"text","text":"words words words words"}]},
+            {"kind":"paragraph","id":"body",
+             "attrs":{"spacing":{"line":16,"lineRule":"exact"}},
+             "runs":[{"kind":"text","text":"Body"}]}
+        ]))
+        .unwrap();
+        let measures = measure_blocks_with_floats(&mut blocks, &[400.0; 2], &config, None).unwrap();
+        let lines: Vec<usize> = measures
+            .iter()
+            .map(|measure| {
+                let BlockExtent::Paragraph(paragraph) = measure else {
+                    panic!("paragraph extent expected")
+                };
+                paragraph.lines.len()
+            })
+            .collect();
+        assert!(lines[0] > 1, "frame text wraps at the frame width");
+        assert_eq!(lines[1], 1);
     }
 
     #[test]
