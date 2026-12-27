@@ -4,7 +4,8 @@ use serde::Serialize;
 
 use crate::display_list::border_paints;
 use crate::measure_blocks::{
-    MeasurementConfig, extent_height, measure_blocks_without_table_compat_shift, measure_paragraph,
+    MeasurementConfig, extent_height, measure_blocks_with_floats_without_table_compat_shift,
+    measure_paragraph,
 };
 use crate::paragraph_spacing::{apply_contextual_spacing_blocks, suppress_document_auto_before};
 use crate::types::{
@@ -174,9 +175,13 @@ pub fn measure_header_footer(
     apply_contextual_spacing_blocks(&mut blocks);
     let mut detached = float_detached_top_and_bottom_images(&mut blocks);
     let mut measures =
-        measure_blocks_without_table_compat_shift(&mut blocks, content_width, config)?;
+        measure_blocks_with_floats_without_table_compat_shift(&mut blocks, content_width, config)?;
     if restore_overlapping_detached_images(&mut blocks, &measures, &mut detached, metrics) {
-        measures = measure_blocks_without_table_compat_shift(&mut blocks, content_width, config)?;
+        measures = measure_blocks_with_floats_without_table_compat_shift(
+            &mut blocks,
+            content_width,
+            config,
+        )?;
     }
     let height = measures.iter().map(extent_height).sum();
     let mut flow = HeaderFooterFlow::default();
@@ -1464,6 +1469,51 @@ mod tests {
                 .unwrap();
             assert_eq!(body_image.y.as_f64(), Some(body_top));
         }
+    }
+
+    /// A square-wrapped logo anchored in a centered header paragraph
+    /// excludes its own line and the following lines it overlaps, so they
+    /// center in the strip beside it instead of across the full width.
+    #[test]
+    fn a_wrapped_header_logo_excludes_its_own_and_following_lines() {
+        let paragraph = |id: &str, runs: serde_json::Value| {
+            json!({
+                "kind": "paragraph", "id": id,
+                "attrs": {"alignment": "center",
+                          "spacing": {"line": 16, "lineRule": "exact"}},
+                "runs": runs
+            })
+        };
+        let blocks = vec![
+            paragraph(
+                "anchor",
+                json!([
+                    {"kind": "image", "src": "logo", "width": 80, "height": 80,
+                     "wrapType": "square", "distLeft": 12, "distRight": 12,
+                     "distTop": 0, "distBottom": 0,
+                     "position": {"horizontal": {"relativeTo": "column", "posOffset": -47625},
+                                  "vertical": {"relativeTo": "paragraph", "posOffset": -381000}}},
+                    {"kind": "text", "text": "City notice"}
+                ]),
+            ),
+            paragraph("second", json!([{"kind": "text", "text": "Second"}])),
+            paragraph("third", json!([{"kind": "text", "text": "Third"}])),
+            paragraph("fourth", json!([{"kind": "text", "text": "Fourth"}])),
+        ];
+        let (variant, _, _) = header_footer_with_blocks(HeaderFooterKind::Header, blocks);
+        let offsets: Vec<f64> = variant
+            .measured
+            .iter()
+            .map(|measured| {
+                let BlockExtent::Paragraph(paragraph) = &measured.measure else {
+                    panic!("paragraph extent expected")
+                };
+                paragraph.lines[0].left_offset.unwrap_or(0.0)
+            })
+            .collect();
+        // The logo spans x -5..75 plus 12 of wrap distance, y -40..40: the
+        // first three 16px lines sit beside it, the fourth clears it.
+        assert_eq!(offsets, vec![87.0, 87.0, 87.0, 0.0]);
     }
 
     #[test]

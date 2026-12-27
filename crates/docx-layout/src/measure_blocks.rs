@@ -1273,6 +1273,50 @@ pub fn measure_blocks_without_table_compat_shift(
         .collect()
 }
 
+/// [`measure_blocks_without_table_compat_shift`] with floating wrap zones
+/// applied, for header/footer flow: a wrapped float anchored in a header
+/// paragraph excludes that paragraph's own lines and the ones after it.
+pub fn measure_blocks_with_floats_without_table_compat_shift(
+    blocks: &mut [LayoutBlock],
+    content_width: f64,
+    config: &MeasurementConfig,
+) -> Result<Vec<BlockExtent>, String> {
+    let widths = [content_width];
+    let (extracted, _) = extract_floating_zones_recorded(
+        blocks,
+        content_width,
+        &widths,
+        FloatWidthPolicy::FirstBlock,
+        &[] as &[bool],
+        config,
+        None,
+        &BTreeMap::new(),
+        false,
+    )?;
+    let (paragraph_zones, zones_by_anchor) = group_floating_zones(extracted);
+    let mut flow = FlowState {
+        without_table_compat_shift: true,
+        ..FlowState::default()
+    };
+    blocks
+        .iter_mut()
+        .enumerate()
+        .map(|(index, block)| {
+            flow.measure(
+                index,
+                block,
+                &widths,
+                content_width,
+                config,
+                &paragraph_zones,
+                &zones_by_anchor,
+                &[],
+                None,
+            )
+        })
+        .collect()
+}
+
 /// Whether any block anchors a floating zone (wrapped image, floating table,
 /// or text box). Callers use this to gate float-free fast paths; extraction is
 /// a read-only scan of the same zones `measure_blocks_with_floats` consumes.
@@ -1839,6 +1883,7 @@ fn measure_float_flow_recorded(
 struct FlowState {
     cumulative_y: f64,
     active_zones: Vec<FloatingZone>,
+    without_table_compat_shift: bool,
 }
 
 impl FlowState {
@@ -1878,6 +1923,7 @@ impl FlowState {
         let Self {
             cumulative_y,
             active_zones,
+            without_table_compat_shift: _,
         } = self;
         if resets {
             active_zones.clear();
@@ -1921,6 +1967,7 @@ impl FlowState {
         let Self {
             cumulative_y,
             active_zones,
+            without_table_compat_shift,
         } = self;
         let mut width = width;
         let column_bands = match column_bands {
@@ -1959,16 +2006,20 @@ impl FlowState {
                 total_height: 0.0,
             })
         } else {
-            measure_block_with_context(
-                block,
-                width,
-                config,
-                ParagraphMeasureContext {
-                    floating_zones: (!zones.is_empty()).then_some(zones),
-                    cumulative_y: *cumulative_y,
-                    in_table_cell: false,
-                },
-            )?
+            let context = ParagraphMeasureContext {
+                floating_zones: (!zones.is_empty()).then_some(zones),
+                cumulative_y: *cumulative_y,
+                in_table_cell: false,
+            };
+            if *without_table_compat_shift {
+                TableCellMeasurement {
+                    config,
+                    suppress_contextual_spacing: false,
+                }
+                .measure_block(block, width, false, context)?
+            } else {
+                measure_block_with_context(block, width, config, context)?
+            }
         };
         if let (Some(bands), BlockExtent::Paragraph(paragraph)) = (column_bands, &mut extent) {
             // Fragment widths already include the column inset used while shaping.
@@ -3620,7 +3671,7 @@ fn extract_image_zones(
                 .and_then(|value| value.pos_offset)
                 .map_or(0.0, emu_to_pixels)
         };
-        let (left_margin, right_margin) =
+        let (left_margin, right_margin, full_width_block) =
             if let (Some(frame), Some(page)) = (horizontal_frame, page_geometry) {
                 let geom = crate::display_list::PageFloatGeom {
                     page_width: frame_page_width.unwrap_or(page.page_width),
@@ -3640,12 +3691,22 @@ fn extract_image_zones(
                     &geom,
                 );
                 let x = frame.margin_left + x - frame.column_x;
-                let (left, right) = if x + image.width / 2.0 < content_width / 2.0 {
-                    (x + image.width + image.dist_right.unwrap_or(12.0), 0.0)
+                let dist_left = image.dist_left.unwrap_or(12.0);
+                let dist_right = image.dist_right.unwrap_or(12.0);
+                if content_width > 0.0
+                    && x - dist_left <= 0.0
+                    && x + image.width + dist_right >= content_width
+                {
+                    (0.0, 0.0, true)
                 } else {
-                    (0.0, content_width - x + image.dist_left.unwrap_or(12.0))
-                };
-                clamp_margins(left, right, content_width)
+                    let (left, right) = if x + image.width / 2.0 < content_width / 2.0 {
+                        (x + image.width + dist_right, 0.0)
+                    } else {
+                        (0.0, content_width - x + dist_left)
+                    };
+                    let (left, right) = clamp_margins(left, right, content_width);
+                    (left, right, false)
+                }
             } else {
                 anchored_margins(
                     image.position.as_ref(),
@@ -3656,7 +3717,7 @@ fn extract_image_zones(
                     content_width,
                 )
             };
-        if left_margin <= 0.0 && right_margin <= 0.0 {
+        if left_margin <= 0.0 && right_margin <= 0.0 && !full_width_block {
             continue;
         }
         zones.push(AnchoredFloatingZone {
@@ -3666,7 +3727,7 @@ fn extract_image_zones(
                 top_y: top_y - image.dist_top.unwrap_or(0.0),
                 bottom_y: top_y + image.height + image.dist_bottom.unwrap_or(0.0),
                 segments: Vec::new(),
-                full_width_block: false,
+                full_width_block,
             },
             anchor_block_index: block_index,
             margin_relative: is_margin_relative(image.position.as_ref()),
@@ -3881,7 +3942,7 @@ fn extract_text_box_zone(
         .and_then(|value| value.vertical.as_ref())
         .and_then(|value| value.pos_offset)
         .map_or(0.0, emu_to_pixels);
-    let (left_margin, right_margin) = anchored_margins(
+    let (left_margin, right_margin, full_width_block) = anchored_margins(
         text_box.position.as_ref(),
         text_box.css_float.as_deref(),
         text_box.width,
@@ -3889,7 +3950,7 @@ fn extract_text_box_zone(
         text_box.dist_right.unwrap_or(12.0),
         content_width,
     );
-    if left_margin <= 0.0 && right_margin <= 0.0 {
+    if left_margin <= 0.0 && right_margin <= 0.0 && !full_width_block {
         return;
     }
     zones.push(AnchoredFloatingZone {
@@ -3899,13 +3960,16 @@ fn extract_text_box_zone(
             top_y: top_y - text_box.dist_top.unwrap_or(0.0),
             bottom_y: top_y + height + text_box.dist_bottom.unwrap_or(0.0),
             segments: Vec::new(),
-            full_width_block: false,
+            full_width_block,
         },
         anchor_block_index: block_index,
         margin_relative,
     });
 }
 
+/// Side margins for a wrapped float, plus whether its exclusion covers the
+/// whole column, leaving no strip to wrap into: lines then drop below it
+/// instead of running under it.
 fn anchored_margins(
     position: Option<&ImageRunPosition>,
     css_float: Option<&str>,
@@ -3913,27 +3977,38 @@ fn anchored_margins(
     dist_left: f64,
     dist_right: f64,
     content_width: f64,
-) -> (f64, f64) {
+) -> (f64, f64, bool) {
     let horizontal = position.and_then(|value| value.horizontal.as_ref());
-    let (left, right) = if horizontal.and_then(|value| value.align.as_deref()) == Some("left") {
-        (width + dist_right, 0.0)
+    let (left, right, x) = if horizontal.and_then(|value| value.align.as_deref()) == Some("left") {
+        (width + dist_right, 0.0, Some(0.0))
     } else if horizontal.and_then(|value| value.align.as_deref()) == Some("right") {
-        (0.0, width + dist_left)
+        (0.0, width + dist_left, Some(content_width - width))
     } else if let Some(offset) = horizontal.and_then(|value| value.pos_offset) {
         let x = emu_to_pixels(offset);
         if x < content_width / 2.0 {
-            (x + width + dist_right, 0.0)
+            (x + width + dist_right, 0.0, Some(x))
         } else {
-            (0.0, content_width - x + dist_left)
+            (0.0, content_width - x + dist_left, Some(x))
         }
     } else if css_float == Some("left") {
-        (width + dist_right, 0.0)
+        (width + dist_right, 0.0, Some(0.0))
     } else if css_float == Some("right") {
-        (0.0, width + dist_left)
+        (0.0, width + dist_left, Some(content_width - width))
     } else {
-        (0.0, 0.0)
+        (0.0, 0.0, None)
     };
-    clamp_margins(left, right, content_width)
+    // Only a float whose exclusion reaches both column edges is full width;
+    // one leaving a strip on the side the margin heuristic ignores keeps
+    // the clamped margins.
+    if let Some(x) = x
+        && content_width > 0.0
+        && x - dist_left <= 0.0
+        && x + width + dist_right >= content_width
+    {
+        return (0.0, 0.0, true);
+    }
+    let (left, right) = clamp_margins(left, right, content_width);
+    (left, right, false)
 }
 
 fn clamp_margins(left: f64, right: f64, content_width: f64) -> (f64, f64) {
@@ -6404,8 +6479,9 @@ mod tests {
                     None,
                 )
                 .unwrap();
-                let has_float = body_width == 690.0;
-                assert_eq!(kinds, (has_float, has_float && relative_to != "paragraph"));
+                // At 624 the image's exclusion covers the column, so it
+                // anchors a full-width zone instead of no zone at all.
+                assert_eq!(kinds, (true, relative_to != "paragraph"));
                 let LayoutBlock::SectionBreak(section) = &mut blocks[1] else {
                     panic!("section break expected");
                 };
@@ -7093,6 +7169,54 @@ mod tests {
         assert_eq!(layout.line_tops[2], vec![90.0]);
         assert!((layout.content_height - extent.total_height).abs() < 0.01);
         assert!((layout.line_tops[3][0] + 16.0 - extent.total_height).abs() < 0.01);
+    }
+
+    /// A square-wrapped image wider than the column leaves no strip to wrap
+    /// into, so the anchor paragraph's own line and the empty paragraph
+    /// after it drop below the image instead of running under it.
+    #[test]
+    fn a_column_wide_wrapped_image_pushes_its_anchor_and_following_text_below() {
+        let font_id = crate::register_measure_font(include_bytes!(
+            "../../ooxml-text/tests/fonts/LiberationSans-Regular.ttf"
+        ))
+        .unwrap();
+        let config = MeasurementConfig {
+            font_chains: BTreeMap::from([("liberation sans|0|0".to_owned(), vec![font_id])]),
+            defaults: json!({"fontFamily":"Liberation Sans","fontSize":12}),
+            ..MeasurementConfig::default()
+        };
+        let mut blocks: Vec<LayoutBlock> = serde_json::from_value(json!([
+            {"kind":"paragraph","id":"anchor",
+             "attrs":{"spacing":{"line":16,"lineRule":"exact"}},
+             "runs":[
+                 {"kind":"image","src":"cover","width":420,"height":100,
+                  "wrapType":"square","distLeft":12,"distRight":12,
+                  "distTop":0,"distBottom":0,
+                  "position":{"horizontal":{"relativeTo":"column","posOffset":-95250},
+                              "vertical":{"relativeTo":"paragraph","posOffset":-95250}}},
+                 {"kind":"text","text":"Cover title"}]},
+            {"kind":"paragraph","id":"empty",
+             "attrs":{"spacing":{"line":16,"lineRule":"exact"}},"runs":[]},
+            {"kind":"paragraph","id":"tail",
+             "attrs":{"spacing":{"line":16,"lineRule":"exact"}},
+             "runs":[{"kind":"text","text":"Tail"}]}
+        ]))
+        .unwrap();
+        let measures = measure_blocks_with_floats(&mut blocks, &[400.0; 3], &config, None).unwrap();
+        let skips: Vec<f64> = measures
+            .iter()
+            .map(|measure| {
+                let BlockExtent::Paragraph(paragraph) = measure else {
+                    panic!("paragraph extent expected")
+                };
+                paragraph.lines[0].float_skip_before.unwrap_or(0.0)
+            })
+            .collect();
+        // The image spans y -10..90 from the anchor top; its line lands at
+        // the image bottom and the rest follow underneath.
+        assert_eq!(skips, vec![90.0, 0.0, 0.0]);
+        let heights: Vec<f64> = measures.iter().map(extent_height).collect();
+        assert_eq!(heights, vec![106.0, 16.0, 16.0]);
     }
 
     #[test]
