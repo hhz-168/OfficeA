@@ -11,6 +11,7 @@ pub struct PdfOptions {
     title: Option<String>,
     author: Option<String>,
     max_bytes: Option<u64>,
+    print_markup: bool,
 }
 
 impl PdfOptions {
@@ -34,6 +35,18 @@ impl PdfOptions {
     pub fn max_bytes(mut self, max_bytes: u64) -> Self {
         self.max_bytes = Some(max_bytes);
         self
+    }
+
+    /// Prints comments as Word print markup: every page shrinks to make room
+    /// for a grey margin area holding comment balloons. Off by default; a
+    /// no-op without anchored comments or with a landscape section.
+    pub fn print_markup(mut self, print_markup: bool) -> Self {
+        self.print_markup = print_markup;
+        self
+    }
+
+    pub(super) fn prints_markup(&self) -> bool {
+        self.print_markup
     }
 
     pub(super) fn validate_selection(&self) -> crate::Result<()> {

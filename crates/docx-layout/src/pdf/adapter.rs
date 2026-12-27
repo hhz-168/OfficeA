@@ -38,6 +38,7 @@ pub(super) struct Resources<'a> {
     pub agreement: Vec<Vec<AgreementRun>>,
     pub text_counts: Vec<[usize; 4]>,
     pub collect_agreement: bool,
+    pub print_markup: Option<super::print_markup::PrintMarkup>,
     pub unmapped_runs: usize,
     pub unmapped_pages: HashSet<u32>,
     #[cfg(any(test, feature = "test-support"))]
@@ -70,6 +71,7 @@ impl<'a> Resources<'a> {
             agreement: Vec::new(),
             text_counts: Vec::new(),
             collect_agreement: false,
+            print_markup: None,
             unmapped_runs: 0,
             unmapped_pages: HashSet::new(),
             #[cfg(any(test, feature = "test-support"))]
@@ -152,7 +154,7 @@ pub(super) struct Painter<'a, 'r> {
     missing_destinations: HashSet<String>,
     warned_unmapped_text: bool,
     bounds: BoxPx,
-    artifacts: Vec<Artifact>,
+    pub(super) artifacts: Vec<Artifact>,
     glyph_candidates: Vec<GlyphCandidate>,
     merge_events: Vec<MergeEvent>,
 }
@@ -232,6 +234,9 @@ pub(super) fn paint_page(
     let rect = bounds.rect();
     painter.merge_glyph_runs();
     painter.assign_reading_indices()?;
+    if let Some(markup) = painter.resources.print_markup.clone() {
+        super::print_markup::paint_print_markup(&mut painter, page, index, &markup)?;
+    }
     #[cfg(any(test, feature = "test-support"))]
     {
         painter.resources.last_picture_spent = painter.pictures.spent();

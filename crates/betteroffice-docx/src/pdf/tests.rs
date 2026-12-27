@@ -854,3 +854,90 @@ fn agreement_text_keeps_note_reference_attached() {
         "note1 and an aside"
     );
 }
+
+fn commented_document(landscape: bool, anchored: bool) -> Document {
+    let range = if anchored {
+        r#"<w:commentRangeStart w:id="4"/><w:p><w:r><w:t>First paragraph, commented.</w:t></w:r><w:commentRangeEnd w:id="4"/><w:r><w:commentReference w:id="4"/></w:r></w:p>"#
+    } else {
+        r#"<w:p><w:r><w:t>First paragraph.</w:t></w:r></w:p>"#
+    };
+    let (page_w, page_h, orient) = if landscape {
+        (15840, 12240, r#" w:orient="landscape""#)
+    } else {
+        (12240, 15840, "")
+    };
+    let parts = [
+        ("[Content_Types].xml", r#"<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/comments.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.comments+xml"/></Types>"#.to_owned()),
+        ("_rels/.rels", r#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="doc" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>"#.to_owned()),
+        ("word/_rels/document.xml.rels", r#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="comments" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/comments" Target="comments.xml"/></Relationships>"#.to_owned()),
+        ("word/document.xml", format!(r#"<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>{range}<w:p><w:r><w:t>Second paragraph.</w:t></w:r></w:p><w:sectPr><w:pgSz w:w="{page_w}" w:h="{page_h}"{orient}/><w:pgMar w:top="936" w:right="1080" w:bottom="936" w:left="1080" w:header="720" w:footer="720" w:gutter="0"/></w:sectPr></w:body></w:document>"#)),
+        ("word/comments.xml", r#"<w:comments xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:comment w:id="4" w:author="Arthur Souza" w:initials="AS"><w:p><w:r><w:t>Comment on table.</w:t></w:r></w:p></w:comment></w:comments>"#.to_owned()),
+    ];
+    let parts: Vec<_> = parts
+        .into_iter()
+        .map(|(name, xml)| (name.to_owned(), xml.into_bytes()))
+        .collect();
+    let bytes = ooxml_opc::rezip_parts(&parts).unwrap();
+    #[cfg(feature = "fonts")]
+    let document = Document::open_with_options(
+        &bytes,
+        &crate::OpenOptions {
+            font_source: crate::fonts::FontSource::Backstop,
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    #[cfg(not(feature = "fonts"))]
+    let document = Document::open(&bytes).unwrap();
+    #[cfg(feature = "raster")]
+    let mut document = document;
+    #[cfg(feature = "raster")]
+    document
+        .register_font(
+            "Calibri",
+            false,
+            false,
+            ooxml_text::base_latin_face(false, false),
+        )
+        .unwrap();
+    document
+}
+
+fn agreement_page_text(document: &Document, options: &PdfOptions) -> String {
+    let (_, agreement, ..) = document.pdf_agreement_data(options).unwrap();
+    agreement
+        .into_iter()
+        .map(|(text, _)| text)
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+#[test]
+fn print_markup_prints_comment_balloons_only_when_opted_in() {
+    let document = commented_document(false, true);
+    let plain = agreement_page_text(&document, &PdfOptions::default());
+    assert!(!plain.contains("Commented"), "{plain}");
+    let marked = agreement_page_text(&document, &PdfOptions::default().print_markup(true));
+    assert!(marked.contains("Commented [AS1]:"), "{marked}");
+    assert!(marked.contains("Comment on table."), "{marked}");
+}
+
+#[test]
+fn print_markup_is_a_no_op_for_landscape_and_orphan_comments() {
+    for document in [
+        commented_document(true, true),
+        commented_document(false, false),
+    ] {
+        let plain = document.export_pdf(&PdfOptions::default()).unwrap();
+        let marked = document
+            .export_pdf(&PdfOptions::default().print_markup(true))
+            .unwrap();
+        assert_eq!(plain.bytes, marked.bytes);
+    }
+    let clean = document(false, false);
+    let plain = clean.export_pdf(&PdfOptions::default()).unwrap();
+    let marked = clean
+        .export_pdf(&PdfOptions::default().print_markup(true))
+        .unwrap();
+    assert_eq!(plain.bytes, marked.bytes);
+}

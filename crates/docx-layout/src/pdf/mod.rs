@@ -2,6 +2,7 @@ mod adapter;
 mod budget;
 mod geometry;
 mod pictures;
+mod print_markup;
 mod shapes;
 mod text;
 
@@ -150,6 +151,8 @@ impl PdfWarningKind {
     }
 }
 
+pub use print_markup::{PrintMarkup, PrintMarkupAnchor, PrintMarkupComment};
+
 pub trait PictureRaster {
     fn begin_page(&mut self);
     fn is_placeholder_svg(&mut self, bytes: &[u8]) -> bool;
@@ -191,6 +194,11 @@ impl<'a> PdfPainter<'a> {
         Self {
             resources: Resources::new(lang, images, raster),
         }
+    }
+
+    /// Prints comments as Word print-markup balloons on every page.
+    pub fn set_print_markup(&mut self, markup: PrintMarkup) {
+        self.resources.print_markup = Some(markup);
     }
 
     pub fn paint_page(

@@ -1750,6 +1750,74 @@ struct CommentReplyIn {
     text: Option<String>,
 }
 
+/// Comment author entry of the display-list extras (`commentAuthors`).
+#[derive(Debug, Clone, Default)]
+pub struct CommentAuthorExtra {
+    pub id: Option<String>,
+    pub name: Option<String>,
+    pub palette_index: Option<u64>,
+    pub color: Option<String>,
+}
+
+/// Comment thread entry of the display-list extras (`commentThreads`).
+#[derive(Debug, Clone, Default)]
+pub struct CommentThreadExtra {
+    pub id: Option<i64>,
+    pub author_id: Option<String>,
+    pub author_name: Option<String>,
+    pub date: Option<String>,
+    pub text: Option<String>,
+    pub replies: Vec<CommentReplyExtra>,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct CommentReplyExtra {
+    pub author_name: Option<String>,
+    pub date: Option<String>,
+    pub text: Option<String>,
+}
+
+/// Applies the comment extras a host supplies alongside a display list:
+/// author-colored comment washes, resolved washes removed, and comment
+/// metadata stamped on the primitives a comment range covers. Hosts that
+/// build the list without extras (the PDF path) call this on the built list.
+pub fn apply_comment_extras(
+    list: &mut DisplayList,
+    resolved_comment_ids: &[i64],
+    authors: &[CommentAuthorExtra],
+    threads: &[CommentThreadExtra],
+) {
+    let authors: Vec<CommentAuthorIn> = authors
+        .iter()
+        .map(|author| CommentAuthorIn {
+            id: author.id.clone(),
+            name: author.name.clone(),
+            palette_index: author.palette_index,
+            color: author.color.clone(),
+        })
+        .collect();
+    let threads: Vec<CommentThreadIn> = threads
+        .iter()
+        .map(|thread| CommentThreadIn {
+            id: thread.id,
+            author_id: thread.author_id.clone(),
+            author_name: thread.author_name.clone(),
+            date: thread.date.clone(),
+            text: thread.text.clone(),
+            replies: thread
+                .replies
+                .iter()
+                .map(|reply| CommentReplyIn {
+                    author_name: reply.author_name.clone(),
+                    date: reply.date.clone(),
+                    text: reply.text.clone(),
+                })
+                .collect(),
+        })
+        .collect();
+    apply_review_metadata(list, resolved_comment_ids, &authors, &threads, true);
+}
+
 #[derive(Deserialize, Default)]
 #[serde(rename_all = "camelCase")]
 struct RenderOptionsIn {

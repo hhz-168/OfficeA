@@ -1,4 +1,5 @@
 mod options;
+mod print_markup;
 #[cfg(feature = "raster")]
 mod raster;
 
@@ -115,6 +116,15 @@ impl Document {
         collect_agreement: bool,
     ) -> Result<PdfModel> {
         options.validate(list.pages.len())?;
+        let (markup, marked_list) = match options
+            .prints_markup()
+            .then(|| print_markup::print_markup(self, list))
+            .flatten()
+        {
+            Some((markup, marked)) => (Some(markup), Some(marked)),
+            None => (None, None),
+        };
+        let list = marked_list.as_ref().unwrap_or(list);
         #[cfg(feature = "raster")]
         let registered_images = Some(&self.images.entries);
         #[cfg(not(feature = "raster"))]
@@ -132,6 +142,9 @@ impl Document {
         );
         if collect_agreement {
             painter.collect_agreement();
+        }
+        if let Some(markup) = markup {
+            painter.set_print_markup(markup);
         }
         if !report.is_empty() {
             painter.add_warning(docx_layout::pdf::warning(
