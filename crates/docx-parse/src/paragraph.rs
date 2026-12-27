@@ -782,12 +782,35 @@ fn parse_paragraph_contents(
                     context,
                     &scopes,
                 )?;
-                let content = if in_control {
-                    filter_field_inline(content, true)
+                let node_type = match child.local_name() {
+                    "ins" => "insertion",
+                    "del" => "deletion",
+                    "moveFrom" => "moveFrom",
+                    _ => "moveTo",
+                };
+                if in_control {
+                    output.push(ParagraphContent::Tracked(TrackedInline {
+                        node_type: node_type.to_owned(),
+                        info: parse_tracked_change_info(child),
+                        content: filter_field_inline(content, true),
+                    }));
                 } else {
-                    content
-                        .into_iter()
-                        .filter_map(|content| match content {
+                    // Comment and move range markers inside a tracked change
+                    // belong to the paragraph sequence: split the tracked
+                    // node around them so their anchors survive.
+                    let mut chunk: Vec<InlineNode> = Vec::new();
+                    let flush =
+                        |chunk: &mut Vec<InlineNode>, output: &mut Vec<ParagraphContent>| {
+                            if !chunk.is_empty() {
+                                output.push(ParagraphContent::Tracked(TrackedInline {
+                                    node_type: node_type.to_owned(),
+                                    info: parse_tracked_change_info(child),
+                                    content: std::mem::take(chunk),
+                                }));
+                            }
+                        };
+                    for content in content {
+                        match content {
                             ParagraphContent::Inline(
                                 node @ (InlineNode::Run(_)
                                 | InlineNode::Hyperlink(_)
@@ -795,26 +818,24 @@ fn parse_paragraph_contents(
                                 | InlineNode::ComplexField(_)
                                 | InlineNode::InlineSdt(_)
                                 | InlineNode::Math(_)),
-                            ) => Some(node),
+                            ) => chunk.push(node),
                             ParagraphContent::Tracked(change) => {
                                 let node = InlineNode::Tracked(Box::new(change));
-                                node.has_tracked_control(false, true).then_some(node)
+                                if node.has_tracked_control(false, true) {
+                                    chunk.push(node);
+                                }
                             }
-                            _ => None,
-                        })
-                        .collect()
-                };
-                let node_type = match child.local_name() {
-                    "ins" => "insertion",
-                    "del" => "deletion",
-                    "moveFrom" => "moveFrom",
-                    _ => "moveTo",
-                };
-                output.push(ParagraphContent::Tracked(TrackedInline {
-                    node_type: node_type.to_owned(),
-                    info: parse_tracked_change_info(child),
-                    content,
-                }));
+                            marker @ (ParagraphContent::CommentRange(_)
+                            | ParagraphContent::RangeStart(_)
+                            | ParagraphContent::RangeEnd(_)) => {
+                                flush(&mut chunk, &mut output);
+                                output.push(marker);
+                            }
+                            _ => {}
+                        }
+                    }
+                    flush(&mut chunk, &mut output);
+                }
             }
             "moveFromRangeStart" | "moveToRangeStart" => {
                 if let Some(id) = range_id(child) {
@@ -3468,6 +3489,29 @@ mod tests {
         assert!(raw[0].starts_with("<w:zzz"), "{}", raw[0]);
         assert!(raw[0].contains("<w:t>x</w:t>"), "{}", raw[0]);
         assert_eq!(all_texts(&paragraph), ["a", "b"]);
+    }
+
+    #[test]
+    fn comment_range_markers_inside_tracked_changes_join_the_paragraph() {
+        let paragraph = parse(
+            r#"<w:p xmlns:w="w"><w:ins w:id="1" w:author="A"><w:r><w:t>before </w:t></w:r><w:commentRangeStart w:id="7"/><w:r><w:t>inside</w:t></w:r><w:commentRangeEnd w:id="7"/></w:ins><w:r><w:t> after</w:t></w:r></w:p>"#,
+        );
+        let kinds: Vec<_> = paragraph
+            .content
+            .iter()
+            .map(|content| content.node_type().to_owned())
+            .collect();
+        assert_eq!(
+            kinds,
+            [
+                "insertion",
+                "commentRangeStart",
+                "insertion",
+                "commentRangeEnd",
+                "run"
+            ]
+        );
+        assert_eq!(all_texts(&paragraph), ["before ", "inside", " after"]);
     }
 
     #[test]
