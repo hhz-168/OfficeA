@@ -15,7 +15,9 @@
 //! - Line metrics follow the largest font on the line: the first
 //!   font-bearing contribution claims it, and only a strictly larger size
 //!   displaces it. Ascent, descent and leading are per-contribution maxima,
-//!   so even a text run with no characters raises the line box. A line with
+//!   so even a text run with no characters raises the line box. A tab's font
+//!   counts only beside visible content; a tab alone leaves the line to the
+//!   paragraph mark. A line with
 //!   no font-bearing run at all takes the paragraph mark's face, as Word
 //!   does, and only without one falls back to a 0.8/0.2 em ascent/descent
 //!   split on a [`DEFAULT_SINGLE_LINE_RATIO`] basis.
@@ -111,6 +113,8 @@ struct LineState {
     max_font_size_pt: f32,
     max_font: Option<FontId>,
     font_extents: FontExtents,
+    tab_font_extents: FontExtents,
+    tab_max_font: Option<(f32, FontId)>,
     max_plain_space_start_size_pt: f32,
     max_visible_size_pt: f32,
     /// Tallest inline-image footprint on the line.
@@ -127,7 +131,7 @@ struct LineState {
     contributions: Vec<LineContribution>,
 }
 
-#[derive(Default)]
+#[derive(Default, Clone, Copy)]
 struct FontExtents {
     ascent: f32,
     descent: f32,
@@ -141,6 +145,12 @@ impl FontExtents {
         self.below_baseline = self
             .below_baseline
             .max((line.descent + line.leading - shift).max(0.0));
+    }
+
+    fn merge(&mut self, other: FontExtents) {
+        self.ascent = self.ascent.max(other.ascent);
+        self.descent = self.descent.max(other.descent);
+        self.below_baseline = self.below_baseline.max(other.below_baseline);
     }
 
     fn line_box(&self) -> wm::LineBox {
@@ -285,6 +295,8 @@ pub(super) fn fill(p: FillParams) -> Result<ParagraphExtentOut, MeasureError> {
             max_font_size_pt: p.default_font_size_pt,
             max_font: None,
             font_extents: FontExtents::default(),
+            tab_font_extents: FontExtents::default(),
+            tab_max_font: None,
             max_plain_space_start_size_pt: 0.0,
             max_visible_size_pt: 0.0,
             max_image_height_px: 0.0,
@@ -574,7 +586,16 @@ impl Filler<'_> {
             tab = self.tab_width(following);
         }
 
-        self.update_max_font(t.font_size_pt, t.metrics_font, 0.0);
+        if self
+            .cur
+            .tab_max_font
+            .is_none_or(|(size, _)| t.font_size_pt > size)
+        {
+            self.cur.tab_max_font = Some((t.font_size_pt, t.metrics_font));
+        }
+        if let Some(line) = self.font_box(t.font_size_pt, t.metrics_font) {
+            self.cur.tab_font_extents.include(line, 0.0);
+        }
         self.record_atomic(ri, 0, 1, tab.width, t.bidi_level);
         self.cur.width += tab.width;
         self.cur.tail_run = ri;
@@ -1058,6 +1079,23 @@ impl Filler<'_> {
                 "too many lines (> {MAX_LINES})"
             )));
         }
+        let has_visible_content = self.cur.max_visible_size_pt > 0.0
+            || self.cur.max_image_height_px > 0.0
+            || self.cur.math_ascent_px > 0.0
+            || self.cur.math_depth_px > 0.0
+            || self
+                .line_runs()
+                .any(|(_, run)| matches!(run, PreparedRun::Field(_)));
+        if has_visible_content {
+            let tab_extents = self.cur.tab_font_extents;
+            self.cur.font_extents.merge(tab_extents);
+            if let Some((size, font)) = self.cur.tab_max_font
+                && (self.cur.max_font.is_none() || size > self.cur.max_font_size_pt)
+            {
+                self.cur.max_font_size_pt = size;
+                self.cur.max_font = Some(font);
+            }
+        }
         let size_px = pt_to_px(self.cur.max_font_size_pt);
         let word_grid = self.word_grid_rules_apply();
         let mut content = match self.cur.max_font {
@@ -1321,6 +1359,8 @@ impl Filler<'_> {
             max_font_size_pt: self.p.default_font_size_pt,
             max_font: None,
             font_extents: FontExtents::default(),
+            tab_font_extents: FontExtents::default(),
+            tab_max_font: None,
             max_plain_space_start_size_pt: 0.0,
             max_visible_size_pt: 0.0,
             max_image_height_px: 0.0,

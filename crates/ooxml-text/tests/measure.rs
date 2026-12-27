@@ -2127,6 +2127,15 @@ fn tab_font_size_drives_line_metrics() {
     approx(line["lineHeight"].as_f64().unwrap(), 2.0 * LH, "24pt line");
 }
 
+#[test]
+fn tab_alone_takes_paragraph_mark_line_metrics() {
+    let v = measure(json!([{ "kind": "tab", "fontSize": 24.0 }]), 200.0).unwrap();
+    let line = &v["lines"][0];
+    approx(line["ascent"].as_f64().unwrap(), ASC, "mark ascent");
+    approx(line["descent"].as_f64().unwrap(), DESC, "mark descent");
+    approx(line["lineHeight"].as_f64().unwrap(), LH, "mark lineHeight");
+}
+
 // ---- field runs ---------------------------------------------------------
 
 // 17. fields use fallback text, run formatting, and a `"1"` default
