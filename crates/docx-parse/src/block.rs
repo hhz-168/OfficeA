@@ -12,8 +12,8 @@ use crate::inline::{
 use crate::media::MediaMap;
 use crate::numbering::NumberingMap;
 use crate::paragraph::{
-    DrawingContext, HexIdAllocator, Paragraph, ParagraphContent, authored_paragraph_id,
-    paragraph_text_id, parse_paragraph_with_story_context,
+    CommentRange, DrawingContext, HexIdAllocator, Paragraph, ParagraphContent,
+    authored_paragraph_id, paragraph_text_id, parse_paragraph_with_story_context,
 };
 use crate::paragraph_identity::parse_paragraph_id;
 use crate::relationships::RelationshipMap;
@@ -30,7 +30,7 @@ use crate::table::{
 };
 use crate::text_box::get_text_box_content_element;
 use crate::theme::Theme;
-use crate::xml::{ParseBudget, ParseError, XmlElement, XmlNode};
+use crate::xml::{ParseBudget, ParseError, XmlElement, XmlNode, parse_javascript_integer_prefix};
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct BlockSdt {
@@ -333,6 +333,7 @@ impl StoryParser<'_, '_> {
     ) -> Result<(Vec<BlockContent>, usize, bool), ParseError> {
         self.budget.check_nesting_depth(depth, self.part)?;
         let mut content = Vec::new();
+        let mut pending_comment_marks: Vec<CommentRange> = Vec::new();
         let mut records: Vec<FieldRecord> = Vec::new();
         let mut open_fields: Vec<OpenField> = Vec::new();
         let mut read = 0;
@@ -383,6 +384,21 @@ impl StoryParser<'_, '_> {
                 cut.read_child(&child.name);
             }
             let paragraphs_before = self.budget.paragraph_count();
+            if child.matches_name("w", "commentRangeStart")
+                || child.matches_name("w", "commentRangeEnd")
+            {
+                if let Some(id) = child
+                    .attribute(Some("w"), "id")
+                    .and_then(parse_javascript_integer_prefix)
+                {
+                    pending_comment_marks.push(CommentRange {
+                        node_type: child.local_name().to_owned(),
+                        id,
+                        offset: None,
+                    });
+                }
+                continue;
+            }
             if !typed_block(child) {
                 if let Some(raw) = self.raw_block(parent, child) {
                     extend_open_fields(&mut records, &open_fields, content.len());
@@ -408,6 +424,11 @@ impl StoryParser<'_, '_> {
             let mut parsed = self.parse_typed_block(child, depth, context)?;
 
             remove_external_field_end_runs(&mut parsed, events.external_ends);
+            if !pending_comment_marks.is_empty()
+                && prepend_comment_marks(&mut parsed, &pending_comment_marks)
+            {
+                pending_comment_marks.clear();
+            }
             let parsed_index = content.len();
             extend_open_fields(&mut records, &open_fields, parsed_index);
             for _ in 0..events.external_ends {
@@ -445,6 +466,13 @@ impl StoryParser<'_, '_> {
             }
         }
 
+        if !pending_comment_marks.is_empty() {
+            for block in content.iter_mut().rev() {
+                if append_comment_marks(block, &pending_comment_marks) {
+                    break;
+                }
+            }
+        }
         attach_recorded_field_blocks(&mut content, records);
         Ok((content, read, budget_stopped))
     }
@@ -1293,6 +1321,68 @@ fn extend_open_fields(records: &mut [FieldRecord], open_fields: &[OpenField], in
     }
 }
 
+/// Block-level comment range markers (a `w:commentRangeStart` between
+/// paragraphs, as Word writes for a range starting at a paragraph) belong to
+/// the next paragraph's start; trailing markers belong to the last
+/// paragraph's end. Returns whether a paragraph took them.
+fn prepend_comment_marks(block: &mut BlockContent, marks: &[CommentRange]) -> bool {
+    match block {
+        BlockContent::Paragraph(paragraph) => {
+            let paragraph = Arc::make_mut(paragraph);
+            let mut content: Vec<ParagraphContent> = marks
+                .iter()
+                .cloned()
+                .map(ParagraphContent::CommentRange)
+                .collect();
+            content.append(&mut paragraph.content);
+            paragraph.content = content;
+            true
+        }
+        BlockContent::Table(table) => Arc::make_mut(table)
+            .rows
+            .iter_mut()
+            .flat_map(|row| row.cells.iter_mut())
+            .any(|cell| {
+                cell.content
+                    .iter_mut()
+                    .any(|block| prepend_comment_marks(block, marks))
+            }),
+        BlockContent::BlockSdt(sdt) => Arc::make_mut(sdt)
+            .content
+            .iter_mut()
+            .any(|block| prepend_comment_marks(block, marks)),
+        BlockContent::RawXml(_) => false,
+    }
+}
+
+fn append_comment_marks(block: &mut BlockContent, marks: &[CommentRange]) -> bool {
+    match block {
+        BlockContent::Paragraph(paragraph) => {
+            Arc::make_mut(paragraph)
+                .content
+                .extend(marks.iter().cloned().map(ParagraphContent::CommentRange));
+            true
+        }
+        BlockContent::Table(table) => Arc::make_mut(table)
+            .rows
+            .iter_mut()
+            .rev()
+            .flat_map(|row| row.cells.iter_mut().rev())
+            .any(|cell| {
+                cell.content
+                    .iter_mut()
+                    .rev()
+                    .any(|block| append_comment_marks(block, marks))
+            }),
+        BlockContent::BlockSdt(sdt) => Arc::make_mut(sdt)
+            .content
+            .iter_mut()
+            .rev()
+            .any(|block| append_comment_marks(block, marks)),
+        BlockContent::RawXml(_) => false,
+    }
+}
+
 fn attach_recorded_field_blocks(content: &mut [BlockContent], records: Vec<FieldRecord>) {
     for record in records.into_iter().rev() {
         let owner = record.owner_block;
@@ -1507,6 +1597,40 @@ mod tests {
         .parse_blocks(document.root().unwrap(), 0, false)
         .unwrap();
         (blocks, smart_art.warnings)
+    }
+
+    #[test]
+    fn block_level_comment_range_markers_join_the_adjacent_paragraph() {
+        let blocks = parse(
+            r#"<w:body xmlns:w="w"><w:commentRangeStart w:id="4"/><w:p><w:r><w:t>First.</w:t></w:r><w:commentRangeEnd w:id="4"/></w:p><w:p><w:r><w:t>Second.</w:t></w:r></w:p><w:commentRangeStart w:id="5"/><w:commentRangeEnd w:id="5"/></w:body>"#,
+        );
+        let marks = |block: &BlockContent| {
+            let BlockContent::Paragraph(paragraph) = block else {
+                panic!("paragraph")
+            };
+            paragraph
+                .content
+                .iter()
+                .filter_map(|content| match content {
+                    ParagraphContent::CommentRange(mark) => Some((mark.node_type.clone(), mark.id)),
+                    _ => None,
+                })
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            marks(&blocks[0]),
+            [
+                ("commentRangeStart".to_owned(), 4.0),
+                ("commentRangeEnd".to_owned(), 4.0)
+            ]
+        );
+        assert_eq!(
+            marks(&blocks[1]),
+            [
+                ("commentRangeStart".to_owned(), 5.0),
+                ("commentRangeEnd".to_owned(), 5.0)
+            ]
+        );
     }
 
     fn text_box_chain_story(levels: usize, leaf: &str) -> String {
