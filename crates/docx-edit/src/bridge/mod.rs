@@ -3184,6 +3184,10 @@ fn lower_table<T: ReadTxn>(
         indent,
         floating,
         compatibility_mode,
+        autofit_to_first_fixed_width_cell: env
+            .compatibility_flags
+            .autofit_to_first_fixed_width_cell
+            .then_some(true),
         cell_margin_left: table_margin("left"),
         cell_margin_right: table_margin("right"),
         gridlines: env.show_table_gridlines.then_some(true),

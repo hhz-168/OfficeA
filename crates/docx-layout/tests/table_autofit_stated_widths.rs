@@ -156,6 +156,63 @@ fn stated_widths_past_the_limit_with_unshrinkable_content_keep_the_earlier_width
     assert_widths(&resolve_table_column_widths(&table, 200.0), &[240.0, 240.0]);
 }
 
+/// Two columns stated 200/400px in the first row only; the second row states
+/// no width and its content reaches `unpriced_max` px in each column.
+fn partially_stated_table(extra: Value, unpriced_max: f64) -> TableBlock {
+    let stated = |id: u32, twips: f64| {
+        json!({"id": id, "blocks": [],
+            "preferredWidth": {"value": twips, "type": "dxa"},
+            "minContentWidth": 20, "maxContentWidth": 20})
+    };
+    let unpriced = |id: u32| {
+        json!({"id": id, "blocks": [],
+            "minContentWidth": 50, "maxContentWidth": unpriced_max})
+    };
+    let mut value = json!({
+        "id": 0, "tableLayout": "autofit", "width": 0, "widthType": "auto",
+        "columnWidths": [200.0, 400.0],
+        "rows": [
+            {"id": 0, "cells": [stated(0, 3000.0), stated(1, 6000.0)]},
+            {"id": 1, "cells": [unpriced(2), unpriced(3)]}
+        ]
+    });
+    for (key, field) in extra.as_object().unwrap() {
+        value[key] = field.clone();
+    }
+    serde_json::from_value(value).unwrap()
+}
+
+#[test]
+fn unpriced_long_content_enlarges_a_stated_column_under_compat_12() {
+    for extra in [json!({}), json!({"compatibilityMode": 12})] {
+        let table = partially_stated_table(extra, 500.0);
+        assert_widths(&resolve_table_column_widths(&table, 600.0), &[300.0, 300.0]);
+    }
+}
+
+#[test]
+fn unpriced_long_content_enlarges_a_stated_column_with_the_compat_flag() {
+    let table = partially_stated_table(
+        json!({"compatibilityMode": 15, "autofitToFirstFixedWidthCell": true}),
+        500.0,
+    );
+    assert_widths(&resolve_table_column_widths(&table, 600.0), &[300.0, 300.0]);
+}
+
+#[test]
+fn stated_widths_bound_unpriced_content_in_modern_documents() {
+    for mode in [14, 15] {
+        let table = partially_stated_table(json!({"compatibilityMode": mode}), 500.0);
+        assert_widths(&resolve_table_column_widths(&table, 600.0), &[200.0, 400.0]);
+    }
+}
+
+#[test]
+fn unpriced_short_content_leaves_stated_widths_unchanged() {
+    let table = partially_stated_table(json!({}), 100.0);
+    assert_widths(&resolve_table_column_widths(&table, 600.0), &[200.0, 400.0]);
+}
+
 #[test]
 fn stated_widths_past_a_grid_that_fills_the_text_width_stay_inside_it() {
     let config = config();

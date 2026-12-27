@@ -12,6 +12,8 @@
 //!   preferred cell widths before fitting any explicit table width.
 //! - **autofit** — accumulate per-column minimum and maximum content widths
 //!   from every cell, bounded by preferred cell widths and the content budget.
+//!   Under `w:autofitToFirstFixedWidthCell` or compatibilityMode <= 12, a
+//!   cell stating no width may enlarge its column past a stated width.
 //!   In a table that states no width, cell widths and a grid that both exceed
 //!   the budget widen it, as in Word.
 //!   Distribute room above minimums in proportion to column flex (`max - min`),
@@ -579,15 +581,24 @@ fn autofit_content_widths(
     }
     let mut maximums = minimums.clone();
     let mut preferences = minimums.clone();
+    let mut unpriced_maximums = minimums.clone();
     let mut stated_widths = vec![0.0; col_count];
     let mut priced = vec![false; col_count];
-    for (grid_cell, _, maximum, preferred, _) in &constraints {
+    for (grid_cell, _, maximum, preferred, percentage) in &constraints {
         add_span_constraint(
             &mut maximums,
             grid_cell.column_index,
             grid_cell.col_span,
             *maximum,
         );
+        if preferred.is_none() && percentage.is_none() {
+            add_span_constraint(
+                &mut unpriced_maximums,
+                grid_cell.column_index,
+                grid_cell.col_span,
+                *maximum,
+            );
+        }
         if let Some(preferred) = preferred {
             add_span_constraint(
                 &mut preferences,
@@ -607,9 +618,15 @@ fn autofit_content_widths(
             }
         }
     }
+    let unpriced_enlarges = table_block.autofit_to_first_fixed_width_cell == Some(true)
+        || table_block.compatibility_mode.is_none_or(|mode| mode <= 12);
     for column in 0..col_count {
         if priced[column] {
-            maximums[column] = preferences[column];
+            maximums[column] = if unpriced_enlarges {
+                preferences[column].max(unpriced_maximums[column])
+            } else {
+                preferences[column]
+            };
         }
         if minimums[column] <= 0.0 {
             minimums[column] = base[column].min(if maximums[column] > 0.0 {
@@ -3422,6 +3439,7 @@ mod tests {
     fn autofit_caps_unpriced_cells_in_a_column_with_a_preferred_width() {
         let mut block: TableBlock = serde_json::from_value(json!({
             "id": 0, "layoutMode": "autofit", "gridWidths": [300],
+            "compatibilityMode": 15,
             "rows": [
                 {"id": 0, "cells": [
                     {"id": 0, "blocks": [], "preferredWidth": {"value": 1500, "type": "dxa"},
@@ -3436,6 +3454,10 @@ mod tests {
         assert_eq!(resolve_table_column_widths(&block, 600.0), vec![100.0]);
         block.rows[1].cells[0].min_content_width = Some(120.0);
         assert_eq!(resolve_table_column_widths(&block, 600.0), vec![120.0]);
+        block.compatibility_mode = Some(12);
+        assert_eq!(resolve_table_column_widths(&block, 600.0), vec![238.34]);
+        block.compatibility_mode = None;
+        assert_eq!(resolve_table_column_widths(&block, 600.0), vec![238.34]);
     }
 
     #[test]

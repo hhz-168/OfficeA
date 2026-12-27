@@ -1098,6 +1098,10 @@ pub struct TableBlock {
     pub floating: Option<FloatingTablePosition>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub compatibility_mode: Option<u8>,
+    /// `w:autofitToFirstFixedWidthCell`: cells without a preferred width may
+    /// enlarge an autofit column past another cell's stated width.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub autofit_to_first_fixed_width_cell: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cell_margin_left: Option<f64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1779,6 +1783,7 @@ impl PartialEq for TableBlock {
             indent: _,
             floating: _,
             compatibility_mode: _,
+            autofit_to_first_fixed_width_cell: _,
             cell_margin_left: _,
             cell_margin_right: _,
             gridlines: _,
@@ -1804,6 +1809,7 @@ impl PartialEq for TableBlock {
             && self.indent == other.indent
             && self.floating == other.floating
             && self.compatibility_mode == other.compatibility_mode
+            && self.autofit_to_first_fixed_width_cell == other.autofit_to_first_fixed_width_cell
             && self.cell_margin_left == other.cell_margin_left
             && self.cell_margin_right == other.cell_margin_right
             && self.gridlines == other.gridlines

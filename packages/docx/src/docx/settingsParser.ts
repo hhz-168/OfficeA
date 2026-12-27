@@ -10,6 +10,7 @@ export interface CompatibilityFlags {
   suppressSpBfAfterPgBrk?: boolean;
   allowSpaceOfSameStyleInTable?: boolean;
   adjustLineHeightInTable?: boolean;
+  autofitToFirstFixedWidthCell?: boolean;
 }
 
 export const DEFAULT_COMPATIBILITY_FLAGS: CompatibilityFlags = {
@@ -22,6 +23,7 @@ export const DEFAULT_COMPATIBILITY_FLAGS: CompatibilityFlags = {
   suppressSpBfAfterPgBrk: false,
   allowSpaceOfSameStyleInTable: false,
   adjustLineHeightInTable: false,
+  autofitToFirstFixedWidthCell: false,
 };
 
 /** Public model contract rehydrated by the Rust parser. */
