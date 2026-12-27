@@ -646,6 +646,57 @@ fn pdf_tracked_changes_use_word_appearance_without_paragraph_marks() {
     assert_ne!(inserted.1.to_ascii_lowercase(), "#000000");
 }
 
+#[test]
+fn pdf_tracked_insertion_keeps_hyperlink_field_result() {
+    let body = concat!(
+        r#"<w:p><w:r><w:t xml:space="preserve">options like </w:t></w:r>"#,
+        r#"<w:ins w:id="2" w:author="Ada" w:date="2026-01-01T00:00:00Z">"#,
+        r#"<w:r><w:fldChar w:fldCharType="begin"/></w:r>"#,
+        r#"<w:r><w:instrText xml:space="preserve"> HYPERLINK "https://example.com" </w:instrText></w:r>"#,
+        r#"<w:r><w:fldChar w:fldCharType="separate"/></w:r>"#,
+        r#"<w:r><w:t>https://example.com</w:t></w:r>"#,
+        r#"<w:r><w:fldChar w:fldCharType="end"/></w:r></w:ins>"#,
+        r#"<w:r><w:t xml:space="preserve"> or other</w:t></w:r></w:p>"#,
+    );
+    let document = document_with_body(body, "");
+    let texts = document
+        .with_pdf_display_list(&PdfOptions::default(), |list, _, _| {
+            Ok(list.pages[0]
+                .primitives
+                .iter()
+                .filter_map(|primitive| match primitive {
+                    Primitive::Text(run) => Some(run.text.clone()),
+                    Primitive::GlyphRun(run) => Some(run.text.clone()),
+                    _ => None,
+                })
+                .collect::<Vec<_>>())
+        })
+        .unwrap();
+    assert!(
+        texts.iter().any(|text| text.contains("example.com")),
+        "inserted hyperlink field result missing: {texts:?}"
+    );
+    let saved = document.save().unwrap();
+    let reopened = crate::Document::open(&saved).unwrap();
+    let texts = reopened
+        .with_pdf_display_list(&PdfOptions::default(), |list, _, _| {
+            Ok(list.pages[0]
+                .primitives
+                .iter()
+                .filter_map(|primitive| match primitive {
+                    Primitive::Text(run) => Some(run.text.clone()),
+                    Primitive::GlyphRun(run) => Some(run.text.clone()),
+                    _ => None,
+                })
+                .collect::<Vec<_>>())
+        })
+        .unwrap();
+    assert!(
+        texts.iter().any(|text| text.contains("example.com")),
+        "round-trip lost the inserted hyperlink field result: {texts:?}"
+    );
+}
+
 #[cfg(feature = "raster")]
 #[test]
 fn display_only_font_substitutions_match_the_raster_report() {

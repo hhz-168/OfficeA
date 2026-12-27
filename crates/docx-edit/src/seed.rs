@@ -4786,7 +4786,10 @@ fn tracked_to_units_in_control(
             );
             units.extend(linked);
         } else if in_control
-            || string(field(Some(child), "type")) == Some("inlineSdt")
+            || matches!(
+                string(field(Some(child), "type")),
+                Some("inlineSdt" | "simpleField" | "complexField" | "mathEquation")
+            )
             || has_tracked_control(child, false, true)
         {
             let inherited = marks_to_attrs(std::slice::from_ref(&marker));
@@ -5767,7 +5770,10 @@ fn content_breaks(
                         output,
                     );
                 } else if in_control
-                    || string(field(Some(child), "type")) == Some("inlineSdt")
+                    || matches!(
+                        string(field(Some(child), "type")),
+                        Some("inlineSdt" | "simpleField" | "complexField" | "mathEquation")
+                    )
                     || has_tracked_control(child, false, true)
                 {
                     let first = output.len();
@@ -6179,11 +6185,7 @@ fn inline_tokens(content: &[Value], tokens: &mut Vec<&'static str>) {
             }
             "inlineSdt" => inline_tokens(array(field(Some(item), "content")), tokens),
             "insertion" | "deletion" | "moveFrom" | "moveTo" => {
-                for child in array(field(Some(item), "content")) {
-                    if string(field(Some(child), "type")) == Some("run") {
-                        run_tokens(child, tokens);
-                    }
-                }
+                inline_tokens(array(field(Some(item), "content")), tokens);
             }
             "mathEquation" => tokens.push("visible"),
             _ => {}
