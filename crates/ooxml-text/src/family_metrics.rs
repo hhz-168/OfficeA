@@ -32,6 +32,8 @@ struct FamilyEntry {
 }
 
 const SYNTHETIC_STYLE_FAMILIES: &[&str] = &[
+    "comic sans ms",
+    "lucida sans unicode",
     "ms gothic",
     "ms pgothic",
     "ms ui gothic",
@@ -1046,6 +1048,18 @@ static FAMILIES: &[FamilyEntry] = &[
         bold: true,
         italic: true,
         metrics: &VERDANA_BOLD_ITALIC,
+    },
+    FamilyEntry {
+        family: "comic sans ms",
+        bold: false,
+        italic: false,
+        metrics: &COMIC_SANS_MS_REGULAR,
+    },
+    FamilyEntry {
+        family: "lucida sans unicode",
+        bold: false,
+        italic: false,
+        metrics: &LUCIDA_SANS_UNICODE_REGULAR,
     },
 ];
 
@@ -23834,6 +23848,43 @@ static MS_PMINCHO: FamilyMetrics = FamilyMetrics {
         (65508, 1000),
         (65509, 1000),
         (65510, 1000),
+    ],
+};
+
+static COMIC_SANS_MS_REGULAR: FamilyMetrics = FamilyMetrics {
+    ascent: 1102,
+    descent: -292,
+    line_gap: 0,
+    ascii: [
+        299, 238, 430, 610, 610, 950, 654, 388, 366, 366, 480, 480, 277, 417, 249, 512, 610, 450,
+        610, 610, 610, 610, 610, 610, 610, 610, 299, 277, 480, 480, 480, 524, 975, 731, 630, 603,
+        722, 625, 607, 680, 768, 546, 665, 665, 551, 883, 797, 798, 521, 798, 628, 693, 680, 737,
+        650, 1040, 650, 635, 635, 366, 512, 366, 480, 512, 388, 512, 593, 514, 587, 548, 508, 531,
+        578, 280, 403, 540, 274, 777, 523, 526, 535, 520, 480, 487, 471, 520, 486, 684, 590, 521,
+        538, 430, 280, 430, 480,
+    ],
+    extra: &[],
+};
+
+static LUCIDA_SANS_UNICODE_REGULAR: FamilyMetrics = FamilyMetrics {
+    ascent: 1097,
+    descent: -440,
+    line_gap: 0,
+    ascii: [
+        316, 632, 374, 632, 632, 1010, 697, 316, 325, 325, 632, 795, 316, 579, 316, 524, 632, 632,
+        632, 632, 632, 632, 632, 632, 632, 632, 316, 316, 579, 579, 579, 539, 858, 690, 575, 692,
+        749, 542, 536, 723, 735, 288, 311, 653, 533, 861, 739, 777, 553, 777, 632, 539, 632, 693,
+        654, 855, 692, 654, 632, 325, 524, 325, 579, 579, 316, 552, 629, 512, 629, 557, 368, 624,
+        621, 289, 304, 584, 289, 934, 621, 614, 629, 629, 409, 510, 374, 621, 518, 771, 613, 522,
+        573, 374, 316, 374, 579,
+    ],
+    extra: &[
+        (174, 632),
+        (223, 598),
+        (252, 621),
+        (8217, 316),
+        (8220, 374),
+        (8221, 374),
     ],
 };
 
