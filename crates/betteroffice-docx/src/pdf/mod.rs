@@ -55,6 +55,8 @@ impl Document {
     }
 
     /// Exports pages using the document's native layout and font registry.
+    /// Tracked changes print as Word shows them: author-colored underline and
+    /// strikethrough with a margin bar, and no paragraph-mark glyph.
     pub fn export_pdf(&self, options: &PdfOptions) -> Result<PdfExport> {
         docx_parse::nesting::with_nesting_stack(self.nesting_depth, || {
             self.with_pdf_display_list(options, |list, aliases, report| {
@@ -94,14 +96,14 @@ impl Document {
         let policy = FontPolicy::default();
         if self.renders_from_model() {
             let (display, aliases, report) =
-                self.model_display_list(policy, &|index| options.selects(index))?;
+                self.model_display_list(policy, true, &|index| options.selects(index))?;
             if let Some((display, unreadable)) = display
                 && unreadable.is_empty()
             {
                 return consume(&display, aliases, report);
             }
         }
-        self.with_saved_display_list(policy, consume)
+        self.with_saved_display_list(policy, true, consume)
     }
 
     fn pdf_model(

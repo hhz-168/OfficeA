@@ -140,7 +140,7 @@ impl Document {
         options: &RenderOptions,
     ) -> Result<Option<RenderedPage>> {
         let (converted, aliases, report) =
-            self.model_display_list(options.fonts, &|page| page == target.page)?;
+            self.model_display_list(options.fonts, false, &|page| page == target.page)?;
         let Some((display_list, unreadable)) = converted else {
             return Ok(None);
         };
@@ -160,7 +160,7 @@ impl Document {
         options: &RenderOptions,
     ) -> Result<RenderedPage> {
         validate_scale(options)?;
-        self.with_saved_display_list(options.fonts, |display_list, aliases, report| {
+        self.with_saved_display_list(options.fonts, false, |display_list, aliases, report| {
             self.render_display_list_scaled(
                 display_list,
                 target.page,

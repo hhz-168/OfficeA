@@ -121,7 +121,7 @@ fn pdf_positions(document: &Document) -> Vec<f64> {
 
 fn saved_positions(document: &Document) -> Vec<f64> {
     document
-        .with_saved_display_list(Default::default(), |list, _, _| {
+        .with_saved_display_list(Default::default(), false, |list, _, _| {
             Ok(first_line_positions(list))
         })
         .unwrap()
@@ -612,6 +612,38 @@ fn tracked_fixture_document_exports_pdf() {
     let document = Document::open(bytes).unwrap();
     let export = document.export_pdf(&PdfOptions::default()).unwrap();
     assert!(export.bytes.starts_with(b"%PDF-"));
+}
+
+#[test]
+fn pdf_tracked_changes_use_word_appearance_without_paragraph_marks() {
+    let body = concat!(
+        r#"<w:p><w:pPr><w:rPr><w:ins w:id="1" w:author="Ada" w:date="2026-01-01T00:00:00Z"/></w:rPr></w:pPr>"#,
+        r#"<w:ins w:id="2" w:author="Ada" w:date="2026-01-01T00:00:00Z"><w:r><w:t>Inserted text</w:t></w:r></w:ins>"#,
+        r#"<w:del w:id="3" w:author="Ada" w:date="2026-01-01T00:00:00Z"><w:r><w:delText>Deleted text</w:delText></w:r></w:del></w:p>"#,
+    );
+    let document = document_with_body(body, "");
+    let texts = document
+        .with_pdf_display_list(&PdfOptions::default(), |list, _, _| {
+            Ok(list.pages[0]
+                .primitives
+                .iter()
+                .filter_map(|primitive| match primitive {
+                    Primitive::Text(run) => Some((run.text.clone(), run.color.clone())),
+                    Primitive::GlyphRun(run) => Some((run.text.clone(), run.color.clone())),
+                    _ => None,
+                })
+                .collect::<Vec<_>>())
+        })
+        .unwrap();
+    assert!(
+        texts.iter().all(|(text, _)| !text.contains('¶')),
+        "paragraph mark printed: {texts:?}"
+    );
+    let inserted = texts
+        .iter()
+        .find(|(text, _)| text.contains("Inserted"))
+        .expect("inserted run");
+    assert_ne!(inserted.1.to_ascii_lowercase(), "#000000");
 }
 
 #[cfg(feature = "raster")]

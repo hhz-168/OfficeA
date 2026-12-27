@@ -51,13 +51,14 @@ impl Document {
     pub(crate) fn model_display_list(
         &self,
         policy: FontPolicy,
+        word_tracked_changes: bool,
         build: &dyn Fn(usize) -> bool,
     ) -> Result<(
         Option<RetainedDisplayList>,
         BackstopFonts,
         Vec<FontSubstitution>,
     )> {
-        self.with_model_layout(policy, |engine, chains| {
+        self.with_model_layout(policy, word_tracked_changes, |engine, chains| {
             Ok(engine.retained_pages_display_list(chains, build).ok())
         })
     }
@@ -84,10 +85,10 @@ impl Document {
             };
             let policy = FontPolicy::default();
             let (pages, _, fonts) = if self.renders_from_model() {
-                self.with_model_layout(policy, read)?
+                self.with_model_layout(policy, false, read)?
             } else {
                 self.with_saved_engine(&ParseLimits::default(), |engine, package, _| {
-                    self.with_retained_layout(engine, package, policy, read)
+                    self.with_retained_layout(engine, package, policy, false, read)
                 })?
             };
             let mut missing: Vec<_> = fonts
@@ -111,10 +112,11 @@ impl Document {
     fn with_model_layout<T>(
         &self,
         policy: FontPolicy,
+        word_tracked_changes: bool,
         consume: impl FnOnce(&docx_edit::EngineSession, &BTreeMap<String, Vec<u32>>) -> Result<T>,
     ) -> Result<(T, BackstopFonts, Vec<FontSubstitution>)> {
         let (engine, package) = self.model_engine()?;
-        self.with_retained_layout(&engine, &package, policy, consume)
+        self.with_retained_layout(&engine, &package, policy, word_tracked_changes, consume)
     }
 
     fn with_retained_layout<T>(
@@ -122,14 +124,21 @@ impl Document {
         engine: &docx_edit::EngineSession,
         package: &Value,
         policy: FontPolicy,
+        word_tracked_changes: bool,
         consume: impl FnOnce(&docx_edit::EngineSession, &BTreeMap<String, Vec<u32>>) -> Result<T>,
     ) -> Result<(T, BackstopFonts, Vec<FontSubstitution>)> {
-        self.with_layout_request(engine, package, policy, |request, chains| {
-            engine
-                .layout_document_with_regions_retained(request)
-                .map_err(render_error)?;
-            consume(engine, chains)
-        })
+        self.with_layout_request(
+            engine,
+            package,
+            policy,
+            word_tracked_changes,
+            |request, chains| {
+                engine
+                    .layout_document_with_regions_retained(request)
+                    .map_err(render_error)?;
+                consume(engine, chains)
+            },
+        )
     }
 
     fn model_engine(&self) -> Result<(docx_edit::EngineSession, Value)> {
@@ -175,13 +184,17 @@ impl Document {
     pub(crate) fn with_saved_display_list<T>(
         &self,
         policy: FontPolicy,
+        word_tracked_changes: bool,
         consume: impl FnOnce(&DisplayList, BackstopFonts, Vec<FontSubstitution>) -> Result<T>,
     ) -> Result<T> {
         self.with_saved_engine(&ParseLimits::default(), |engine, package, depth| {
-            let (display_list, aliases, report) =
-                self.with_layout_request(engine, package, policy, |request, chains| {
-                    saved_display_list(engine, request, chains, depth)
-                })?;
+            let (display_list, aliases, report) = self.with_layout_request(
+                engine,
+                package,
+                policy,
+                word_tracked_changes,
+                |request, chains| saved_display_list(engine, request, chains, depth),
+            )?;
             consume(&display_list, aliases, report)
         })
     }
@@ -224,6 +237,7 @@ impl Document {
                     &engine,
                     &package,
                     FontPolicy::default(),
+                    false,
                     |request, chains| {
                         engine
                             .layout_document_with_regions_retained(request)
@@ -245,6 +259,7 @@ impl Document {
                     engine,
                     package,
                     FontPolicy::default(),
+                    false,
                     |request, chains| {
                         let list = saved_display_list(engine, request, chains, depth)?;
                         Ok(probe(&RenderLayout {
@@ -267,9 +282,13 @@ impl Document {
         engine: &docx_edit::EngineSession,
         package: &Value,
         policy: FontPolicy,
+        word_tracked_changes: bool,
         layout: impl FnOnce(&str, &BTreeMap<String, Vec<u32>>) -> Result<T>,
     ) -> Result<(T, BackstopFonts, Vec<FontSubstitution>)> {
         let mut request = docx_edit::layout_request::region_layout_request(package, 24.0);
+        if word_tracked_changes {
+            request["renderEnv"]["trackedChangeAppearance"] = json!("word");
+        }
         request["measurement"] = docx_edit::layout_request::measurement(package);
         let mut fonts = self.fonts.lock().unwrap_or_else(PoisonError::into_inner);
         let requirements = engine_requirements(engine, &request)?;
