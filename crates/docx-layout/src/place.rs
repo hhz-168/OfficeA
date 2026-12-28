@@ -5134,6 +5134,32 @@ mod pagination_rule_tests {
     }
 
     #[test]
+    fn a_row_holding_only_a_nested_table_splits_inside_it() {
+        let nested = single_column_table(
+            2,
+            vec![vec![paragraph(
+                3,
+                12,
+                20.0,
+                json!({ "widowControl": false }),
+            )]],
+        );
+        let table = single_column_table(1, vec![vec![nested]]);
+        let result = layout(vec![table, paragraph(4, 1, 20.0, json!({}))]);
+        assert_eq!(result.pages.len(), 3);
+        let parts = table_parts(&result);
+        assert_eq!(
+            parts.iter().map(|part| part.height).collect::<Vec<_>>(),
+            vec![100.0, 100.0, 40.0]
+        );
+        assert_eq!(parts[0].clip_bottom, Some(100.0));
+        assert_eq!(parts[1].clip_top, Some(100.0));
+        assert_eq!(parts[1].clip_bottom, Some(200.0));
+        assert_eq!(parts[2].clip_top, Some(200.0));
+        assert_eq!(parts[2].clip_bottom, None);
+    }
+
+    #[test]
     fn oversized_cant_split_row_starts_mid_page_at_a_shared_line_break() {
         let mut table = two_column_keep_table(&[(false, false), (false, false)]);
         let row = &mut table["block"]["rows"][1];

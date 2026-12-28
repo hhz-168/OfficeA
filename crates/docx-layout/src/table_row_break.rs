@@ -33,13 +33,19 @@ fn add_unique(offsets: &mut Vec<f64>, value: f64) {
     }
 }
 
+/// Unbreakable ranges in a cell, plus the break bottoms inside its nested
+/// tables. A nested table stacked in the cell flow breaks like the cell's own
+/// content: its rows' clean bottoms become cell break points, and the stretches
+/// between them are the unbreakable ranges. A nested table floated at an offset
+/// overlays the flow and stays atomic.
 fn cell_unbreakable_ranges(
     blocks: &[LayoutBlock],
     measures: &[BlockExtent],
     start_y: f64,
     paragraph_rules: bool,
-) -> Vec<(f64, f64)> {
+) -> (Vec<(f64, f64)>, Vec<f64>) {
     let mut ranges = Vec::new();
+    let mut nested_bottoms = Vec::new();
     let mut y = start_y;
     let mut previous_after = 0.0_f64;
     let mut keep_next_top: Option<f64> = None;
@@ -116,11 +122,57 @@ fn cell_unbreakable_ranges(
             }
             let top = y;
             y += height;
-            ranges.push((top, y));
+            if let (Some(LayoutBlock::Table(table)), BlockExtent::Table(extent)) = (block, measure)
+            {
+                let bottoms = nested_table_break_bottoms(table, extent, paragraph_rules);
+                let mut segment_top = top;
+                for bottom in bottoms.iter().map(|bottom| top + bottom) {
+                    if bottom > segment_top {
+                        ranges.push((segment_top, bottom));
+                        segment_top = bottom;
+                    }
+                    if bottom < y {
+                        nested_bottoms.push(bottom);
+                    }
+                }
+                if segment_top < y {
+                    ranges.push((segment_top, y));
+                }
+            } else {
+                ranges.push((top, y));
+            }
             previous_after = 0.0;
         }
     }
-    ranges
+    (ranges, nested_bottoms)
+}
+
+/// Clean break bottoms inside a nested table, relative to its top. Under the
+/// paragraph rules a `cantSplit` row offers only its own bottom; the whole-line
+/// fallback (`paragraph_rules` off) breaks inside it as an oversized row does.
+fn nested_table_break_bottoms(
+    table: &TableBlock,
+    extent: &TableExtent,
+    paragraph_rules: bool,
+) -> Vec<f64> {
+    let info = row_break_info(table, extent, paragraph_rules);
+    let mut bottoms = Vec::new();
+    for (row, offsets) in info.break_offsets.iter().enumerate() {
+        let row_top = info.row_tops[row];
+        if paragraph_rules
+            && table
+                .rows
+                .get(row)
+                .is_some_and(|row| row.cant_split == Some(true))
+        {
+            bottoms.push(info.row_tops[row + 1]);
+        } else {
+            bottoms.extend(offsets.iter().map(|offset| row_top + offset));
+        }
+    }
+    bottoms.sort_by(f64::total_cmp);
+    bottoms.dedup();
+    bottoms
 }
 
 /// Resolves the cell grid once and collects, per row, every whole-line bottom
@@ -701,14 +753,17 @@ fn cell_row_geometry(
             pad_bottom + border_bottom,
         );
     let shift = row_tops[r] - row_tops[source_row];
+    let (ranges, nested_bottoms) =
+        cell_unbreakable_ranges(&cell.blocks, &measured.blocks, pad_top, paragraph_rules);
 
     CellRowGeometry {
         offsets: layout
             .flat_bottoms
             .iter()
+            .chain(nested_bottoms.iter())
             .map(|b| b + content_offset - shift)
             .collect(),
-        ranges: cell_unbreakable_ranges(&cell.blocks, &measured.blocks, pad_top, paragraph_rules)
+        ranges: ranges
             .into_iter()
             .map(|(top, bottom)| {
                 (
@@ -1042,7 +1097,57 @@ mod tests {
             80.0,
         );
         let info = build_table_row_break_info(&block, &measure);
-        assert_eq!(info.break_offsets[0], vec![20.0, 60.0, 80.0]);
+        assert_eq!(info.break_offsets[0], vec![20.0, 40.0, 60.0, 80.0]);
+    }
+
+    fn nested_table(
+        lines: usize,
+        floating: Option<serde_json::Value>,
+        cant_split: bool,
+    ) -> (serde_json::Value, serde_json::Value) {
+        let (nested, nested_measure) =
+            single_cell_table(vec![para()], vec![para_measure(lines)], lines as f64 * LINE);
+        let mut nested = serde_json::to_value(nested).unwrap();
+        nested["kind"] = json!("table");
+        if let Some(floating) = floating {
+            nested["floating"] = floating;
+        }
+        if cant_split {
+            nested["rows"][0]["cantSplit"] = json!(true);
+        }
+        let mut nested_measure = serde_json::to_value(nested_measure).unwrap();
+        nested_measure["kind"] = json!("table");
+        (nested, nested_measure)
+    }
+
+    #[test]
+    fn nested_table_lines_are_row_break_points() {
+        for floating in [None, Some(json!({ "vertAnchor": "text" }))] {
+            let (nested, nested_measure) = nested_table(3, floating, false);
+            let (block, measure) = single_cell_table(vec![nested], vec![nested_measure], 60.0);
+            let info = build_table_row_break_info(&block, &measure);
+            assert_eq!(info.break_offsets[0], vec![20.0, 40.0, 60.0]);
+            assert_eq!(snap_row_break(&info, 0, 0.0, 45.0), 40.0);
+            assert_eq!(snap_row_break(&info, 0, 40.0, 45.0), 20.0);
+        }
+    }
+
+    #[test]
+    fn offset_floating_nested_table_stays_atomic() {
+        let (nested, nested_measure) =
+            nested_table(3, Some(json!({ "vertAnchor": "text", "tblpY": 0 })), false);
+        let (block, measure) = single_cell_table(vec![nested], vec![nested_measure], 60.0);
+        let info = build_table_row_break_info(&block, &measure);
+        assert_eq!(info.break_offsets[0], vec![60.0]);
+    }
+
+    #[test]
+    fn cant_split_nested_row_breaks_only_in_the_whole_line_fallback() {
+        let (nested, nested_measure) = nested_table(3, None, true);
+        let (block, measure) = single_cell_table(vec![nested], vec![nested_measure], 60.0);
+        let breaks = RowBreaks::new(&block, &measure);
+        assert_eq!(breaks.kept.break_offsets[0], vec![60.0]);
+        assert_eq!(breaks.lines().break_offsets[0], vec![20.0, 40.0, 60.0]);
     }
 
     #[test]

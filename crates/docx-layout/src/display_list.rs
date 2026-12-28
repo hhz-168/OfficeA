@@ -14232,9 +14232,16 @@ fn emit_cell_content(
             // y of this paragraph's first line = the collapsed-spacing stack
             // offset computed above (block_tops is index-aligned with cell.blocks)
             let para_y = content_top + block_tops[i];
-            let (lines, para_y, total_height) = if windowed_lines {
-                let Some((lines, _)) = shown_line_window(pm, para_y, clip_top_y, clip_bottom_y)
-                else {
+            // A row the fragment cuts windows its paragraphs' lines too:
+            // emitting the whole paragraph and culling by primitive extents
+            // keeps the line a break falls before on both pages.
+            let (lines, para_y, total_height) = if windowed_lines || split_row {
+                let (band_top, band_bottom) = if windowed_lines {
+                    (clip_top_y, clip_bottom_y)
+                } else {
+                    (cull_top_y, cull_bottom_y)
+                };
+                let Some((lines, _)) = shown_line_window(pm, para_y, band_top, band_bottom) else {
                     continue;
                 };
                 let skipped: f64 = pm.lines[..lines.start]
@@ -14260,8 +14267,9 @@ fn emit_cell_content(
                 to_line: lines.end,
                 pm_start: if selectable { pb.pm_start } else { None },
                 pm_end: if selectable { pb.pm_end } else { None },
-                carried_from_prev: windowed_lines.then_some(lines.start > 0),
-                carried_to_next: windowed_lines.then_some(lines.end < pm.lines.len()),
+                carried_from_prev: (windowed_lines || split_row).then_some(lines.start > 0),
+                carried_to_next: (windowed_lines || split_row)
+                    .then_some(lines.end < pm.lines.len()),
             };
             let before = prims.len();
             emit_paragraph_fragment(
@@ -14291,20 +14299,62 @@ fn emit_cell_content(
             );
         } else if let (BlockIn::Table(tb), MeasureIn::Table(tm)) = (cell_block, m) {
             let table_y = content_top + block_tops[i];
+            // A nested table the cell's clip band cuts paints as the windowed
+            // fragment it is, so rows and lines outside the band never emit
+            // (a whole-table paint culled by primitive extents re-emits the
+            // line a page break falls before on both pages).
+            let win_top = (cull_top_y - table_y).max(0.0);
+            let win_bottom = (cull_bottom_y - table_y).min(tm.total_height);
+            if tm.total_height > 0.0 && win_bottom <= win_top {
+                continue;
+            }
+            let windowed = tm.total_height > 0.0 && (win_top > 0.0 || win_bottom < tm.total_height);
+            let (row_start, clip_top, row_end, clip_bottom) = if windowed {
+                let tops = row_y_positions(&tm.rows);
+                let row_start = tops
+                    .iter()
+                    .rposition(|top| *top <= win_top)
+                    .unwrap_or(0)
+                    .min(tm.rows.len().saturating_sub(1));
+                let clip_top = win_top - tops[row_start];
+                let (row_end, clip_bottom) = match tops.iter().position(|top| *top >= win_bottom) {
+                    Some(end) if tops[end] == win_bottom => (end, None),
+                    _ => {
+                        let row = tops
+                            .iter()
+                            .rposition(|top| *top < win_bottom)
+                            .unwrap_or(0)
+                            .min(tm.rows.len().saturating_sub(1));
+                        (row + 1, Some(win_bottom - tops[row]))
+                    }
+                };
+                (
+                    row_start,
+                    (clip_top > 0.0).then_some(clip_top),
+                    row_end,
+                    clip_bottom,
+                )
+            } else {
+                (0, None, tb.rows.len(), None)
+            };
             let synthetic = TableFragmentIn {
                 block_id: tb.id.clone(),
                 x: content_x + nested_table_x_offset(tb, tm, content_width),
-                y: table_y,
+                y: if windowed { table_y + win_top } else { table_y },
                 width: table_total_width(tm),
-                height: tm.total_height,
-                row_start: 0,
-                row_end: tb.rows.len(),
-                clip_top: None,
-                clip_bottom: None,
+                height: if windowed {
+                    win_bottom - win_top
+                } else {
+                    tm.total_height
+                },
+                row_start,
+                row_end,
+                clip_top,
+                clip_bottom,
                 cell_clips: None,
                 header_row_count: None,
-                carried_from_prev: None,
-                carried_to_next: None,
+                carried_from_prev: windowed.then_some(win_top > 0.0),
+                carried_to_next: windowed.then_some(win_bottom < tm.total_height),
             };
             let before = prims.len();
             emit_table_fragment_inner(prims, &synthetic, tb, tm, ctx, true);
@@ -19400,6 +19450,75 @@ mod tests {
             .map(|bar| ["x", "y", "h"].map(|key| bar[key].as_f64().unwrap()))
             .collect();
         assert_eq!(bars, [[12.0, 20.0, 40.0]]);
+    }
+
+    #[test]
+    fn a_nested_table_split_across_pages_paints_each_line_once() {
+        let line = |run: usize, chars: usize| {
+            json!({"headRun": run, "tailRun": run, "headChar": 0, "tailChar": chars,
+                "width": 30, "ascent": 14, "descent": 4, "lineHeight": 20})
+        };
+        let paragraph = json!({"kind": "paragraph", "id": "p", "runs": [
+            {"kind": "text", "text": "one"},
+            {"kind": "text", "text": "two"},
+            {"kind": "text", "text": "three"},
+        ]});
+        let paragraph_measure = json!({"kind": "paragraph", "totalHeight": 60,
+            "lines": [line(0, 3), line(1, 3), line(2, 5)]});
+        let nested = json!({"kind": "table", "id": "n", "rows": [
+            {"cells": [{"blocks": [paragraph]}]}]});
+        let nested_measure = json!({"kind": "table", "columnWidths": [100],
+            "totalWidth": 100, "totalHeight": 60,
+            "rows": [{"height": 60, "cells": [{"width": 100, "height": 60,
+                "blocks": [paragraph_measure]}]}]});
+        let fragment = |height: u32, clip: serde_json::Value| {
+            let mut fragment = json!({"kind": "table", "blockId": "t", "x": 60, "y": 20,
+                "width": 100, "height": height, "rowStart": 0, "rowEnd": 1});
+            fragment.as_object_mut().unwrap().extend(
+                clip.as_object()
+                    .unwrap()
+                    .iter()
+                    .map(|(key, value)| (key.clone(), value.clone())),
+            );
+            fragment
+        };
+        let page = |number: u32, fragment: serde_json::Value| {
+            json!({"number": number, "size": {"w": 300, "h": 400},
+                "margins": {"top": 20, "right": 60, "bottom": 20, "left": 60},
+                "fragments": [fragment]})
+        };
+        let input = json!({
+            "options": {},
+            "measured": [{
+                "block": {"kind": "table", "id": "t", "rows": [
+                    {"cells": [{"blocks": [nested]}]}]},
+                "measure": {"kind": "table", "columnWidths": [100], "totalWidth": 100,
+                    "totalHeight": 60,
+                    "rows": [{"height": 60, "cells": [{"width": 100, "height": 60,
+                        "blocks": [nested_measure]}]}]}
+            }],
+            "layout": {"pages": [
+                page(1, fragment(20, json!({"clipBottom": 20, "carriedToNext": true}))),
+                page(2, fragment(40, json!({"clipTop": 20, "carriedFromPrev": true}))),
+            ]}
+        });
+        let display: Value =
+            serde_json::from_str(&build_display_list_json(&input.to_string()).unwrap()).unwrap();
+        let texts: Vec<Vec<&str>> = display["pages"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|page| {
+                page["primitives"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .filter_map(|primitive| primitive["text"].as_str())
+                    .filter(|text| ["one", "two", "three"].contains(text))
+                    .collect()
+            })
+            .collect();
+        assert_eq!(texts, vec![vec!["one"], vec!["two", "three"]]);
     }
 
     #[test]
