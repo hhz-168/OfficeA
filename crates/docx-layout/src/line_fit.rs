@@ -87,6 +87,7 @@ fn eligible_painted_descent(
             snap_to_grid: _,
             auto_space_de: _,
             auto_space_dn: _,
+            kinsoku: _,
             doc_grid_pitch_px: _,
             p_pr_ins: None,
             p_pr_del: None,

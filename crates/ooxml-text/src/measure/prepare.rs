@@ -37,7 +37,7 @@ use crate::caps::{
     BROWSER_SMALL_CAPS_ADVANCE_SCALE, WORD_SMALL_CAPS_ADVANCE_SCALE, uppercase_for_language,
 };
 use crate::font_store::{FontId, FontStore, covered_character};
-use crate::line_break::word_break_opportunities;
+use crate::line_break::word_break_opportunities_kinsoku;
 use crate::scripts::is_joining_or_indic;
 use crate::shape::{
     ShapeContext, ShapeDirection, ShapeFeature, is_nonspacing_mark, shape_in_context,
@@ -1613,7 +1613,13 @@ fn prepare_text_run(
     let mut breaks: Vec<usize> = Vec::new();
     if !text.is_empty() {
         let first_cluster = first_cluster_by_char(&chars, byte_offsets.len());
-        for bo in word_break_opportunities(text) {
+        let kinsoku = input
+            .block
+            .attrs
+            .as_ref()
+            .and_then(|a| a.kinsoku)
+            .unwrap_or(true);
+        for bo in word_break_opportunities_kinsoku(text, kinsoku) {
             if bo.byte_index == 0 || bo.byte_index >= text.len() {
                 continue;
             }

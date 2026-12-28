@@ -18,25 +18,68 @@ pub struct BreakOpportunity {
 
 /// All UAX-14 break opportunities for `text`, in ascending byte order.
 pub fn break_opportunities(text: &str) -> Vec<BreakOpportunity> {
-    unicode_linebreak::linebreaks(text)
-        .filter(|(byte_index, _)| word_kinsoku_allows(text, *byte_index))
+    break_opportunities_with_kinsoku(text, true)
+}
+
+/// As [`break_opportunities`], with Word's `w:kinsoku` opt-out: when
+/// `kinsoku` is false the prohibited-start/end refinement is skipped and
+/// the raw UAX-14 opportunities stand.
+pub fn break_opportunities_with_kinsoku(text: &str, kinsoku: bool) -> Vec<BreakOpportunity> {
+    let mut opportunities: Vec<BreakOpportunity> = unicode_linebreak::linebreaks(text)
+        .filter(|(byte_index, _)| !kinsoku || word_kinsoku_allows(text, *byte_index))
         .map(|(byte_index, kind)| BreakOpportunity {
             byte_index,
             mandatory: matches!(kind, Uax14Opportunity::Mandatory),
         })
-        .collect()
+        .collect();
+    if !kinsoku {
+        // UAX-14 itself glues closing punctuation to the preceding text, so
+        // opting out of kinsoku must add the breaks Word then allows: before
+        // a prohibited-start character and after a prohibited-end one.
+        for (byte_index, character) in text.char_indices() {
+            if byte_index == 0 {
+                continue;
+            }
+            let previous = text[..byte_index].chars().next_back().unwrap();
+            if (is_prohibited_start(character) || is_prohibited_end(previous))
+                && opportunities
+                    .binary_search_by_key(&byte_index, |o| o.byte_index)
+                    .is_err()
+            {
+                opportunities.push(BreakOpportunity {
+                    byte_index,
+                    mandatory: false,
+                });
+            }
+        }
+        opportunities.sort_by_key(|o| o.byte_index);
+    }
+    opportunities
 }
 
 /// Word also allows breaks after `-` between a non-space character and an ASCII digit.
+#[cfg(test)]
 pub(crate) fn word_break_opportunities(text: &str) -> Vec<BreakOpportunity> {
     word_break_opportunities_for_runs(text, [text])
+}
+
+pub(crate) fn word_break_opportunities_kinsoku(text: &str, kinsoku: bool) -> Vec<BreakOpportunity> {
+    word_break_opportunities_for_runs_kinsoku(text, [text], kinsoku)
 }
 
 pub(crate) fn word_break_opportunities_for_runs<'a>(
     text: &str,
     runs: impl IntoIterator<Item = &'a str>,
 ) -> Vec<BreakOpportunity> {
-    let mut opportunities = break_opportunities(text);
+    word_break_opportunities_for_runs_kinsoku(text, runs, true)
+}
+
+pub(crate) fn word_break_opportunities_for_runs_kinsoku<'a>(
+    text: &str,
+    runs: impl IntoIterator<Item = &'a str>,
+    kinsoku: bool,
+) -> Vec<BreakOpportunity> {
+    let mut opportunities = break_opportunities_with_kinsoku(text, kinsoku);
     let mut extra: Vec<usize> = Vec::new();
     let mut start = 0;
     for run in runs {
@@ -122,20 +165,101 @@ fn word_kinsoku_allows(text: &str, byte_index: usize) -> bool {
     if byte_index == 0 || byte_index >= text.len() {
         return true;
     }
-    const PROHIBITED_START: &[char] = &[
-        '!', '%', ')', ',', '.', ':', ';', '?', ']', '}', '¢', '°', '’', '”', '†', '‡', '…', '‰',
-        '′', '″', '℃', '、', '。', '〉', '》', '」', '』', '】', '〕', '〗', '〙', '〛', '゛',
-        '゜', 'ゝ', 'ゞ', 'ー', 'ァ', 'ィ', 'ゥ', 'ェ', 'ォ', 'ッ', 'ャ', 'ュ', 'ョ', 'ヮ', 'ヵ',
-        'ヶ', '・', 'ヽ', 'ヾ', '！', '％', '）', '，', '．', '：', '；', '？', '］', '｝',
-    ];
-    const PROHIBITED_END: &[char] = &[
-        '(', '[', '{', '£', '¥', '‘', '“', '〈', '《', '「', '『', '【', '〔', '〖', '〘', '〚',
-        '（', '［', '｛', '￥',
-    ];
     let previous = text[..byte_index].chars().next_back();
     let next = text[byte_index..].chars().next();
-    !previous.is_some_and(|ch| PROHIBITED_END.contains(&ch))
-        && !next.is_some_and(|ch| PROHIBITED_START.contains(&ch))
+    !previous.is_some_and(is_prohibited_end) && !next.is_some_and(is_prohibited_start)
+}
+
+fn is_prohibited_start(ch: char) -> bool {
+    matches!(
+        ch,
+        '!' | '%'
+            | ')'
+            | ','
+            | '.'
+            | ':'
+            | ';'
+            | '?'
+            | ']'
+            | '}'
+            | '¢'
+            | '°'
+            | '’'
+            | '”'
+            | '†'
+            | '‡'
+            | '…'
+            | '‰'
+            | '′'
+            | '″'
+            | '℃'
+            | '、'
+            | '。'
+            | '〉'
+            | '》'
+            | '」'
+            | '』'
+            | '】'
+            | '〕'
+            | '〗'
+            | '〙'
+            | '〛'
+            | '゛'
+            | '゜'
+            | 'ゝ'
+            | 'ゞ'
+            | 'ー'
+            | 'ァ'
+            | 'ィ'
+            | 'ゥ'
+            | 'ェ'
+            | 'ォ'
+            | 'ッ'
+            | 'ャ'
+            | 'ュ'
+            | 'ョ'
+            | 'ヮ'
+            | 'ヵ'
+            | 'ヶ'
+            | '・'
+            | 'ヽ'
+            | 'ヾ'
+            | '！'
+            | '％'
+            | '）'
+            | '，'
+            | '．'
+            | '：'
+            | '；'
+            | '？'
+            | '］'
+            | '｝'
+    )
+}
+
+fn is_prohibited_end(ch: char) -> bool {
+    matches!(
+        ch,
+        '(' | '['
+            | '{'
+            | '£'
+            | '¥'
+            | '‘'
+            | '“'
+            | '〈'
+            | '《'
+            | '「'
+            | '『'
+            | '【'
+            | '〔'
+            | '〖'
+            | '〘'
+            | '〚'
+            | '（'
+            | '［'
+            | '｛'
+            | '￥'
+    )
 }
 
 #[cfg(test)]
@@ -223,6 +347,21 @@ mod word_tests {
         assert!(!indices.contains(&after_open));
         assert!(!indices.contains(&before_close));
         assert_eq!(indices.last().copied(), Some(text.len()));
+    }
+
+    #[test]
+    fn kinsoku_opt_out_restores_uax14_breaks() {
+        let text = "漢字。漢";
+        let on: Vec<usize> = break_opportunities_with_kinsoku(text, true)
+            .iter()
+            .map(|o| o.byte_index)
+            .collect();
+        let off: Vec<usize> = break_opportunities_with_kinsoku(text, false)
+            .iter()
+            .map(|o| o.byte_index)
+            .collect();
+        assert!(!on.contains(&"漢字".len()));
+        assert!(off.contains(&"漢字".len()));
     }
 
     #[test]

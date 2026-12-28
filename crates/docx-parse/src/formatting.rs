@@ -646,6 +646,10 @@ pub struct ParagraphFormatting {
     /// Asian text and numbers. `None` is the OOXML default (on).
     #[serde(rename = "autoSpaceDN", skip_serializing_if = "Option::is_none")]
     pub auto_space_dn: Option<bool>,
+    /// Direct `w:kinsoku` on pPr — East Asian prohibited-start/end
+    /// line-break refinement. `None` is the OOXML default (on).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub kinsoku: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub adjust_right_ind: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -750,6 +754,7 @@ pub fn parse_paragraph_properties(
     value.snap_to_grid = boolean_child(p_pr, "snapToGrid");
     value.auto_space_de = boolean_child(p_pr, "autoSpaceDE");
     value.auto_space_dn = boolean_child(p_pr, "autoSpaceDN");
+    value.kinsoku = boolean_child(p_pr, "kinsoku");
     value.adjust_right_ind = boolean_child(p_pr, "adjustRightInd");
     value.cnf_style = parse_paragraph_cnf_style(p_pr.child("w", "cnfStyle"));
     let run_properties_element = p_pr.child("w", "rPr");

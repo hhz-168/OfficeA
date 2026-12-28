@@ -27,6 +27,7 @@ const PRESENT_PROPERTIES: &[&str] = &[
     "afterAutospacing",
     "autoSpaceDE",
     "autoSpaceDN",
+    "kinsoku",
     "beforeAutospacing",
     "outlineLevel",
     "spaceAfter",
@@ -40,6 +41,7 @@ const AUTHORED_OVERRIDES: &[&str] = &[
     "alignment",
     "autoSpaceDE",
     "autoSpaceDN",
+    "kinsoku",
     "bidi",
     "pageBreakBefore",
     "styleId",
@@ -110,7 +112,7 @@ pub(super) fn written(
         } else if numbering.is_some() || crate::structured::source::story_root(story_id) != story_id
         {
             resolved.retain(|key, _| {
-                ["autoSpaceDE", "autoSpaceDN", "adjustRightInd"].contains(&key.as_str())
+                ["autoSpaceDE", "autoSpaceDN", "kinsoku", "adjustRightInd"].contains(&key.as_str())
             });
         } else {
             resolved.remove("indentLeft");

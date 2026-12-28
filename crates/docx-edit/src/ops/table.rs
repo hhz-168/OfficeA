@@ -1673,6 +1673,7 @@ fn presentation_only(key: &str) -> bool {
             | "adjustRightInd"
             | "autoSpaceDE"
             | "autoSpaceDN"
+            | "kinsoku"
     )
 }
 

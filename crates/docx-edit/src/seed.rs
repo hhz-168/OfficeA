@@ -591,7 +591,7 @@ pub(crate) struct StyledParagraph {
 }
 
 /// Pilcrow keys seeded from direct formatting with a paragraph-style fallback.
-const STYLE_FALLBACK_KEYS: [&str; 24] = [
+const STYLE_FALLBACK_KEYS: [&str; 25] = [
     "alignment",
     "spaceBefore",
     "spaceAfter",
@@ -613,6 +613,7 @@ const STYLE_FALLBACK_KEYS: [&str; 24] = [
     "snapToGrid",
     "autoSpaceDE",
     "autoSpaceDN",
+    "kinsoku",
     "adjustRightInd",
     "outlineLevel",
     "bidi",
@@ -5338,6 +5339,7 @@ fn paragraph_attrs(
             "snapToGrid",
             "autoSpaceDE",
             "autoSpaceDN",
+            "kinsoku",
             "adjustRightInd",
             "outlineLevel",
             "bidi",
@@ -14334,6 +14336,7 @@ mod tests {
             "snapToGrid": null,
             "autoSpaceDE": null,
             "autoSpaceDN": null,
+            "kinsoku": null,
             "adjustRightInd": null,
             "outlineLevel": null,
             "bidi": null,

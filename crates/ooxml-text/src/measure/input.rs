@@ -553,6 +553,10 @@ pub struct AttrsIn {
     /// digits.
     #[serde(default, rename = "autoSpaceDN")]
     pub auto_space_dn: Option<bool>,
+    /// `w:kinsoku` opt-out — East Asian prohibited-start/end line-break
+    /// refinement. `None` is the OOXML default (on).
+    #[serde(default)]
+    pub kinsoku: Option<bool>,
 }
 
 /// `ParagraphSpacing`: before/after in px; `line` in px or as a multiplier

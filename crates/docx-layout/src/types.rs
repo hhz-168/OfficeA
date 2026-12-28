@@ -765,6 +765,10 @@ pub struct ParagraphAttrs {
     /// text and numbers.
     #[serde(rename = "autoSpaceDN", skip_serializing_if = "Option::is_none")]
     pub auto_space_dn: Option<bool>,
+    /// Effective `w:kinsoku` — East Asian prohibited-start/end line-break
+    /// refinement. Absent is the OOXML default (on).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub kinsoku: Option<bool>,
     /// Section grid pitch in px (`w:docGrid w:linePitch`), set by the
     /// section-grid resolve pass for the paragraph's section and already
     /// gated to an activating grid type. `None` disables snapping.

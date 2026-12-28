@@ -6445,6 +6445,7 @@ fn lower_paragraph_attrs(
     // default on).
     result.auto_space_de = false_property(values, "autoSpaceDE");
     result.auto_space_dn = false_property(values, "autoSpaceDN");
+    result.kinsoku = false_property(values, "kinsoku");
     result.borders = lower_paragraph_borders(values, env);
     result.shading = values
         .get("shading")
