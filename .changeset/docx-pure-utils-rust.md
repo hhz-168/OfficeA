@@ -2,4 +2,4 @@
 '@betteroffice/rust-crates': minor
 ---
 
-Adds `docx_parse::pure_utils` with Rust ports of the docx unit conversions, `xml_text` and `sanitize_href`, matching the TypeScript originals.
+Adds `docx_parse::pure_utils`, `docx_parse::color` and `docx_parse::font_family` with Rust ports of the docx unit, color and font-family utilities, matching the TypeScript originals.

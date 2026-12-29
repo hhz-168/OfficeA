@@ -19,7 +19,7 @@ const EIGHTHS_PER_INCH: f64 = 576.0;
 
 /// JS `Math.round`: round half toward positive infinity.
 /// `NaN` and infinities pass through, as in JS.
-fn js_round(value: f64) -> f64 {
+pub(crate) fn js_round(value: f64) -> f64 {
     // floor(x + 0.5) is exact for |x| < 2^52; beyond that x is already
     // integral in f64, and JS returns it unchanged.
     if value.abs() >= 4_503_599_627_370_496.0 {
@@ -34,7 +34,7 @@ fn js_round(value: f64) -> f64 {
 }
 
 /// JS `Math.max`: propagates `NaN`.
-fn js_max(a: f64, b: f64) -> f64 {
+pub(crate) fn js_max(a: f64, b: f64) -> f64 {
     if a.is_nan() || b.is_nan() {
         f64::NAN
     } else if a == 0.0 && b == 0.0 {
@@ -50,7 +50,7 @@ fn js_max(a: f64, b: f64) -> f64 {
 }
 
 /// JS `Math.min`: propagates `NaN`.
-fn js_min(a: f64, b: f64) -> f64 {
+pub(crate) fn js_min(a: f64, b: f64) -> f64 {
     if a.is_nan() || b.is_nan() {
         f64::NAN
     } else if a == 0.0 && b == 0.0 {
