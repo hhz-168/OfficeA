@@ -486,7 +486,7 @@ pub fn is_white(color: Option<&ColorValue>, theme: Option<&Theme>) -> bool {
     resolved_luminance(color, theme) > 235.0
 }
 
-fn js_trim(value: &str) -> &str {
+pub(crate) fn js_trim(value: &str) -> &str {
     value.trim_matches(is_js_whitespace)
 }
 
