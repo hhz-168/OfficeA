@@ -109,7 +109,7 @@ fn theme_color_alias(name: &str) -> Option<&'static str> {
     })
 }
 
-fn is_js_whitespace(c: char) -> bool {
+pub(crate) fn is_js_whitespace_char(c: char) -> bool {
     matches!(c,
         '\u{0009}'..='\u{000D}'
         | '\u{0020}'
@@ -129,7 +129,7 @@ fn js_parse_int_hex(units: &[u16]) -> f64 {
     let mut i = 0;
     while i < units.len() {
         match char::decode_utf16(units[i..].iter().copied()).next() {
-            Some(Ok(c)) if is_js_whitespace(c) => i += c.len_utf16(),
+            Some(Ok(c)) if is_js_whitespace_char(c) => i += c.len_utf16(),
             _ => break,
         }
     }
@@ -487,7 +487,7 @@ pub fn is_white(color: Option<&ColorValue>, theme: Option<&Theme>) -> bool {
 }
 
 pub(crate) fn js_trim(value: &str) -> &str {
-    value.trim_matches(is_js_whitespace)
+    value.trim_matches(is_js_whitespace_char)
 }
 
 pub fn parse_color_string(color_string: Option<&str>) -> Option<ColorValue> {
