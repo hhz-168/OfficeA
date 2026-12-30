@@ -772,7 +772,7 @@ mod tests {
                 ..Default::default()
             }),
         );
-        assert_eq!(get_spacing_before(&empty), 0.0);
+        assert_eq!(get_spacing_before(&empty), 12.0);
         assert_eq!(get_spacing_after(&empty), 12.0);
 
         let explicit = para_block(

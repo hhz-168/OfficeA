@@ -135,22 +135,12 @@ pub(crate) fn is_empty_paragraph(block: &ParagraphBlock) -> bool {
 
 /// Returns effective leading spacing.
 pub fn get_spacing_before(block: &ParagraphBlock) -> f64 {
-    let value = block
+    block
         .attrs
         .as_ref()
         .and_then(|a| a.spacing.as_ref())
         .and_then(|s| s.before)
-        .unwrap_or(0.0);
-    let explicit = block
-        .attrs
-        .as_ref()
-        .and_then(|a| a.spacing_explicit.as_ref())
-        .and_then(|e| e.before)
-        .unwrap_or(false);
-    if is_empty_paragraph(block) && !explicit {
-        return 0.0;
-    }
-    value
+        .unwrap_or(0.0)
 }
 
 /// Returns effective trailing spacing.
@@ -513,6 +503,15 @@ mod tests {
                 .unwrap_or(-1.0),
             _ => -1.0,
         }
+    }
+
+    #[test]
+    fn empty_paragraph_keeps_style_spacing_before() {
+        let LayoutBlock::Paragraph(paragraph) = paragraph(Some("Heading"), None) else {
+            unreachable!()
+        };
+        assert!(paragraph.runs.is_empty());
+        assert_eq!(get_spacing_before(&paragraph), 8.0);
     }
 
     #[test]

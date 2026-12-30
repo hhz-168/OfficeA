@@ -106,6 +106,10 @@ pub fn inline_list_marker(
     let advance = match attrs.list_marker_suffix.as_deref() {
         Some("nothing") => width,
         Some("space") => width + space,
+        Some(legacy) if legacy.starts_with("legacy:") => {
+            let indent = legacy[7..].parse::<f32>().unwrap_or(0.0);
+            twips_to_px(indent).max(width)
+        }
         _ => {
             let indent = attrs.indent.as_ref();
             let start = indent.and_then(|i| i.left).unwrap_or(0.0)

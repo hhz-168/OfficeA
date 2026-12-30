@@ -119,6 +119,17 @@ impl ListState {
         }
     }
 
+    /// The `w:legacyIndent`, in twips, of the level the paragraph with
+    /// `values` is on when that level uses Word 97 legacy numbering
+    /// (`w:legacy`), which places the text that far past the marker instead
+    /// of at a tab stop.
+    pub(crate) fn legacy_indent(&self, values: &BTreeMap<String, Any>) -> Option<f64> {
+        let legacy = numbered_level(values)
+            .and_then(|(num_id, level)| self.numbering.as_ref()?.get_level(num_id, level))
+            .and_then(|level| level.legacy)?;
+        (legacy.legacy == Some(true)).then(|| legacy.legacy_indent.unwrap_or(0.0))
+    }
+
     pub(crate) fn first_picture_bullet(&self) -> Option<&docx_parse::numbering::PictureBulletSize> {
         self.numbering
             .as_ref()?
@@ -581,7 +592,16 @@ pub(crate) fn list_marker(
 
     if let Some(marker) = marker {
         if marker.contains('%') {
-            return Some(resolve_list_template(&marker, counters, &formats));
+            // A level the list has not numbered yet still writes its start
+            // value in a deeper level's template, as Word does for a list
+            // whose first paragraph sits below the top level.
+            let mut display = counters.clone();
+            if let Some(list) = &list {
+                for (value, (start, _)) in display.iter_mut().zip(list.levels).take(level) {
+                    *value = (*value).max(start);
+                }
+            }
+            return Some(resolve_list_template(&marker, &display, &formats));
         }
         return Some(Ok(marker));
     }
@@ -729,6 +749,30 @@ mod tests {
                 ]
             ),
             ["1.", "2.", "3.", "4."]
+        );
+    }
+
+    #[test]
+    fn a_deeper_template_shows_the_parent_start_before_it_is_numbered() {
+        let levels = concat!(
+            r#"<w:lvl w:ilvl="0"><w:start w:val="7"/><w:numFmt w:val="decimal"/><w:lvlText w:val="%1."/></w:lvl>"#,
+            r#"<w:lvl w:ilvl="1"><w:start w:val="1"/><w:numFmt w:val="decimal"/><w:lvlText w:val="%1.%2."/></w:lvl>"#,
+        );
+        let numbering = definitions(
+            levels,
+            r#"<w:num w:numId="1"><w:abstractNumId w:val="4"/></w:num>"#,
+        );
+        let mut state = ListState::new(Some(numbering));
+        assert_eq!(
+            markers(
+                &mut state,
+                &[
+                    paragraph(1.0, 1.0, "%1.%2."),
+                    paragraph(1.0, 1.0, "%1.%2."),
+                    paragraph(1.0, 0.0, "%1."),
+                ]
+            ),
+            ["7.1.", "7.2.", "7."]
         );
     }
 

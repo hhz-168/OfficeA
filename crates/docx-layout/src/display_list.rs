@@ -4076,16 +4076,19 @@ fn is_change_bar(primitive: &Primitive, ctx: &RenderCtx<'_>) -> bool {
 }
 
 fn change_bar_x(page: &PageIn, page_number: u64, mirror_margins: bool, width: f64) -> f64 {
+    // Word puts the bar half an inch inside the text margin, or halfway to
+    // the page edge when the margin is narrower than an inch.
     let offset = crate::revision_colors::CHANGE_BAR_MARGIN_OFFSET_PX;
+    let from_edge = |margin: f64| (margin - offset).max(margin / 2.0);
     if mirror_margins
         && !page
             .section_page_number
             .unwrap_or(page_number)
             .is_multiple_of(2)
     {
-        (page.size.w - page.margins.right + offset).min(page.size.w - width)
+        (page.size.w - from_edge(page.margins.right)).min(page.size.w - width)
     } else {
-        (page.margins.left - offset).max(0.0)
+        from_edge(page.margins.left)
     }
 }
 
@@ -19405,10 +19408,10 @@ mod tests {
         }))
         .unwrap();
         let width = crate::revision_colors::CHANGE_BAR_WIDTH_PX;
-        assert_eq!(change_bar_x(&page, 1, true, width), 300.0 - width);
-        assert_eq!(change_bar_x(&page, 1, true, 2.5), 300.0 - 2.5);
+        assert_eq!(change_bar_x(&page, 1, true, width), 290.0);
+        assert_eq!(change_bar_x(&page, 1, true, 2.5), 290.0);
         page.section_page_number = Some(8);
-        assert_eq!(change_bar_x(&page, 2, true, width), 0.0);
+        assert_eq!(change_bar_x(&page, 2, true, width), 10.0);
     }
 
     #[test]
@@ -19449,7 +19452,7 @@ mod tests {
             .filter(|bar| bar["kind"] == "rect" && bar["fill"] == "#000000" && bar["w"] == 0.96)
             .map(|bar| ["x", "y", "h"].map(|key| bar[key].as_f64().unwrap()))
             .collect();
-        assert_eq!(bars, [[12.0, 20.0, 40.0]]);
+        assert_eq!(bars, [[30.0, 20.0, 40.0]]);
     }
 
     #[test]

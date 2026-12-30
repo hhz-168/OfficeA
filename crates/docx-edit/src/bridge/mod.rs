@@ -77,7 +77,7 @@ pub use shapes::ShapeStyles;
 pub(crate) use shapes::inline_wrap;
 
 pub use reservations::{Reservation, ReservationKind, ReservationSide, Reservations};
-use revision_paint::TrackedChangeAppearance;
+use revision_paint::{RevisionAuthors, TrackedChangeAppearance};
 
 /// Document-level values lowering cannot read off a story. Every field
 /// defaults, so an empty env lowers a story with built-in fallbacks.
@@ -172,6 +172,9 @@ pub struct RenderEnv {
     /// Package style context for display-only shape text.
     #[serde(skip)]
     pub shape_styles: ShapeStyles,
+    /// Revision authors met while lowering, for Word ink assignment.
+    #[serde(skip)]
+    pub revision_authors: RevisionAuthors,
 }
 
 fn math_run_size(omml: &str) -> Option<f64> {
@@ -6342,11 +6345,13 @@ fn revision_meta(value: &Any, env: &RenderEnv) -> Option<RevisionMeta> {
     })
 }
 
-fn revision_color(revision: &RevisionMeta) -> String {
+fn revision_color(revision: &RevisionMeta, env: &RenderEnv) -> String {
     if revision.is_move {
         revision_paint::MOVE_COLOR.to_owned()
     } else {
-        revision_paint::author_color(revision.author.as_deref()).to_owned()
+        env.revision_authors
+            .color(revision.author.as_deref())
+            .to_owned()
     }
 }
 
@@ -6366,8 +6371,12 @@ fn lower_revisions(attributes: Option<&Attrs>, env: &RenderEnv, result: &mut Run
     }
     if env.tracked_change_appearance.is_word() && (insertion.is_some() || deletion.is_some()) {
         let paint = result.revision_paint.get_or_insert_default();
-        paint.insertion_color = insertion.as_ref().map(revision_color);
-        paint.deletion_color = deletion.as_ref().map(revision_color);
+        paint.insertion_color = insertion
+            .as_ref()
+            .map(|revision| revision_color(revision, env));
+        paint.deletion_color = deletion
+            .as_ref()
+            .map(|revision| revision_color(revision, env));
         paint.insertion_move = insertion.as_ref().is_some_and(|revision| revision.is_move);
         paint.deletion_move = deletion.as_ref().is_some_and(|revision| revision.is_move);
     }
@@ -6504,7 +6513,10 @@ fn lower_paragraph_attrs(
             result.list_marker_color = explicit_color;
         }
     }
-    result.list_marker_suffix = value_string(values.get("listMarkerSuffix"));
+    result.list_marker_suffix = match list_state.legacy_indent(values) {
+        Some(indent) => Some(format!("legacy:{indent}")),
+        None => value_string(values.get("listMarkerSuffix")),
+    };
     result.default_tab_stop_twips = env.default_tab_stop_twips;
     lower_paragraph_defaults(values, &mut result, env);
 
@@ -6843,7 +6855,10 @@ fn lower_paragraph_indent(
         .unwrap_or(false);
 
     let joined = true_property(values, crate::list_definitions::LIST_LEVEL_INDENTS).is_some();
-    if let (Some(list), None, false) = (resolve_list_identity(values), left, joined) {
+    if list_state.legacy_indent(values).is_some() {
+        // Legacy numbering indents from the paragraph's own first line; the
+        // level gives no left indent to inherit.
+    } else if let (Some(list), None, false) = (resolve_list_identity(values), left, joined) {
         left = Some((list.level() + 1.0) * 720.0);
         if first_line.is_none() {
             first_line = Some(-360.0);

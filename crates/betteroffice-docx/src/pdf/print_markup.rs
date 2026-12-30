@@ -9,10 +9,10 @@ use docx_parse::document::get_paragraph_text;
 
 use crate::Document;
 
-const AUTHOR_PALETTE: [&str; 20] = [
-    "#d13438", "#0078d4", "#5c2e91", "#498205", "#cc3595", "#7160e8", "#038387", "#6d5700",
-    "#cf0f1f", "#4e6aed", "#b146c2", "#394146", "#0b6a0b", "#ca5010", "#750b1c", "#5d5a58",
-    "#881798", "#69797e", "#005b70", "#8e562e",
+const AUTHOR_PALETTE: [&str; 23] = [
+    "#d13438", "#0078d4", "#881798", "#498205", "#e3008c", "#8764b8", "#038387", "#986f0b",
+    "#5c2e91", "#cc3595", "#7160e8", "#6d5700", "#cf0f1f", "#4e6aed", "#b146c2", "#394146",
+    "#0b6a0b", "#ca5010", "#750b1c", "#5d5a58", "#69797e", "#005b70", "#8e562e",
 ];
 const UNKNOWN_AUTHOR_COLOR: &str = "#5d5a58";
 

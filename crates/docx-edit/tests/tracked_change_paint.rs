@@ -143,16 +143,19 @@ fn rule(deco: &str, color: &str, style: Option<&str>) -> (String, String, Option
 }
 
 #[test]
-fn word_author_colors_are_stable_across_revision_order() {
+fn word_author_colors_follow_first_appearance() {
     docx_layout::clear_measure_fonts();
     let ada = format!("<w:p>{}</w:p>", revision("ins", 1, "Ada", &text("ada")));
     let bea = format!("<w:p>{}</w:p>", revision("del", 2, "Bea", &deleted("bea")));
-    for (body, ada_index, bea_index) in
-        [(format!("{ada}{bea}"), 0, 1), (format!("{bea}{ada}"), 1, 0)]
-    {
+    // Word assigns revision ink by order of first appearance, not by name:
+    // the first author seen is red, the second blue, whichever they are.
+    for (body, first, second) in [
+        (format!("{ada}{bea}"), (0, "ada"), (1, "bea")),
+        (format!("{bea}{ada}"), (0, "bea"), (1, "ada")),
+    ] {
         let primitives = primitives(&document(&body), Some("word"));
-        assert_eq!(text_color(&primitives, ada_index, "ada"), "#5D5A58");
-        assert_eq!(text_color(&primitives, bea_index, "bea"), "#8E562E");
+        assert_eq!(text_color(&primitives, first.0, first.1), "#D13438");
+        assert_eq!(text_color(&primitives, second.0, second.1), "#0078D4");
     }
 }
 
@@ -207,7 +210,7 @@ fn new_author_keeps_word_color_after_save_and_reopen() {
         color(before[0]["primitives"].as_array().unwrap()),
         color(&after)
     );
-    assert_eq!(color(&after), "#8E562E");
+    assert_eq!(color(&after), "#0078D4");
 }
 
 #[test]
@@ -358,7 +361,7 @@ fn word_paint_is_opt_in_for_insertions_deletions_and_format_changes() {
         rules(&word, 0),
         [
             rule("underline", "#D13438", None),
-            rule("strike", "#8E562E", None),
+            rule("strike", "#0078D4", None),
         ]
     );
 }

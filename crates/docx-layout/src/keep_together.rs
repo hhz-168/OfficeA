@@ -857,9 +857,11 @@ mod tests {
         let group = scan.groups_by_head.get(&0);
         assert!(group.is_some());
 
+        // inherited spacing counts on empty paragraphs too, as in Word:
+        // 20 + (150 + 0 + 150) + 20
         assert_eq!(
             measure_keep_with_next_group(group.unwrap(), &measured),
-            190.0
+            340.0
         );
     }
 
@@ -913,10 +915,12 @@ mod tests {
         assert_eq!(group.follower, Some(3));
 
         let group_height = measure_keep_with_next_group(group, &measured);
-        assert_eq!(group_height, 190.0);
+        assert_eq!(group_height, 340.0);
 
-        // content height 864 (1056 - 2*96); the 620px filler leaves 244 available
-        assert!(!keep_with_next_group_must_advance(KeepWithNextFit {
+        // content height 864 (1056 - 2*96); the 620px filler leaves 244 available,
+        // so the group no longer fits once the empty member's inherited
+        // spacing before counts
+        assert!(keep_with_next_group_must_advance(KeepWithNextFit {
             group_height,
             available_height: 244.0,
             page_content_height: 864.0,
