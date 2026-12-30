@@ -14,7 +14,7 @@ use docx_engine::{Document, EngineError, EngineErrorKind, Host};
 use docx_layout::skipped_effects::{self, PrimitiveAt, SkippedEffect};
 use napi::bindgen_prelude::{
     Array, ArrayBuffer, Buffer, Either, Float64Array, FnArgs, Function, FunctionRef, JsObjectValue,
-    Null, Object, Uint8Array, Uint8ArraySlice, Uint32Array, Undefined,
+    Null, Object, Uint8Array, Uint8ArraySlice, Uint16Array, Uint32Array, Undefined,
 };
 use napi::{Env, Error, Result, Status, Unknown, ValueType};
 use napi_derive::napi;
@@ -4718,6 +4718,92 @@ pub fn decode_tiff_png(env: Env, data: Uint8Array) -> Result<Uint8Array> {
     docx_engine::decode_tiff_png(&data)
         .map_err(|error| map_error(env, error))
         .and_then(|bytes| byte_result(env, bytes))
+}
+
+// Pure-utils facade exports (stage 2-3): native counterparts of the
+// `pure_*` wasm exports in `docx_parse::pure_utils`, so the TS facade
+// (`packages/docx/src/wasm/pureUtils.ts`) works unchanged on the native
+// engine. Marshalling matches the wasm boundary (f64 passthrough, UTF-16
+// code units for xmlText, allow/deny verdict for sanitizeHref).
+
+#[napi(catch_unwind, js_name = "pure_emu_to_pixels")]
+pub fn pure_emu_to_pixels(emu: Option<f64>) -> f64 {
+    docx_parse::pure_utils::emu_to_pixels(emu)
+}
+
+#[napi(catch_unwind, js_name = "pure_pixels_to_emu")]
+pub fn pure_pixels_to_emu(px: f64) -> f64 {
+    docx_parse::pure_utils::pixels_to_emu(px)
+}
+
+#[napi(catch_unwind, js_name = "pure_points_to_pixels")]
+pub fn pure_points_to_pixels(points: f64) -> f64 {
+    docx_parse::pure_utils::points_to_pixels(points)
+}
+
+#[napi(catch_unwind, js_name = "pure_twips_to_pixels")]
+pub fn pure_twips_to_pixels(twips: f64) -> f64 {
+    docx_parse::pure_utils::twips_to_pixels(twips)
+}
+
+#[napi(catch_unwind, js_name = "pure_pixels_to_twips")]
+pub fn pure_pixels_to_twips(px: f64) -> f64 {
+    docx_parse::pure_utils::pixels_to_twips(px)
+}
+
+#[napi(catch_unwind, js_name = "pure_emu_to_twips")]
+pub fn pure_emu_to_twips(emu: f64) -> f64 {
+    docx_parse::pure_utils::emu_to_twips(emu)
+}
+
+#[napi(catch_unwind, js_name = "pure_twips_to_emu")]
+pub fn pure_twips_to_emu(twips: f64) -> f64 {
+    docx_parse::pure_utils::twips_to_emu(twips)
+}
+
+#[napi(catch_unwind, js_name = "pure_half_points_to_pixels")]
+pub fn pure_half_points_to_pixels(half_points: f64) -> f64 {
+    docx_parse::pure_utils::half_points_to_pixels(half_points)
+}
+
+#[napi(catch_unwind, js_name = "pure_half_points_to_points")]
+pub fn pure_half_points_to_points(half_points: f64) -> f64 {
+    docx_parse::pure_utils::half_points_to_points(half_points)
+}
+
+#[napi(catch_unwind, js_name = "pure_points_to_half_points")]
+pub fn pure_points_to_half_points(points: f64) -> f64 {
+    docx_parse::pure_utils::points_to_half_points(points)
+}
+
+#[napi(catch_unwind, js_name = "pure_eighths_to_pixels")]
+pub fn pure_eighths_to_pixels(eighths: f64) -> f64 {
+    docx_parse::pure_utils::eighths_to_pixels(eighths)
+}
+
+#[napi(catch_unwind, js_name = "pure_round_pixels")]
+pub fn pure_round_pixels(px: f64, decimal_places: f64) -> f64 {
+    docx_parse::pure_utils::round_pixels(px, decimal_places)
+}
+
+#[napi(catch_unwind, js_name = "pure_clamp")]
+pub fn pure_clamp(value: f64, min: f64, max: f64) -> f64 {
+    docx_parse::pure_utils::clamp(value, min, max)
+}
+
+#[napi(catch_unwind, js_name = "pure_format_px")]
+pub fn pure_format_px(px: f64) -> String {
+    docx_parse::pure_utils::format_px(px)
+}
+
+#[napi(catch_unwind, js_name = "pure_xml_text_utf16")]
+pub fn pure_xml_text_utf16(value: Uint16Array) -> Uint16Array {
+    Uint16Array::new(docx_parse::pure_utils::xml_text_utf16(&value))
+}
+
+#[napi(catch_unwind, js_name = "pure_sanitize_href_allowed")]
+pub fn pure_sanitize_href_allowed(href: String) -> bool {
+    docx_parse::pure_utils::sanitize_href(Some(&href)).is_some()
 }
 
 #[napi(catch_unwind, js_name = "sanitizeOoxml")]

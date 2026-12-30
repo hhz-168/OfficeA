@@ -24,7 +24,7 @@ import { createStyleResolver, type StyleResolver } from '../styles';
 import { hasTrackedControlContent } from '../utils/trackedControlContent';
 import { isRawXml, type RawXml } from '../types/content/rawXml';
 import { seededCellIndices } from './tableRowSpans';
-import { pixelsToEmu } from '../utils/units';
+import { pixelsToEmu } from '../wasm/pureUtils';
 import {
   applyContentControlValue,
   type ContentControlValue,

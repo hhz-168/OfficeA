@@ -33,6 +33,7 @@ export type { DocxCompareDiagnostic, DocxCompareDiagnosticCode, DocxCompareLimit
 export { DocxContentControlsError, findDocxContentControls, listDocxContentControls, } from './docx/contentControls';
 export type * from './yrs/contentControls';
 export { twipsToPixels, pixelsToTwips, formatPx, emuToPixels, pointsToPixels, halfPointsToPixels, pixelsToEmu, emuToTwips, twipsToEmu, } from './utils/units';
+export { preloadPureUtilsWasm } from './wasm/pureUtils';
 export { resolveColor, resolveHighlightColor, resolveShadingColor, parseColorString, createThemeColor, createRgbColor, darkenColor, lightenColor, blendColors, getContrastingColor, isBlack, isWhite, colorsEqual, generateThemeTintShadeMatrix, getThemeTintShadeHex, ensureHexPrefix, resolveHighlightToCss, type ThemeMatrixCell, } from './utils/colorResolver';
 export { type DocxInput, toArrayBuffer } from './utils/docxInput';
 export { loadFont, loadFonts, loadFontFromBuffer, isFontLoaded, isLoading as isFontsLoading, getLoadedFonts, onFontsLoaded, canRenderFont, preloadCommonFonts, setGoogleFontsEnabled, isGoogleFontsEnabled, setRemoteFontProvider, getRemoteFontProvider, } from './utils/fontLoader';

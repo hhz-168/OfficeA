@@ -37,3 +37,4 @@ export type { ColorMode } from './colorMode';
 export { PENDING_COMMENT_ID, createCommentIdAllocator, type CommentIdAllocator, } from './commentIdAllocator';
 export { createComment } from './commentFactory';
 export { sanitizeHref } from './sanitizeHref';
+export { preloadPureUtilsWasm } from '../wasm/pureUtils';

@@ -19,6 +19,22 @@ type Engine = Pick<
   | 'open_display_list'
   | 'outline_glyph_json'
   | 'paragraphPatchWriterVersion'
+  | 'pure_emu_to_pixels'
+  | 'pure_pixels_to_emu'
+  | 'pure_points_to_pixels'
+  | 'pure_twips_to_pixels'
+  | 'pure_pixels_to_twips'
+  | 'pure_emu_to_twips'
+  | 'pure_twips_to_emu'
+  | 'pure_half_points_to_pixels'
+  | 'pure_half_points_to_points'
+  | 'pure_points_to_half_points'
+  | 'pure_eighths_to_pixels'
+  | 'pure_round_pixels'
+  | 'pure_clamp'
+  | 'pure_format_px'
+  | 'pure_xml_text_utf16'
+  | 'pure_sanitize_href_allowed'
   | 'parse_docx_relationships'
   | 'parse_docx_s2'
   | 'parse_docx_s3'
@@ -63,6 +79,22 @@ export const measure_paragraph_json = binding.measure_paragraph_json;
 export const open_display_list = binding.open_display_list;
 export const outline_glyph_json = binding.outline_glyph_json;
 export const paragraphPatchWriterVersion = binding.paragraphPatchWriterVersion;
+export const pure_emu_to_pixels = binding.pure_emu_to_pixels;
+export const pure_pixels_to_emu = binding.pure_pixels_to_emu;
+export const pure_points_to_pixels = binding.pure_points_to_pixels;
+export const pure_twips_to_pixels = binding.pure_twips_to_pixels;
+export const pure_pixels_to_twips = binding.pure_pixels_to_twips;
+export const pure_emu_to_twips = binding.pure_emu_to_twips;
+export const pure_twips_to_emu = binding.pure_twips_to_emu;
+export const pure_half_points_to_pixels = binding.pure_half_points_to_pixels;
+export const pure_half_points_to_points = binding.pure_half_points_to_points;
+export const pure_points_to_half_points = binding.pure_points_to_half_points;
+export const pure_eighths_to_pixels = binding.pure_eighths_to_pixels;
+export const pure_round_pixels = binding.pure_round_pixels;
+export const pure_clamp = binding.pure_clamp;
+export const pure_format_px = binding.pure_format_px;
+export const pure_xml_text_utf16 = binding.pure_xml_text_utf16;
+export const pure_sanitize_href_allowed = binding.pure_sanitize_href_allowed;
 export const parse_docx_relationships = binding.parse_docx_relationships;
 export const parse_docx_s2 = binding.parse_docx_s2;
 export const parse_docx_s3 = binding.parse_docx_s3;

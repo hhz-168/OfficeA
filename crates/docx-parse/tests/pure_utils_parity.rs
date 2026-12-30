@@ -1,5 +1,11 @@
-//! Parity against golden output generated from the TS originals
-//! (`tests/fixtures/generate-pure-utils-golden.ts`).
+//! Parity against the frozen golden JSON
+//! (`tests/fixtures/pure-utils-golden.json`, 3,659 cases).
+//!
+//! Provenance: generated from the TS originals
+//! (`packages/docx/src/utils/{units,xmlText,sanitizeHref}.ts`) with a
+//! fixed-seed generator before those implementations were deleted in the
+//! resident-facade switch (stage 2-3). The golden is now the source of
+//! truth; do not regenerate it from the Rust port or the facade.
 
 use docx_parse::pure_utils::*;
 use serde_json::Value;

@@ -170,3 +170,6 @@ export { createComment } from './commentFactory';
 
 // URL scheme allowlist for hrefs from untrusted input (DOCX rels, pasted HTML).
 export { sanitizeHref } from './sanitizeHref';
+
+// Pure-utils engine preload (browser sync calls need this first; Node/Bun do not).
+export { preloadPureUtilsWasm } from '../wasm/pureUtils';

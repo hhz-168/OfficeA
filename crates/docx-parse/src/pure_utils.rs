@@ -2,8 +2,9 @@
 //! reproducing JS semantics where they differ from Rust defaults
 //! (`Math.round` half toward +inf, `NaN`-propagating min/max, JS number
 //! formatting, UTF-16 lone-surrogate stripping in `xmlText`).
-//! TS call sites stay until a resident WASM facade can serve them
-//! synchronously; parity is pinned by `tests/pure_utils_parity.rs`.
+//! TS call sites are served synchronously by the resident WASM facade
+//! (`packages/docx/src/wasm/pureUtils.ts`); parity is pinned by
+//! `tests/pure_utils_parity.rs` against the frozen golden JSON.
 
 /// Pixels per inch at the standard 96 DPI assumption (`PIXELS_PER_INCH`).
 pub const PIXELS_PER_INCH: f64 = 96.0;
@@ -250,4 +251,115 @@ fn scheme_of(probe: &str) -> Option<&str> {
     } else {
         None
     }
+}
+
+// ---------------------------------------------------------------------------
+// WASM exports (stage 2-3 resident facade, D7: `pure_` prefix, tail of this
+// module, `feature = "wasm"` gate). Because `docx-edit`'s `wasm` feature
+// includes `docx-parse/wasm`, these appear in both the parse and edit glue;
+// the TS facade (`packages/docx/src/wasm/pureUtils.ts`) routes resident-first.
+// Marshalling: numeric f64 passthrough; `xmlText` crosses as UTF-16 code
+// units so lone surrogates are removed (not U+FFFD); `sanitizeHref` returns
+// only the allow/deny verdict so the facade can return the original string.
+// ---------------------------------------------------------------------------
+
+#[cfg(feature = "wasm")]
+use wasm_bindgen::prelude::*;
+
+#[cfg(feature = "wasm")]
+#[wasm_bindgen]
+pub fn pure_emu_to_pixels(emu: Option<f64>) -> f64 {
+    emu_to_pixels(emu)
+}
+
+#[cfg(feature = "wasm")]
+#[wasm_bindgen]
+pub fn pure_pixels_to_emu(px: f64) -> f64 {
+    pixels_to_emu(px)
+}
+
+#[cfg(feature = "wasm")]
+#[wasm_bindgen]
+pub fn pure_points_to_pixels(points: f64) -> f64 {
+    points_to_pixels(points)
+}
+
+#[cfg(feature = "wasm")]
+#[wasm_bindgen]
+pub fn pure_twips_to_pixels(twips: f64) -> f64 {
+    twips_to_pixels(twips)
+}
+
+#[cfg(feature = "wasm")]
+#[wasm_bindgen]
+pub fn pure_pixels_to_twips(px: f64) -> f64 {
+    pixels_to_twips(px)
+}
+
+#[cfg(feature = "wasm")]
+#[wasm_bindgen]
+pub fn pure_emu_to_twips(emu: f64) -> f64 {
+    emu_to_twips(emu)
+}
+
+#[cfg(feature = "wasm")]
+#[wasm_bindgen]
+pub fn pure_twips_to_emu(twips: f64) -> f64 {
+    twips_to_emu(twips)
+}
+
+#[cfg(feature = "wasm")]
+#[wasm_bindgen]
+pub fn pure_half_points_to_pixels(half_points: f64) -> f64 {
+    half_points_to_pixels(half_points)
+}
+
+#[cfg(feature = "wasm")]
+#[wasm_bindgen]
+pub fn pure_half_points_to_points(half_points: f64) -> f64 {
+    half_points_to_points(half_points)
+}
+
+#[cfg(feature = "wasm")]
+#[wasm_bindgen]
+pub fn pure_points_to_half_points(points: f64) -> f64 {
+    points_to_half_points(points)
+}
+
+#[cfg(feature = "wasm")]
+#[wasm_bindgen]
+pub fn pure_eighths_to_pixels(eighths: f64) -> f64 {
+    eighths_to_pixels(eighths)
+}
+
+#[cfg(feature = "wasm")]
+#[wasm_bindgen]
+pub fn pure_round_pixels(px: f64, decimal_places: f64) -> f64 {
+    round_pixels(px, decimal_places)
+}
+
+#[cfg(feature = "wasm")]
+#[wasm_bindgen]
+pub fn pure_clamp(value: f64, min: f64, max: f64) -> f64 {
+    clamp(value, min, max)
+}
+
+#[cfg(feature = "wasm")]
+#[wasm_bindgen]
+pub fn pure_format_px(px: f64) -> String {
+    format_px(px)
+}
+
+#[cfg(feature = "wasm")]
+#[wasm_bindgen]
+pub fn pure_xml_text_utf16(value: &[u16]) -> Vec<u16> {
+    xml_text_utf16(value)
+}
+
+/// Allow/deny verdict for `sanitizeHref`; the facade returns the original
+/// href string unchanged when allowed.
+#[cfg(feature = "wasm")]
+#[wasm_bindgen]
+pub fn pure_sanitize_href_allowed(href: &str) -> bool {
+    sanitize_href(Some(href)).is_some()
 }

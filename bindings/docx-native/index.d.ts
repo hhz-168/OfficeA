@@ -354,6 +354,22 @@ export declare function open_display_list(displayList: string): number
 export declare function outline_glyph_json(fontId: number, glyphId: number, syntheticBold?: boolean | undefined | null): string
 
 export declare function paragraphPatchWriterVersion(): number
+export declare function pure_emu_to_pixels(emu?: number | undefined | null): number
+export declare function pure_pixels_to_emu(px: number): number
+export declare function pure_points_to_pixels(points: number): number
+export declare function pure_twips_to_pixels(twips: number): number
+export declare function pure_pixels_to_twips(px: number): number
+export declare function pure_emu_to_twips(emu: number): number
+export declare function pure_twips_to_emu(twips: number): number
+export declare function pure_half_points_to_pixels(halfPoints: number): number
+export declare function pure_half_points_to_points(halfPoints: number): number
+export declare function pure_points_to_half_points(points: number): number
+export declare function pure_eighths_to_pixels(eighths: number): number
+export declare function pure_round_pixels(px: number, decimalPlaces: number): number
+export declare function pure_clamp(value: number, min: number, max: number): number
+export declare function pure_format_px(px: number): string
+export declare function pure_xml_text_utf16(value: Uint16Array): Uint16Array
+export declare function pure_sanitize_href_allowed(href: string): boolean
 
 export declare function parse_docx_relationships(data: Uint8Array): string
 

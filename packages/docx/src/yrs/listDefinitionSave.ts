@@ -1,7 +1,7 @@
 import { headerFooterAliasOf, markHeaderFooterAlias } from '../docx/headerFooterAliasProjection';
 import { parseRelationshipsXmlWithRust } from '../docx/rustParseFacade';
 import type { HeaderFooter, NumberingDefinitions, Paragraph, Relationship } from '../types/document';
-import { xmlText } from '../utils/xmlText';
+import { xmlText } from '../wasm/pureUtils';
 import type { YrsSession } from './index';
 
 /** The `w:numId` and `w:abstractNumId` a save gives a list definition the editor created. */

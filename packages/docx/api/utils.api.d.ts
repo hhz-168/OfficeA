@@ -48,3 +48,5 @@ files/utils/sidebarConstants.api.d.ts
 files/utils/tableSplitAlgorithm.api.d.ts
 files/utils/textSelection.api.d.ts
 files/utils/units.api.d.ts
+files/wasm/loadWasmAsset.api.d.ts
+files/wasm/pureUtils.api.d.ts

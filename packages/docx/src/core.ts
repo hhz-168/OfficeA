@@ -94,6 +94,7 @@ export {
   emuToTwips,
   twipsToEmu,
 } from './utils/units';
+export { preloadPureUtilsWasm } from './wasm/pureUtils';
 
 export {
   resolveColor,

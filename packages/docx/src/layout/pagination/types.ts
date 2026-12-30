@@ -14,7 +14,7 @@ import type {
 } from '../drawing';
 import type { Chart } from '../../types/document';
 import { isWrapNone, wrapsAroundText } from '../../docx/wrapTypes';
-import { emuToPixels } from '../../utils/units';
+import { emuToPixels } from '../../wasm/pureUtils';
 
 /**
  * Inline SDT widget metadata carried by a painted text run.

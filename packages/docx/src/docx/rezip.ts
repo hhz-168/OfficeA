@@ -10,7 +10,7 @@
 
 import type { HeaderFooter } from '../types/content';
 import type { Document } from '../types/document';
-import { xmlText } from '../utils/xmlText';
+import { xmlText } from '../wasm/pureUtils';
 import type { RawDocxContent } from './unzip';
 import {
   modelMatchesSource,

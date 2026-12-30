@@ -1772,6 +1772,42 @@ export function parse_docx_s9(data: Uint8Array, options_json: string): string;
  */
 export function parse_relationships_xml(xml: Uint8Array, part_path: string): string;
 
+export function pure_clamp(value: number, min: number, max: number): number;
+
+export function pure_eighths_to_pixels(eighths: number): number;
+
+export function pure_emu_to_pixels(emu?: number | null): number;
+
+export function pure_emu_to_twips(emu: number): number;
+
+export function pure_format_px(px: number): string;
+
+export function pure_half_points_to_pixels(half_points: number): number;
+
+export function pure_half_points_to_points(half_points: number): number;
+
+export function pure_pixels_to_emu(px: number): number;
+
+export function pure_pixels_to_twips(px: number): number;
+
+export function pure_points_to_half_points(points: number): number;
+
+export function pure_points_to_pixels(points: number): number;
+
+export function pure_round_pixels(px: number, decimal_places: number): number;
+
+/**
+ * Allow/deny verdict for `sanitizeHref`; the facade returns the original
+ * href string unchanged when allowed.
+ */
+export function pure_sanitize_href_allowed(href: string): boolean;
+
+export function pure_twips_to_emu(twips: number): number;
+
+export function pure_twips_to_pixels(twips: number): number;
+
+export function pure_xml_text_utf16(value: Uint16Array): Uint16Array;
+
 /**
  * wasm wrapper over [`session::range_rects_by_handle`]: range rects against a
  * stored display list. `Err` on an unknown/closed handle so the caller can
@@ -2240,6 +2276,22 @@ export interface InitOutput {
     readonly parse_docx_s8: (a: number, b: number) => [number, number, number, number];
     readonly parse_docx_s9: (a: number, b: number, c: number, d: number) => [number, number, number, number];
     readonly parse_relationships_xml: (a: number, b: number, c: number, d: number) => [number, number, number, number];
+    readonly pure_clamp: (a: number, b: number, c: number) => number;
+    readonly pure_eighths_to_pixels: (a: number) => number;
+    readonly pure_emu_to_pixels: (a: number, b: number) => number;
+    readonly pure_emu_to_twips: (a: number) => number;
+    readonly pure_format_px: (a: number) => [number, number];
+    readonly pure_half_points_to_pixels: (a: number) => number;
+    readonly pure_half_points_to_points: (a: number) => number;
+    readonly pure_pixels_to_emu: (a: number) => number;
+    readonly pure_pixels_to_twips: (a: number) => number;
+    readonly pure_points_to_half_points: (a: number) => number;
+    readonly pure_points_to_pixels: (a: number) => number;
+    readonly pure_round_pixels: (a: number, b: number) => number;
+    readonly pure_sanitize_href_allowed: (a: number, b: number) => number;
+    readonly pure_twips_to_emu: (a: number) => number;
+    readonly pure_twips_to_pixels: (a: number) => number;
+    readonly pure_xml_text_utf16: (a: number, b: number) => [number, number];
     readonly range_rects_by_handle: (a: number, b: number, c: number) => [number, number, number, number];
     readonly range_rects_json: (a: number, b: number, c: number, d: number) => [number, number, number, number];
     readonly range_rects_on_pages_by_handle: (a: number, b: number, c: number, d: number, e: number) => [number, number, number, number];

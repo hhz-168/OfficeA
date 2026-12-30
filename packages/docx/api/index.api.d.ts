@@ -114,6 +114,7 @@ files/wasm/fontDecoder.api.d.ts
 files/wasm/generated/edit/docx_edit.api.d.ts
 files/wasm/loadWasmAsset.api.d.ts
 files/wasm/preflight.api.d.ts
+files/wasm/pureUtils.api.d.ts
 files/yrs/cellRefusal.api.d.ts
 files/yrs/cellSelectionFormatting.api.d.ts
 files/yrs/clipboardFragment.api.d.ts

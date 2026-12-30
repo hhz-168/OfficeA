@@ -10,7 +10,7 @@ import { buildResidentRegionLayoutRequest } from '../editor/computeLayout';
 import type { LayoutBlock, TableBlock } from '../layout/pagination/types';
 import { applyFrameDelta, decodeFrameDelta, type RetainedFrame } from '../layout/render/frameDelta';
 import type { Document } from '../types/document';
-import { twipsToPixels } from '../utils/units';
+import { twipsToPixels } from '../wasm/pureUtils';
 import { preloadOpcWasm } from '../wasm/opc';
 import { preloadParseWasm } from '../wasm/parse';
 import { residentWorkerFactory } from './__fixtures__/residentWorker';

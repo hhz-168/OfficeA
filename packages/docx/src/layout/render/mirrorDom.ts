@@ -15,7 +15,7 @@ import type {
 } from './displayList';
 import { textRunRect, glyphRunRect, lineRect, type GeoRect } from './displayListGeometry';
 import { collectInteractiveOverlayLayers, hideOccludedControl } from './interactiveOverlay';
-import { sanitizeHref } from '../../utils/sanitizeHref';
+import { sanitizeHref } from '../../wasm/pureUtils';
 
 export const MIRROR_CLASS_NAMES = {
   page: 'layout-page layout-page-mirror',

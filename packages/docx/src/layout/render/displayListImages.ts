@@ -17,7 +17,7 @@
 import type { DisplayList, DisplayPage, ImagePrimitive } from './displayList';
 import type { DisplayListQueries } from './displayListQueries';
 import { clipPaintsPoint } from './displayListGeometry';
-import { pixelsToEmu } from '../../utils/units';
+import { pixelsToEmu } from '../../wasm/pureUtils';
 
 export type DisplayListImageRegion = 'body' | 'header' | 'footer';
 
