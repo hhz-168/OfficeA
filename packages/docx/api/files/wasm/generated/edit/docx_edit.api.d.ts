@@ -1772,7 +1772,21 @@ export function parse_docx_s9(data: Uint8Array, options_json: string): string;
  */
 export function parse_relationships_xml(xml: Uint8Array, part_path: string): string;
 
+export function pure_apply_shade(hex: string, shade: number): string;
+
+export function pure_apply_tint(hex: string, tint: number): string;
+
+export function pure_blend_colors(color1_json: string, color2_json: string, ratio: number, theme_json: string): string;
+
 export function pure_clamp(value: number, min: number, max: number): number;
+
+export function pure_colors_equal(color1_json: string, color2_json: string, theme_json: string): boolean;
+
+export function pure_create_rgb_color(hex: string): string;
+
+export function pure_create_theme_color(theme_color: string, tint?: number | null, shade?: number | null): string;
+
+export function pure_darken_color(color_json: string, theme_json: string, percent: number): string;
 
 export function pure_eighths_to_pixels(eighths: number): number;
 
@@ -1780,11 +1794,33 @@ export function pure_emu_to_pixels(emu?: number | null): number;
 
 export function pure_emu_to_twips(emu: number): number;
 
+export function pure_ensure_hex_prefix(hex: string): string;
+
 export function pure_format_px(px: number): string;
+
+export function pure_generate_theme_tint_shade_matrix(scheme_json: string): string;
+
+export function pure_get_contrasting_color(color_json: string, theme_json: string): string;
+
+export function pure_get_theme_color_value(theme_json: string, slot: string): string;
+
+export function pure_get_theme_tint_shade_hex(base_hex: string, kind: string, fraction: number): string;
 
 export function pure_half_points_to_pixels(half_points: number): number;
 
 export function pure_half_points_to_points(half_points: number): number;
+
+export function pure_hex_to_rgb(hex: string): Float64Array;
+
+export function pure_is_black(color_json: string, theme_json: string): boolean;
+
+export function pure_is_white(color_json: string, theme_json: string): boolean;
+
+export function pure_lighten_color(color_json: string, theme_json: string, percent: number): string;
+
+export function pure_merge_font_family(target_json: string, source_json: string): string;
+
+export function pure_parse_color_string(color_string?: string | null): string | undefined;
 
 export function pure_pixels_to_emu(px: number): number;
 
@@ -1793,6 +1829,20 @@ export function pure_pixels_to_twips(px: number): number;
 export function pure_points_to_half_points(points: number): number;
 
 export function pure_points_to_pixels(points: number): number;
+
+export function pure_resolve_color(color_json: string, theme_json: string, default_color: string): string;
+
+export function pure_resolve_color_to_hex(color_json: string, theme_json: string): string | undefined;
+
+export function pure_resolve_highlight_color(highlight?: string | null): string;
+
+export function pure_resolve_highlight_to_css(value: string): string;
+
+export function pure_resolve_shading_color(color_json: string, theme_json: string): string;
+
+export function pure_resolve_theme_color_slot(color_name: string): string | undefined;
+
+export function pure_rgb_to_hex(r: number, g: number, b: number): string;
 
 export function pure_round_pixels(px: number, decimal_places: number): number;
 
@@ -2276,17 +2326,42 @@ export interface InitOutput {
     readonly parse_docx_s8: (a: number, b: number) => [number, number, number, number];
     readonly parse_docx_s9: (a: number, b: number, c: number, d: number) => [number, number, number, number];
     readonly parse_relationships_xml: (a: number, b: number, c: number, d: number) => [number, number, number, number];
+    readonly pure_apply_shade: (a: number, b: number, c: number) => [number, number];
+    readonly pure_apply_tint: (a: number, b: number, c: number) => [number, number];
+    readonly pure_blend_colors: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => [number, number];
     readonly pure_clamp: (a: number, b: number, c: number) => number;
+    readonly pure_colors_equal: (a: number, b: number, c: number, d: number, e: number, f: number) => number;
+    readonly pure_create_rgb_color: (a: number, b: number) => [number, number];
+    readonly pure_create_theme_color: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number];
+    readonly pure_darken_color: (a: number, b: number, c: number, d: number, e: number) => [number, number];
     readonly pure_eighths_to_pixels: (a: number) => number;
     readonly pure_emu_to_pixels: (a: number, b: number) => number;
     readonly pure_emu_to_twips: (a: number) => number;
+    readonly pure_ensure_hex_prefix: (a: number, b: number) => [number, number];
     readonly pure_format_px: (a: number) => [number, number];
+    readonly pure_generate_theme_tint_shade_matrix: (a: number, b: number) => [number, number];
+    readonly pure_get_contrasting_color: (a: number, b: number, c: number, d: number) => [number, number];
+    readonly pure_get_theme_color_value: (a: number, b: number, c: number, d: number) => [number, number];
+    readonly pure_get_theme_tint_shade_hex: (a: number, b: number, c: number, d: number, e: number) => [number, number];
     readonly pure_half_points_to_pixels: (a: number) => number;
     readonly pure_half_points_to_points: (a: number) => number;
+    readonly pure_hex_to_rgb: (a: number, b: number) => [number, number];
+    readonly pure_is_black: (a: number, b: number, c: number, d: number) => number;
+    readonly pure_is_white: (a: number, b: number, c: number, d: number) => number;
+    readonly pure_lighten_color: (a: number, b: number, c: number, d: number, e: number) => [number, number];
+    readonly pure_merge_font_family: (a: number, b: number, c: number, d: number) => [number, number];
+    readonly pure_parse_color_string: (a: number, b: number) => [number, number];
     readonly pure_pixels_to_emu: (a: number) => number;
     readonly pure_pixels_to_twips: (a: number) => number;
     readonly pure_points_to_half_points: (a: number) => number;
     readonly pure_points_to_pixels: (a: number) => number;
+    readonly pure_resolve_color: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number];
+    readonly pure_resolve_color_to_hex: (a: number, b: number, c: number, d: number) => [number, number];
+    readonly pure_resolve_highlight_color: (a: number, b: number) => [number, number];
+    readonly pure_resolve_highlight_to_css: (a: number, b: number) => [number, number];
+    readonly pure_resolve_shading_color: (a: number, b: number, c: number, d: number) => [number, number];
+    readonly pure_resolve_theme_color_slot: (a: number, b: number) => [number, number];
+    readonly pure_rgb_to_hex: (a: number, b: number, c: number) => [number, number];
     readonly pure_round_pixels: (a: number, b: number) => number;
     readonly pure_sanitize_href_allowed: (a: number, b: number) => number;
     readonly pure_twips_to_emu: (a: number) => number;

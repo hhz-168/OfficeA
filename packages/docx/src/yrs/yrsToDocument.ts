@@ -4,7 +4,7 @@ import { sectionPropertiesEqual } from './sections';
 /* eslint-disable max-lines -- the inverse mapping stays co-located with its save orchestrator */
 
 import { resolveThemeFont } from '../utils/fontResolver';
-import { mergeFontFamily } from '../utils/fontFamilyMerge';
+import { mergeFontFamily } from '../wasm/pureFontFamily';
 import { engineProgressTick } from '../utils/engineProgress';
 import { serializeRun } from '../docx/serializer';
 import { headerFooterFilename } from '../docx/rezip/parts';

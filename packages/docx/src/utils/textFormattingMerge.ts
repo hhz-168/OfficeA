@@ -1,5 +1,5 @@
 import type { ColorValue, TextFormatting } from '../types/document';
-import { mergeFontFamily } from './fontFamilyMerge';
+import { mergeFontFamily } from '../wasm/pureFontFamily';
 
 /**
  * Merge two `TextFormatting` objects (source overrides target).

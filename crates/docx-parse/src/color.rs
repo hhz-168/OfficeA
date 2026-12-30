@@ -2,9 +2,8 @@
 //! JS semantics are reproduced where they differ from Rust defaults
 //! (`parseInt` prefix parsing, UTF-16 `padStart`/`slice`, JS `trim` and
 //! case mapping, `NaN` propagation). Prototype-chain lookups such as
-//! `HIGHLIGHT_COLORS["toString"]` are not reproduced. TS call sites stay
-//! until a resident WASM facade can serve them synchronously; parity is
-//! pinned by `tests/color_font_parity.rs`.
+//! `HIGHLIGHT_COLORS["toString"]` are not reproduced. Served to TS via the
+//! resident facade (pureColor.ts); parity is pinned by `tests/color_font_parity.rs`.
 
 use crate::pure_utils::{js_max, js_min, js_round};
 
@@ -585,4 +584,349 @@ pub fn colors_equal(
         }
         _ => false,
     }
+}
+
+// ---------------------------------------------------------------------------
+// Resident facade boundary (stage 2-3 D7 follow-up): JSON marshalling for
+// the object-shaped arguments (`ColorValue`, `Theme`, `ThemeColorScheme`)
+// so absent vs empty-string fields keep their JS distinction
+// (`JSON.stringify` drops `undefined`, keeps `""` and `null`; non-string
+// field values are out-of-type and treated as absent). Plain `*_json`
+// functions serve the native bindings; `pure_*` wasm wrappers follow the
+// D7 naming. Lone surrogates in strings cross as U+FFFD (serde_json),
+// unlike the TS originals which preserved them.
+// ---------------------------------------------------------------------------
+
+use serde_json::{Map, Value, json};
+
+fn parse_json(value: &str) -> Value {
+    serde_json::from_str(value).unwrap_or(Value::Null)
+}
+
+fn json_opt_string(value: &Value, key: &str) -> Option<String> {
+    value.get(key).and_then(Value::as_str).map(str::to_owned)
+}
+
+fn color_value_from_json(value: &Value) -> Option<ColorValue> {
+    if value.is_null() {
+        return None;
+    }
+    Some(ColorValue {
+        rgb: json_opt_string(value, "rgb"),
+        theme_color: json_opt_string(value, "themeColor"),
+        theme_tint: json_opt_string(value, "themeTint"),
+        theme_shade: json_opt_string(value, "themeShade"),
+        auto: value.get("auto").and_then(Value::as_bool).unwrap_or(false),
+    })
+}
+
+fn scheme_from_json(value: &Value) -> Option<ThemeColorScheme> {
+    if value.is_null() {
+        return None;
+    }
+    Some(ThemeColorScheme {
+        dk1: json_opt_string(value, "dk1"),
+        lt1: json_opt_string(value, "lt1"),
+        dk2: json_opt_string(value, "dk2"),
+        lt2: json_opt_string(value, "lt2"),
+        accent1: json_opt_string(value, "accent1"),
+        accent2: json_opt_string(value, "accent2"),
+        accent3: json_opt_string(value, "accent3"),
+        accent4: json_opt_string(value, "accent4"),
+        accent5: json_opt_string(value, "accent5"),
+        accent6: json_opt_string(value, "accent6"),
+        hlink: json_opt_string(value, "hlink"),
+        fol_hlink: json_opt_string(value, "folHlink"),
+    })
+}
+
+fn theme_from_json(value: &Value) -> Option<Theme> {
+    if value.is_null() {
+        return None;
+    }
+    Some(Theme {
+        color_scheme: value.get("colorScheme").and_then(scheme_from_json),
+    })
+}
+
+fn color_value_to_json(color: &ColorValue) -> String {
+    let mut map = Map::new();
+    if let Some(rgb) = &color.rgb {
+        map.insert("rgb".into(), json!(rgb));
+    }
+    if let Some(theme_color) = &color.theme_color {
+        map.insert("themeColor".into(), json!(theme_color));
+    }
+    if let Some(tint) = &color.theme_tint {
+        map.insert("themeTint".into(), json!(tint));
+    }
+    if let Some(shade) = &color.theme_shade {
+        map.insert("themeShade".into(), json!(shade));
+    }
+    if color.auto {
+        map.insert("auto".into(), json!(true));
+    }
+    Value::Object(map).to_string()
+}
+
+pub fn color_get_theme_value_json(theme_json: &str, slot: &str) -> String {
+    let theme = theme_from_json(&parse_json(theme_json));
+    get_theme_color_value(theme.as_ref(), slot)
+}
+
+pub fn color_resolve_json(color_json: &str, theme_json: &str, default_color: &str) -> String {
+    let color = color_value_from_json(&parse_json(color_json));
+    let theme = theme_from_json(&parse_json(theme_json));
+    resolve_color_with_default(color.as_ref(), theme.as_ref(), default_color)
+}
+
+pub fn color_resolve_to_hex_json(color_json: &str, theme_json: &str) -> Option<String> {
+    let color = color_value_from_json(&parse_json(color_json));
+    let theme = theme_from_json(&parse_json(theme_json));
+    resolve_color_to_hex(color.as_ref(), theme.as_ref())
+}
+
+pub fn color_contrasting_json(color_json: &str, theme_json: &str) -> String {
+    let color = color_value_from_json(&parse_json(color_json));
+    let theme = theme_from_json(&parse_json(theme_json));
+    get_contrasting_color(color.as_ref(), theme.as_ref())
+}
+
+pub fn color_darken_json(color_json: &str, theme_json: &str, percent: f64) -> String {
+    let color = color_value_from_json(&parse_json(color_json));
+    let theme = theme_from_json(&parse_json(theme_json));
+    darken_color(color.as_ref(), theme.as_ref(), percent)
+}
+
+pub fn color_lighten_json(color_json: &str, theme_json: &str, percent: f64) -> String {
+    let color = color_value_from_json(&parse_json(color_json));
+    let theme = theme_from_json(&parse_json(theme_json));
+    lighten_color(color.as_ref(), theme.as_ref(), percent)
+}
+
+pub fn color_blend_json(
+    color1_json: &str,
+    color2_json: &str,
+    ratio: f64,
+    theme_json: &str,
+) -> String {
+    let color1 = color_value_from_json(&parse_json(color1_json));
+    let color2 = color_value_from_json(&parse_json(color2_json));
+    let theme = theme_from_json(&parse_json(theme_json));
+    blend_colors(color1.as_ref(), color2.as_ref(), ratio, theme.as_ref())
+}
+
+pub fn color_matrix_json(scheme_json: &str) -> String {
+    let scheme = scheme_from_json(&parse_json(scheme_json));
+    let rows: Vec<Vec<Value>> = generate_theme_tint_shade_matrix(scheme.as_ref())
+        .iter()
+        .map(|row| {
+            row.iter()
+                .map(|cell| {
+                    let mut map = Map::new();
+                    map.insert("hex".into(), json!(cell.hex));
+                    map.insert("themeSlot".into(), json!(cell.theme_slot));
+                    if let Some(tint) = &cell.tint {
+                        map.insert("tint".into(), json!(tint));
+                    }
+                    if let Some(shade) = &cell.shade {
+                        map.insert("shade".into(), json!(shade));
+                    }
+                    map.insert("label".into(), json!(cell.label));
+                    Value::Object(map)
+                })
+                .collect()
+        })
+        .collect();
+    json!(rows).to_string()
+}
+
+pub fn color_shading_json(color_json: &str, theme_json: &str) -> String {
+    let color = color_value_from_json(&parse_json(color_json));
+    let theme = theme_from_json(&parse_json(theme_json));
+    resolve_shading_color(color.as_ref(), theme.as_ref())
+}
+
+pub fn color_is_black_json(color_json: &str, theme_json: &str) -> bool {
+    let color = color_value_from_json(&parse_json(color_json));
+    let theme = theme_from_json(&parse_json(theme_json));
+    is_black(color.as_ref(), theme.as_ref())
+}
+
+pub fn color_is_white_json(color_json: &str, theme_json: &str) -> bool {
+    let color = color_value_from_json(&parse_json(color_json));
+    let theme = theme_from_json(&parse_json(theme_json));
+    is_white(color.as_ref(), theme.as_ref())
+}
+
+pub fn color_equal_json(color1_json: &str, color2_json: &str, theme_json: &str) -> bool {
+    let color1 = color_value_from_json(&parse_json(color1_json));
+    let color2 = color_value_from_json(&parse_json(color2_json));
+    let theme = theme_from_json(&parse_json(theme_json));
+    colors_equal(color1.as_ref(), color2.as_ref(), theme.as_ref())
+}
+
+pub fn color_parse_string_json(color_string: Option<&str>) -> Option<String> {
+    parse_color_string(color_string).map(|color| color_value_to_json(&color))
+}
+
+pub fn color_create_theme_json(theme_color: &str, tint: Option<f64>, shade: Option<f64>) -> String {
+    color_value_to_json(&create_theme_color(theme_color, tint, shade))
+}
+
+pub fn color_create_rgb_json(hex: &str) -> String {
+    color_value_to_json(&create_rgb_color(hex))
+}
+
+#[cfg(feature = "wasm")]
+use wasm_bindgen::prelude::*;
+
+#[cfg(feature = "wasm")]
+#[wasm_bindgen]
+pub fn pure_hex_to_rgb(hex: &str) -> Vec<f64> {
+    let (r, g, b) = hex_to_rgb(hex);
+    vec![r, g, b]
+}
+
+#[cfg(feature = "wasm")]
+#[wasm_bindgen]
+pub fn pure_rgb_to_hex(r: f64, g: f64, b: f64) -> String {
+    rgb_to_hex(r, g, b)
+}
+
+#[cfg(feature = "wasm")]
+#[wasm_bindgen]
+pub fn pure_apply_tint(hex: &str, tint: f64) -> String {
+    apply_tint(hex, tint)
+}
+
+#[cfg(feature = "wasm")]
+#[wasm_bindgen]
+pub fn pure_apply_shade(hex: &str, shade: f64) -> String {
+    apply_shade(hex, shade)
+}
+
+#[cfg(feature = "wasm")]
+#[wasm_bindgen]
+pub fn pure_get_theme_color_value(theme_json: &str, slot: &str) -> String {
+    color_get_theme_value_json(theme_json, slot)
+}
+
+#[cfg(feature = "wasm")]
+#[wasm_bindgen]
+pub fn pure_resolve_theme_color_slot(color_name: &str) -> Option<String> {
+    resolve_theme_color_slot(color_name).map(str::to_owned)
+}
+
+#[cfg(feature = "wasm")]
+#[wasm_bindgen]
+pub fn pure_resolve_color(color_json: &str, theme_json: &str, default_color: &str) -> String {
+    color_resolve_json(color_json, theme_json, default_color)
+}
+
+#[cfg(feature = "wasm")]
+#[wasm_bindgen]
+pub fn pure_resolve_color_to_hex(color_json: &str, theme_json: &str) -> Option<String> {
+    color_resolve_to_hex_json(color_json, theme_json)
+}
+
+#[cfg(feature = "wasm")]
+#[wasm_bindgen]
+pub fn pure_get_contrasting_color(color_json: &str, theme_json: &str) -> String {
+    color_contrasting_json(color_json, theme_json)
+}
+
+#[cfg(feature = "wasm")]
+#[wasm_bindgen]
+pub fn pure_darken_color(color_json: &str, theme_json: &str, percent: f64) -> String {
+    color_darken_json(color_json, theme_json, percent)
+}
+
+#[cfg(feature = "wasm")]
+#[wasm_bindgen]
+pub fn pure_lighten_color(color_json: &str, theme_json: &str, percent: f64) -> String {
+    color_lighten_json(color_json, theme_json, percent)
+}
+
+#[cfg(feature = "wasm")]
+#[wasm_bindgen]
+pub fn pure_blend_colors(
+    color1_json: &str,
+    color2_json: &str,
+    ratio: f64,
+    theme_json: &str,
+) -> String {
+    color_blend_json(color1_json, color2_json, ratio, theme_json)
+}
+
+#[cfg(feature = "wasm")]
+#[wasm_bindgen]
+pub fn pure_get_theme_tint_shade_hex(base_hex: &str, kind: &str, fraction: f64) -> String {
+    get_theme_tint_shade_hex(base_hex, kind, fraction)
+}
+
+#[cfg(feature = "wasm")]
+#[wasm_bindgen]
+pub fn pure_generate_theme_tint_shade_matrix(scheme_json: &str) -> String {
+    color_matrix_json(scheme_json)
+}
+
+#[cfg(feature = "wasm")]
+#[wasm_bindgen]
+pub fn pure_resolve_highlight_color(highlight: Option<String>) -> String {
+    resolve_highlight_color(highlight.as_deref())
+}
+
+#[cfg(feature = "wasm")]
+#[wasm_bindgen]
+pub fn pure_resolve_shading_color(color_json: &str, theme_json: &str) -> String {
+    color_shading_json(color_json, theme_json)
+}
+
+#[cfg(feature = "wasm")]
+#[wasm_bindgen]
+pub fn pure_is_black(color_json: &str, theme_json: &str) -> bool {
+    color_is_black_json(color_json, theme_json)
+}
+
+#[cfg(feature = "wasm")]
+#[wasm_bindgen]
+pub fn pure_is_white(color_json: &str, theme_json: &str) -> bool {
+    color_is_white_json(color_json, theme_json)
+}
+
+#[cfg(feature = "wasm")]
+#[wasm_bindgen]
+pub fn pure_parse_color_string(color_string: Option<String>) -> Option<String> {
+    color_parse_string_json(color_string.as_deref())
+}
+
+#[cfg(feature = "wasm")]
+#[wasm_bindgen]
+pub fn pure_create_theme_color(theme_color: &str, tint: Option<f64>, shade: Option<f64>) -> String {
+    color_create_theme_json(theme_color, tint, shade)
+}
+
+#[cfg(feature = "wasm")]
+#[wasm_bindgen]
+pub fn pure_create_rgb_color(hex: &str) -> String {
+    color_create_rgb_json(hex)
+}
+
+#[cfg(feature = "wasm")]
+#[wasm_bindgen]
+pub fn pure_ensure_hex_prefix(hex: &str) -> String {
+    ensure_hex_prefix(hex)
+}
+
+#[cfg(feature = "wasm")]
+#[wasm_bindgen]
+pub fn pure_resolve_highlight_to_css(value: &str) -> String {
+    resolve_highlight_to_css(value)
+}
+
+#[cfg(feature = "wasm")]
+#[wasm_bindgen]
+pub fn pure_colors_equal(color1_json: &str, color2_json: &str, theme_json: &str) -> bool {
+    color_equal_json(color1_json, color2_json, theme_json)
 }

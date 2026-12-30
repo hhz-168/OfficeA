@@ -4806,6 +4806,135 @@ pub fn pure_sanitize_href_allowed(href: String) -> bool {
     docx_parse::pure_utils::sanitize_href(Some(&href)).is_some()
 }
 
+// Color/font facade exports (stage 2-3 D7 follow-up): native counterparts
+// of the `pure_*` wasm exports in `docx_parse::{color,font_family}`; JSON
+// marshalling matches the wasm boundary.
+
+#[napi(catch_unwind, js_name = "pure_hex_to_rgb")]
+pub fn pure_hex_to_rgb(hex: String) -> Vec<f64> {
+    { let (r,g,b)=docx_parse::color::hex_to_rgb(&hex); vec![r,g,b] }
+}
+
+#[napi(catch_unwind, js_name = "pure_rgb_to_hex")]
+pub fn pure_rgb_to_hex(r: f64, g: f64, b: f64) -> String {
+    docx_parse::color::rgb_to_hex(r,g,b)
+}
+
+#[napi(catch_unwind, js_name = "pure_apply_tint")]
+pub fn pure_apply_tint(hex: String, tint: f64) -> String {
+    docx_parse::color::apply_tint(&hex,tint)
+}
+
+#[napi(catch_unwind, js_name = "pure_apply_shade")]
+pub fn pure_apply_shade(hex: String, shade: f64) -> String {
+    docx_parse::color::apply_shade(&hex,shade)
+}
+
+#[napi(catch_unwind, js_name = "pure_get_theme_color_value")]
+pub fn pure_get_theme_color_value(theme_json: String, slot: String) -> String {
+    docx_parse::color::color_get_theme_value_json(&theme_json,&slot)
+}
+
+#[napi(catch_unwind, js_name = "pure_resolve_theme_color_slot")]
+pub fn pure_resolve_theme_color_slot(color_name: String) -> Option<String> {
+    docx_parse::color::resolve_theme_color_slot(&color_name).map(str::to_owned)
+}
+
+#[napi(catch_unwind, js_name = "pure_resolve_color")]
+pub fn pure_resolve_color(color_json: String, theme_json: String, default_color: String) -> String {
+    docx_parse::color::color_resolve_json(&color_json,&theme_json,&default_color)
+}
+
+#[napi(catch_unwind, js_name = "pure_resolve_color_to_hex")]
+pub fn pure_resolve_color_to_hex(color_json: String, theme_json: String) -> Option<String> {
+    docx_parse::color::color_resolve_to_hex_json(&color_json,&theme_json)
+}
+
+#[napi(catch_unwind, js_name = "pure_get_contrasting_color")]
+pub fn pure_get_contrasting_color(color_json: String, theme_json: String) -> String {
+    docx_parse::color::color_contrasting_json(&color_json,&theme_json)
+}
+
+#[napi(catch_unwind, js_name = "pure_darken_color")]
+pub fn pure_darken_color(color_json: String, theme_json: String, percent: f64) -> String {
+    docx_parse::color::color_darken_json(&color_json,&theme_json,percent)
+}
+
+#[napi(catch_unwind, js_name = "pure_lighten_color")]
+pub fn pure_lighten_color(color_json: String, theme_json: String, percent: f64) -> String {
+    docx_parse::color::color_lighten_json(&color_json,&theme_json,percent)
+}
+
+#[napi(catch_unwind, js_name = "pure_blend_colors")]
+pub fn pure_blend_colors(color1_json: String, color2_json: String, ratio: f64, theme_json: String) -> String {
+    docx_parse::color::color_blend_json(&color1_json,&color2_json,ratio,&theme_json)
+}
+
+#[napi(catch_unwind, js_name = "pure_get_theme_tint_shade_hex")]
+pub fn pure_get_theme_tint_shade_hex(base_hex: String, kind: String, fraction: f64) -> String {
+    docx_parse::color::get_theme_tint_shade_hex(&base_hex,&kind,fraction)
+}
+
+#[napi(catch_unwind, js_name = "pure_generate_theme_tint_shade_matrix")]
+pub fn pure_generate_theme_tint_shade_matrix(scheme_json: String) -> String {
+    docx_parse::color::color_matrix_json(&scheme_json)
+}
+
+#[napi(catch_unwind, js_name = "pure_resolve_highlight_color")]
+pub fn pure_resolve_highlight_color(highlight: Option<String>) -> String {
+    docx_parse::color::resolve_highlight_color(highlight.as_deref())
+}
+
+#[napi(catch_unwind, js_name = "pure_resolve_shading_color")]
+pub fn pure_resolve_shading_color(color_json: String, theme_json: String) -> String {
+    docx_parse::color::color_shading_json(&color_json,&theme_json)
+}
+
+#[napi(catch_unwind, js_name = "pure_is_black")]
+pub fn pure_is_black(color_json: String, theme_json: String) -> bool {
+    docx_parse::color::color_is_black_json(&color_json,&theme_json)
+}
+
+#[napi(catch_unwind, js_name = "pure_is_white")]
+pub fn pure_is_white(color_json: String, theme_json: String) -> bool {
+    docx_parse::color::color_is_white_json(&color_json,&theme_json)
+}
+
+#[napi(catch_unwind, js_name = "pure_parse_color_string")]
+pub fn pure_parse_color_string(color_string: Option<String>) -> Option<String> {
+    docx_parse::color::color_parse_string_json(color_string.as_deref())
+}
+
+#[napi(catch_unwind, js_name = "pure_create_theme_color")]
+pub fn pure_create_theme_color(theme_color: String, tint: Option<f64>, shade: Option<f64>) -> String {
+    docx_parse::color::color_create_theme_json(&theme_color,tint,shade)
+}
+
+#[napi(catch_unwind, js_name = "pure_create_rgb_color")]
+pub fn pure_create_rgb_color(hex: String) -> String {
+    docx_parse::color::color_create_rgb_json(&hex)
+}
+
+#[napi(catch_unwind, js_name = "pure_ensure_hex_prefix")]
+pub fn pure_ensure_hex_prefix(hex: String) -> String {
+    docx_parse::color::ensure_hex_prefix(&hex)
+}
+
+#[napi(catch_unwind, js_name = "pure_resolve_highlight_to_css")]
+pub fn pure_resolve_highlight_to_css(value: String) -> String {
+    docx_parse::color::resolve_highlight_to_css(&value)
+}
+
+#[napi(catch_unwind, js_name = "pure_colors_equal")]
+pub fn pure_colors_equal(color1_json: String, color2_json: String, theme_json: String) -> bool {
+    docx_parse::color::color_equal_json(&color1_json,&color2_json,&theme_json)
+}
+
+#[napi(catch_unwind, js_name = "pure_merge_font_family")]
+pub fn pure_merge_font_family(target_json: String, source_json: String) -> String {
+    docx_parse::font_family::font_merge_json(&target_json,&source_json)
+}
+
 #[napi(catch_unwind, js_name = "sanitizeOoxml")]
 pub fn sanitize_ooxml(env: Env, data: Uint8Array, expected_format: String) -> Result<Uint8Array> {
     let _call = EngineCall::function(env);

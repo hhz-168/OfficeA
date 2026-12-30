@@ -63,6 +63,15 @@ function pureGlue(): PureUtilsExports {
   return glue;
 }
 
+/**
+ * Shared resident routing for the D7 facade modules. The return type is
+ * deliberately opaque so the declaration graph does not pull the engine
+ * glue into the public API surface. @internal
+ */
+export function pureUtilsGlue(): unknown {
+  return pureGlue();
+}
+
 /** Load the engine module serving the pure utils (browser). Idempotent. */
 export function preloadPureUtilsWasm(input?: WasmAsyncInput): Promise<void> {
   return preloadParseWasm(input);

@@ -1,5 +1,4 @@
-//! Parity against golden output generated from the TS originals
-//! (`tests/fixtures/generate-color-font-golden.ts`).
+//! Parity against the frozen golden JSON, generated from the TS originals before their deletion; do not regenerate from Rust/facade.
 
 use docx_parse::color::*;
 use docx_parse::font_family::{FontFamily, merge_font_family};

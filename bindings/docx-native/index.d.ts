@@ -370,6 +370,31 @@ export declare function pure_clamp(value: number, min: number, max: number): num
 export declare function pure_format_px(px: number): string
 export declare function pure_xml_text_utf16(value: Uint16Array): Uint16Array
 export declare function pure_sanitize_href_allowed(href: string): boolean
+export declare function pure_hex_to_rgb(hex: string): Array<number>
+export declare function pure_rgb_to_hex(r: number, g: number, b: number): string
+export declare function pure_apply_tint(hex: string, tint: number): string
+export declare function pure_apply_shade(hex: string, shade: number): string
+export declare function pure_get_theme_color_value(themeJson: string, slot: string): string
+export declare function pure_resolve_theme_color_slot(colorName: string): string | null
+export declare function pure_resolve_color(colorJson: string, themeJson: string, defaultColor: string): string
+export declare function pure_resolve_color_to_hex(colorJson: string, themeJson: string): string | null
+export declare function pure_get_contrasting_color(colorJson: string, themeJson: string): string
+export declare function pure_darken_color(colorJson: string, themeJson: string, percent: number): string
+export declare function pure_lighten_color(colorJson: string, themeJson: string, percent: number): string
+export declare function pure_blend_colors(color1Json: string, color2Json: string, ratio: number, themeJson: string): string
+export declare function pure_get_theme_tint_shade_hex(baseHex: string, kind: string, fraction: number): string
+export declare function pure_generate_theme_tint_shade_matrix(schemeJson: string): string
+export declare function pure_resolve_highlight_color(highlight?: string | undefined | null): string
+export declare function pure_resolve_shading_color(colorJson: string, themeJson: string): string
+export declare function pure_is_black(colorJson: string, themeJson: string): boolean
+export declare function pure_is_white(colorJson: string, themeJson: string): boolean
+export declare function pure_parse_color_string(colorString?: string | undefined | null): string | null
+export declare function pure_create_theme_color(themeColor: string, tint?: number | undefined | null, shade?: number | undefined | null): string
+export declare function pure_create_rgb_color(hex: string): string
+export declare function pure_ensure_hex_prefix(hex: string): string
+export declare function pure_resolve_highlight_to_css(value: string): string
+export declare function pure_colors_equal(color1Json: string, color2Json: string, themeJson: string): boolean
+export declare function pure_merge_font_family(targetJson: string, sourceJson: string): string
 
 export declare function parse_docx_relationships(data: Uint8Array): string
 

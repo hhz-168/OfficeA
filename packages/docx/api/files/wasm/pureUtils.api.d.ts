@@ -7,6 +7,12 @@
  * first (hard fail, no TS fallback); Node/Bun disk-init via `ensure()`.
  */
 import type { WasmAsyncInput } from './loadWasmAsset';
+/**
+ * Shared resident routing for the D7 facade modules. The return type is
+ * deliberately opaque so the declaration graph does not pull the engine
+ * glue into the public API surface. @internal
+ */
+export declare function pureUtilsGlue(): unknown;
 /** Load the engine module serving the pure utils (browser). Idempotent. */
 export declare function preloadPureUtilsWasm(input?: WasmAsyncInput): Promise<void>;
 /** Pixels per inch at the standard 96 DPI assumption. */

@@ -45,6 +45,31 @@ type Engine = Pick<
   | 'pure_format_px'
   | 'pure_xml_text_utf16'
   | 'pure_sanitize_href_allowed'
+  | 'pure_hex_to_rgb'
+  | 'pure_rgb_to_hex'
+  | 'pure_apply_tint'
+  | 'pure_apply_shade'
+  | 'pure_get_theme_color_value'
+  | 'pure_resolve_theme_color_slot'
+  | 'pure_resolve_color'
+  | 'pure_resolve_color_to_hex'
+  | 'pure_get_contrasting_color'
+  | 'pure_darken_color'
+  | 'pure_lighten_color'
+  | 'pure_blend_colors'
+  | 'pure_get_theme_tint_shade_hex'
+  | 'pure_generate_theme_tint_shade_matrix'
+  | 'pure_resolve_highlight_color'
+  | 'pure_resolve_shading_color'
+  | 'pure_is_black'
+  | 'pure_is_white'
+  | 'pure_parse_color_string'
+  | 'pure_create_theme_color'
+  | 'pure_create_rgb_color'
+  | 'pure_ensure_hex_prefix'
+  | 'pure_resolve_highlight_to_css'
+  | 'pure_colors_equal'
+  | 'pure_merge_font_family'
   | 'parse_docx_relationships'
   | 'parse_docx_s2'
   | 'parse_docx_s3'
@@ -131,6 +156,31 @@ export const pure_clamp = binding.pure_clamp;
 export const pure_format_px = binding.pure_format_px;
 export const pure_xml_text_utf16 = binding.pure_xml_text_utf16;
 export const pure_sanitize_href_allowed = binding.pure_sanitize_href_allowed;
+export const pure_hex_to_rgb = binding.pure_hex_to_rgb;
+export const pure_rgb_to_hex = binding.pure_rgb_to_hex;
+export const pure_apply_tint = binding.pure_apply_tint;
+export const pure_apply_shade = binding.pure_apply_shade;
+export const pure_get_theme_color_value = binding.pure_get_theme_color_value;
+export const pure_resolve_theme_color_slot = binding.pure_resolve_theme_color_slot;
+export const pure_resolve_color = binding.pure_resolve_color;
+export const pure_resolve_color_to_hex = binding.pure_resolve_color_to_hex;
+export const pure_get_contrasting_color = binding.pure_get_contrasting_color;
+export const pure_darken_color = binding.pure_darken_color;
+export const pure_lighten_color = binding.pure_lighten_color;
+export const pure_blend_colors = binding.pure_blend_colors;
+export const pure_get_theme_tint_shade_hex = binding.pure_get_theme_tint_shade_hex;
+export const pure_generate_theme_tint_shade_matrix = binding.pure_generate_theme_tint_shade_matrix;
+export const pure_resolve_highlight_color = binding.pure_resolve_highlight_color;
+export const pure_resolve_shading_color = binding.pure_resolve_shading_color;
+export const pure_is_black = binding.pure_is_black;
+export const pure_is_white = binding.pure_is_white;
+export const pure_parse_color_string = binding.pure_parse_color_string;
+export const pure_create_theme_color = binding.pure_create_theme_color;
+export const pure_create_rgb_color = binding.pure_create_rgb_color;
+export const pure_ensure_hex_prefix = binding.pure_ensure_hex_prefix;
+export const pure_resolve_highlight_to_css = binding.pure_resolve_highlight_to_css;
+export const pure_colors_equal = binding.pure_colors_equal;
+export const pure_merge_font_family = binding.pure_merge_font_family;
 export const parse_docx_relationships = binding.parse_docx_relationships;
 export const parse_docx_s2 = binding.parse_docx_s2;
 export const parse_docx_s3 = binding.parse_docx_s3;

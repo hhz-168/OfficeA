@@ -37,7 +37,7 @@ import type {
   Theme,
   TrackedChangeInfo,
 } from '../types/document';
-import { ensureHexPrefix, resolveColorToHex } from '../utils/colorResolver';
+import { ensureHexPrefix, resolveColorToHex } from '../wasm/pureColor';
 import { resolveThemeFont } from '../utils/fontResolver';
 import { mergeStyleRunFormatting, mergeTextFormatting } from '../utils/textFormattingMerge';
 import {

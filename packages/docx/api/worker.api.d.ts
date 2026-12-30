@@ -76,7 +76,6 @@ files/utils/commentIdAllocator.api.d.ts
 files/utils/comments.api.d.ts
 files/utils/documentPickerFonts.api.d.ts
 files/utils/docxInput.api.d.ts
-files/utils/drawingmlColor.api.d.ts
 files/utils/embeddedFonts.api.d.ts
 files/utils/findReplace.api.d.ts
 files/utils/fontDeobfuscation.api.d.ts
@@ -98,6 +97,7 @@ files/wasm/engineEdit.api.d.ts
 files/wasm/fontDecoder.api.d.ts
 files/wasm/generated/edit/docx_edit.api.d.ts
 files/wasm/loadWasmAsset.api.d.ts
+files/wasm/pureColor.api.d.ts
 files/wasm/pureUtils.api.d.ts
 files/worker.api.d.ts
 files/yrs/cellRefusal.api.d.ts
