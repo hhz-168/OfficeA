@@ -191,6 +191,10 @@ export interface DocxHeadlessLayoutOptions {
     renderEnvironment?: {
         showHiddenText?: boolean;
         defaultTabStopTwips?: number;
+        autoHyphenation?: boolean;
+        hyphenationZoneTwips?: number;
+        consecutiveHyphenLimit?: number;
+        doNotHyphenateCaps?: boolean;
     };
     /** Word layout compatibility options; default the document's settings. */
     compatibility?: {

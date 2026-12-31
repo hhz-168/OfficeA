@@ -11,6 +11,7 @@ export interface CompatibilityFlags {
     suppressSpBfAfterPgBrk?: boolean;
     allowSpaceOfSameStyleInTable?: boolean;
     adjustLineHeightInTable?: boolean;
+    autofitToFirstFixedWidthCell?: boolean;
 }
 export declare const DEFAULT_COMPATIBILITY_FLAGS: CompatibilityFlags;
 /** Public model contract rehydrated by the Rust parser. */
@@ -35,5 +36,13 @@ export interface DocumentSettings {
     };
     footnotePr?: FootnoteProperties;
     endnotePr?: EndnoteProperties;
+    /** w:autoHyphenation; absent is off. */
+    autoHyphenation?: boolean;
+    /** w:hyphenationZone in twips; absent defaults to 360. */
+    hyphenationZone?: number;
+    /** w:consecutiveHyphenLimit; absent or zero is unlimited. */
+    consecutiveHyphenLimit?: number;
+    /** w:doNotHyphenateCaps. */
+    doNotHyphenateCaps?: boolean;
 }
 export declare const DEFAULT_TAB_STOP_TWIPS = 720;

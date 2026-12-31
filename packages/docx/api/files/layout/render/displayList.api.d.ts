@@ -337,6 +337,8 @@ export interface DocAttrs {
     listMarkerBullet?: boolean;
     /** Pending suggestion paint for a synthetic numbering glyph. */
     listMarkerRevision?: 'ins' | 'del';
+    /** Synthetic automatic-hyphenation hyphen; no document position, mirror skips it. */
+    syntheticHyphen?: boolean;
     structuralRevision?: StructuralRevision;
     /** Innermost block-level content-control identity for this primitive. */
     sdt?: SdtAttrs;
