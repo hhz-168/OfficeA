@@ -185,6 +185,12 @@ export function pure_lighten_color(color_json: string, theme_json: string, perce
 
 export function pure_merge_font_family(target_json: string, source_json: string): string;
 
+export function pure_merge_paragraph_formatting(target_json: string, source_json: string): string | undefined;
+
+export function pure_merge_style_run_formatting(target_json: string, source_json: string): string | undefined;
+
+export function pure_merge_text_formatting(target_json: string, source_json: string): string | undefined;
+
 export function pure_parse_color_string(color_string?: string | null): string | undefined;
 
 export function pure_pixels_to_emu(px: number): number;
@@ -380,6 +386,9 @@ export interface InitOutput {
     readonly pure_is_white: (a: number, b: number, c: number, d: number) => number;
     readonly pure_lighten_color: (a: number, b: number, c: number, d: number, e: number) => [number, number];
     readonly pure_merge_font_family: (a: number, b: number, c: number, d: number) => [number, number];
+    readonly pure_merge_paragraph_formatting: (a: number, b: number, c: number, d: number) => [number, number];
+    readonly pure_merge_style_run_formatting: (a: number, b: number, c: number, d: number) => [number, number];
+    readonly pure_merge_text_formatting: (a: number, b: number, c: number, d: number) => [number, number];
     readonly pure_parse_color_string: (a: number, b: number) => [number, number];
     readonly pure_pixels_to_emu: (a: number) => number;
     readonly pure_pixels_to_twips: (a: number) => number;

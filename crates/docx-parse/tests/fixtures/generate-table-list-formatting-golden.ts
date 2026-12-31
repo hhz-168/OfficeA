@@ -1,13 +1,12 @@
-// Regenerates table-list-formatting-golden.json from the TS originals:
+// Regenerates the table/list sections of table-list-formatting-golden.json
+// from the TS originals:
 //   bun crates/docx-parse/tests/fixtures/generate-table-list-formatting-golden.ts
-// Numbers that may be NaN/Infinity/-0 are f64 bit patterns (hex).
+// The formatting-merge sections are frozen: their TS originals were
+// deleted in the D7 follow-up, so they are carried over verbatim from
+// the existing golden and must not be regenerated from Rust or the
+// facade. Numbers that may be NaN/Infinity/-0 are f64 bit patterns (hex).
 import * as table from '../../../../packages/docx/src/utils/tableSplitAlgorithm';
 import * as list from '../../../../packages/docx/src/utils/listState';
-import {
-  mergeTextFormatting,
-  mergeStyleRunFormatting,
-} from '../../../../packages/docx/src/utils/textFormattingMerge';
-import { mergeParagraphFormatting } from '../../../../packages/docx/src/utils/paragraphFormattingMerge';
 
 const view = new DataView(new ArrayBuffer(8));
 const bits = (n: number) => {
@@ -197,124 +196,9 @@ const toggleCases = statePool.flatMap((s) =>
   })),
 );
 
-// --- formatting merge ----------------------------------------------------
-
-type Rec = Record<string, unknown>;
-const colorPool: unknown[] = [
-  { rgb: 'FF0000' }, { rgb: '00FF00', auto: true }, { auto: true },
-  { auto: false }, { auto: true, themeColor: 'accent1' },
-  { auto: true, themeTint: '99' }, { auto: true, themeTint: '' },
-  { auto: true, rgb: '' }, { themeColor: 'dk1', themeShade: '80' },
-  {}, { rgb: null }, null, 'red', ['FF0000'],
-];
-const fontPool: unknown[] = [
-  { ascii: 'Arial' }, { ascii: 'Calibri', asciiTheme: 'minorHAnsi' },
-  { asciiTheme: 'majorHAnsi' }, { hAnsi: 'Georgia', eastAsia: 'SimSun' },
-  { cs: 'Times', csTheme: 'minorBidi', hint: 'cs' }, { hint: 'eastAsia' },
-  {}, { ascii: null }, null, { ascii: 5, custom: true },
-];
-const objectPool: unknown[] = [
-  { style: 'single' }, { style: 'double', color: '0000FF' }, { val: 'en-US' },
-  { val: 'zh-TW', eastAsia: 'zh-TW' }, { fill: 'FFFF00' }, {}, null,
-  { nested: { deep: 1 }, keep: 'x' },
-];
-const textFieldPools: Record<string, unknown[]> = {
-  bold: [true, false], italic: [true, false], strike: [true, false],
-  hidden: [true, false], fontSize: [10, 12, 14.5, 0], color: colorPool,
-  fontFamily: fontPool, underline: objectPool, shading: objectPool,
-  language: objectPool, borders: objectPool, superscript: [true, false],
-  spacing: [0, 20, -10], kern: [0, 2], customArray: [[1, 2], [], ['a']],
-  customNull: [null], customString: ['x', ''],
-};
-const randomRecord = (pools: Record<string, unknown[]>, density: number): Rec => {
-  const out: Rec = {};
-  for (const [key, pool] of Object.entries(pools)) {
-    if (rand() < density) out[key] = structuredClone(pick(pool));
-  }
-  return out;
-};
-const mergeCase = (
-  fn: (t: never, s: never) => unknown,
-  target: Rec | undefined,
-  source: Rec | undefined,
-) => ({
-  target: target ?? null,
-  source: source ?? null,
-  expected: (fn(target as never, source as never) as Rec | undefined) ?? null,
-});
-
-const textCases: unknown[] = [
-  mergeCase(mergeTextFormatting, undefined, undefined),
-  mergeCase(mergeTextFormatting, { bold: true }, undefined),
-  mergeCase(mergeTextFormatting, undefined, { bold: true }),
-  mergeCase(mergeTextFormatting, {}, {}),
-  mergeCase(mergeTextFormatting, { color: { rgb: 'FF0000' } }, { color: { auto: true } }),
-  mergeCase(mergeTextFormatting, { bold: true, fontSize: 12 }, { bold: undefined, italic: true }),
-  mergeCase(mergeTextFormatting, { underline: { style: 'single', color: 'FF0000' } },
-    { underline: { style: 'double' } }),
-  mergeCase(mergeTextFormatting, { underline: 'single' }, { underline: { style: 'double' } }),
-  mergeCase(mergeTextFormatting, { customArray: [1, 2] }, { customArray: [3] }),
-];
-for (let i = 0; i < 400; i++) {
-  textCases.push(mergeCase(
-    mergeTextFormatting,
-    rand() < 0.1 ? undefined : randomRecord(textFieldPools, 0.45),
-    rand() < 0.1 ? undefined : randomRecord(textFieldPools, 0.45),
-  ));
-}
-
-const togglePools: Record<string, unknown[]> = {
-  bold: [true, false, 1, 0, 'yes', '', null], italic: [true, false],
-  allCaps: [true, false], hidden: [true, false], fontSize: [10, 12],
-  color: colorPool,
-};
-const styleCases: unknown[] = [
-  mergeCase(mergeStyleRunFormatting, { bold: true }, { bold: true }),
-  mergeCase(mergeStyleRunFormatting, { bold: true }, { bold: false }),
-  mergeCase(mergeStyleRunFormatting, undefined, { bold: true, italic: false }),
-  mergeCase(mergeStyleRunFormatting, { bold: 1 }, { bold: true }),
-  mergeCase(mergeStyleRunFormatting, { bold: true }, { bold: 1 }),
-];
-for (let i = 0; i < 250; i++) {
-  styleCases.push(mergeCase(
-    mergeStyleRunFormatting,
-    rand() < 0.1 ? undefined : randomRecord(togglePools, 0.6),
-    rand() < 0.1 ? undefined : randomRecord(togglePools, 0.6),
-  ));
-}
-
-const paragraphPools: Record<string, unknown[]> = {
-  alignment: ['left', 'center', 'both'], keepNext: [true, false],
-  spacing: [{ before: 120 }, { after: 60, line: 276 }, null],
-  borders: [{ top: { val: 'single' } }, { bottom: { val: 'double' } }, null, 0, 'x'],
-  numPr: [{ numId: 3 }, { ilvl: 1 }, { numId: 5, ilvl: 2 }, null],
-  frame: [{ wrap: 'around' }, { x: 100 }, null],
-  tabs: [[{ pos: 720 }], [], 'none', null],
-  ind: [{ left: 360 }, { firstLine: 240 }],
-  runProperties: [
-    { bold: true }, { italic: true, fontSize: 11 },
-    { color: { auto: true } }, { color: { rgb: '0000FF' } }, null, 5, 'ab',
-  ],
-  styleId: ['Normal', 'Heading1'],
-};
-const paragraphCases: unknown[] = [
-  mergeCase(mergeParagraphFormatting, undefined, undefined),
-  mergeCase(mergeParagraphFormatting, { alignment: 'left' }, undefined),
-  mergeCase(mergeParagraphFormatting, undefined, { alignment: 'center' }),
-  mergeCase(mergeParagraphFormatting,
-    { runProperties: { bold: true, color: { rgb: 'FF0000' } } },
-    { runProperties: { italic: true, color: { auto: true } } }),
-  mergeCase(mergeParagraphFormatting, { spacing: { before: 1, after: 2 } },
-    { spacing: { after: 3 } }),
-  mergeCase(mergeParagraphFormatting, { tabs: [{ pos: 1 }] }, { tabs: [{ pos: 2 }] }),
-];
-for (let i = 0; i < 400; i++) {
-  paragraphCases.push(mergeCase(
-    mergeParagraphFormatting,
-    rand() < 0.1 ? undefined : randomRecord(paragraphPools, 0.5),
-    rand() < 0.1 ? undefined : randomRecord(paragraphPools, 0.5),
-  ));
-}
+const frozen = JSON.parse(
+  await Bun.file(new URL('./table-list-formatting-golden.json', import.meta.url)).text(),
+) as Record<string, unknown[]>;
 
 const golden = {
   sumColumnWidths: sumCases,
@@ -326,9 +210,10 @@ const golden = {
   listPredicates: predicateCases,
   listIndent: indentCases,
   listToggle: toggleCases,
-  mergeTextFormatting: textCases,
-  mergeStyleRunFormatting: styleCases,
-  mergeParagraphFormatting: paragraphCases,
+  // Frozen formatting-merge sections (see header): carried over verbatim.
+  mergeTextFormatting: frozen.mergeTextFormatting,
+  mergeStyleRunFormatting: frozen.mergeStyleRunFormatting,
+  mergeParagraphFormatting: frozen.mergeParagraphFormatting,
 };
 const counts = Object.fromEntries(
   Object.entries(golden).map(([k, v]) => [k, (v as unknown[]).length]),

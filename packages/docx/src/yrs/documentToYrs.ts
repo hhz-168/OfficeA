@@ -39,7 +39,7 @@ import type {
 } from '../types/document';
 import { ensureHexPrefix, resolveColorToHex } from '../wasm/pureColor';
 import { resolveThemeFont } from '../utils/fontResolver';
-import { mergeStyleRunFormatting, mergeTextFormatting } from '../utils/textFormattingMerge';
+import { mergeStyleRunFormatting, mergeTextFormatting } from '../wasm/pureFormattingMerge';
 import {
   cellOuterEdges,
   tableCellParagraphFormatting,

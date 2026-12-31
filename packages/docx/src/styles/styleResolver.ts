@@ -11,7 +11,7 @@
  * Based on ECMA-376 style cascade rules.
  */
 
-import { mergeParagraphFormatting } from '../utils/paragraphFormattingMerge';
+import { mergeParagraphFormatting } from '../wasm/pureFormattingMerge';
 import type {
   StyleDefinitions,
   Style,
@@ -19,7 +19,7 @@ import type {
   ParagraphFormatting,
   TextFormatting,
 } from '../types/document';
-import { mergeStyleRunFormatting, mergeTextFormatting } from '../utils/textFormattingMerge';
+import { mergeStyleRunFormatting, mergeTextFormatting } from '../wasm/pureFormattingMerge';
 
 /**
  * Resolved style properties ready for rendering

@@ -7,8 +7,7 @@ import type {
   TextFormatting,
 } from '../types/document';
 import type { Style } from '../types/styles';
-import { mergeParagraphFormatting } from '../utils/paragraphFormattingMerge';
-import { mergeTextFormatting } from '../utils/textFormattingMerge';
+import { mergeParagraphFormatting, mergeTextFormatting } from '../wasm/pureFormattingMerge';
 
 export type RegionEdges =[top: boolean, bottom: boolean, left: boolean, right: boolean];
 

@@ -395,6 +395,9 @@ export declare function pure_ensure_hex_prefix(hex: string): string
 export declare function pure_resolve_highlight_to_css(value: string): string
 export declare function pure_colors_equal(color1Json: string, color2Json: string, themeJson: string): boolean
 export declare function pure_merge_font_family(targetJson: string, sourceJson: string): string
+export declare function pure_merge_text_formatting(targetJson: string, sourceJson: string): string | null
+export declare function pure_merge_style_run_formatting(targetJson: string, sourceJson: string): string | null
+export declare function pure_merge_paragraph_formatting(targetJson: string, sourceJson: string): string | null
 
 export declare function parse_docx_relationships(data: Uint8Array): string
 

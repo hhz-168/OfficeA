@@ -4935,6 +4935,26 @@ pub fn pure_merge_font_family(target_json: String, source_json: String) -> Strin
     docx_parse::font_family::font_merge_json(&target_json,&source_json)
 }
 
+// Formatting-merge facade exports (stage 2-3 D7 follow-up): native
+// counterparts of the `pure_*` wasm exports in
+// `docx_parse::formatting_merge`; JSON marshalling matches the wasm
+// boundary. `None` crosses as `null`; the facade normalizes it.
+
+#[napi(catch_unwind, js_name = "pure_merge_text_formatting")]
+pub fn pure_merge_text_formatting(target_json: String, source_json: String) -> Option<String> {
+    docx_parse::formatting_merge::formatting_merge_text_json(&target_json,&source_json)
+}
+
+#[napi(catch_unwind, js_name = "pure_merge_style_run_formatting")]
+pub fn pure_merge_style_run_formatting(target_json: String, source_json: String) -> Option<String> {
+    docx_parse::formatting_merge::formatting_merge_style_run_json(&target_json,&source_json)
+}
+
+#[napi(catch_unwind, js_name = "pure_merge_paragraph_formatting")]
+pub fn pure_merge_paragraph_formatting(target_json: String, source_json: String) -> Option<String> {
+    docx_parse::formatting_merge::formatting_merge_paragraph_json(&target_json,&source_json)
+}
+
 #[napi(catch_unwind, js_name = "sanitizeOoxml")]
 pub fn sanitize_ooxml(env: Env, data: Uint8Array, expected_format: String) -> Result<Uint8Array> {
     let _call = EngineCall::function(env);

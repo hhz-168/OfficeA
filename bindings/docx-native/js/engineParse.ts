@@ -60,6 +60,9 @@ type Engine = Pick<
   | 'pure_resolve_highlight_to_css'
   | 'pure_colors_equal'
   | 'pure_merge_font_family'
+  | 'pure_merge_text_formatting'
+  | 'pure_merge_style_run_formatting'
+  | 'pure_merge_paragraph_formatting'
   | 'parse_docx_relationships'
   | 'parse_docx_s2'
   | 'parse_docx_s3'
@@ -145,6 +148,9 @@ export const pure_ensure_hex_prefix = binding.pure_ensure_hex_prefix;
 export const pure_resolve_highlight_to_css = binding.pure_resolve_highlight_to_css;
 export const pure_colors_equal = binding.pure_colors_equal;
 export const pure_merge_font_family = binding.pure_merge_font_family;
+export const pure_merge_text_formatting = binding.pure_merge_text_formatting;
+export const pure_merge_style_run_formatting = binding.pure_merge_style_run_formatting;
+export const pure_merge_paragraph_formatting = binding.pure_merge_paragraph_formatting;
 export const parse_docx_relationships = binding.parse_docx_relationships;
 export const parse_docx_s2 = binding.parse_docx_s2;
 export const parse_docx_s3 = binding.parse_docx_s3;

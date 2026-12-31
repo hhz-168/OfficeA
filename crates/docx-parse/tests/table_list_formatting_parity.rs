@@ -1,5 +1,7 @@
 //! Parity against golden output generated from the TS originals
-//! (`tests/fixtures/generate-table-list-formatting-golden.ts`).
+//! (`tests/fixtures/generate-table-list-formatting-golden.ts`). The
+//! formatting-merge sections are frozen (TS originals deleted in the
+//! D7 follow-up) and must not be regenerated from Rust or the facade.
 
 use docx_parse::formatting_merge::{
     merge_paragraph_formatting, merge_style_run_formatting, merge_text_formatting,

@@ -7,9 +7,8 @@
 //! models `undefined` (skipped as a source value); a present `null` is
 //! a real value, as in JS. Key order is not preserved (`serde_json::Map`
 //! without `preserve_order`), matching the batch-2 `font_family` caveat.
-//! TS call sites stay until a resident WASM facade can serve them
-//! synchronously; parity is pinned by
-//! `tests/table_list_formatting_parity.rs`.
+//! Served to TS via the resident facade (`pureFormattingMerge.ts`);
+//! parity is pinned by `tests/table_list_formatting_parity.rs`.
 
 use serde_json::{Map, Value};
 
@@ -268,4 +267,66 @@ pub fn merge_paragraph_formatting(
         }
     }
     Some(result)
+}
+
+// ---------------------------------------------------------------------------
+// Resident facade boundary (stage 2-3 D7 follow-up): JSON marshalling for
+// the open-record arguments so absent vs `null` fields keep their JS
+// distinction (`JSON.stringify` drops `undefined`, keeps `null`).
+// Non-object top-level arguments are out of type and treated as absent.
+// Plain `*_json` functions serve the native bindings; `pure_*` wasm
+// wrappers follow the D7 naming. Divergences at this boundary: result
+// key order is sorted (no `preserve_order`), lone surrogates cross as
+// U+FFFD, `NaN`/`Infinity` field values cross as `null` and `-0` as
+// `0`, and spreading a string field value indexes by code point where
+// JS indexes UTF-16 units (astral characters diverge).
+// ---------------------------------------------------------------------------
+
+fn record_from_json(value: &str) -> Option<Map<String, Value>> {
+    serde_json::from_str::<Value>(value)
+        .ok()
+        .and_then(|value| value.as_object().cloned())
+}
+
+fn record_to_json(record: Option<Map<String, Value>>) -> Option<String> {
+    record.map(|map| Value::Object(map).to_string())
+}
+
+pub fn formatting_merge_text_json(target_json: &str, source_json: &str) -> Option<String> {
+    let target = record_from_json(target_json);
+    let source = record_from_json(source_json);
+    record_to_json(merge_text_formatting(target.as_ref(), source.as_ref()))
+}
+
+pub fn formatting_merge_style_run_json(target_json: &str, source_json: &str) -> Option<String> {
+    let target = record_from_json(target_json);
+    let source = record_from_json(source_json);
+    record_to_json(merge_style_run_formatting(target.as_ref(), source.as_ref()))
+}
+
+pub fn formatting_merge_paragraph_json(target_json: &str, source_json: &str) -> Option<String> {
+    let target = record_from_json(target_json);
+    let source = record_from_json(source_json);
+    record_to_json(merge_paragraph_formatting(target.as_ref(), source.as_ref()))
+}
+
+#[cfg(feature = "wasm")]
+use wasm_bindgen::prelude::*;
+
+#[cfg(feature = "wasm")]
+#[wasm_bindgen]
+pub fn pure_merge_text_formatting(target_json: &str, source_json: &str) -> Option<String> {
+    formatting_merge_text_json(target_json, source_json)
+}
+
+#[cfg(feature = "wasm")]
+#[wasm_bindgen]
+pub fn pure_merge_style_run_formatting(target_json: &str, source_json: &str) -> Option<String> {
+    formatting_merge_style_run_json(target_json, source_json)
+}
+
+#[cfg(feature = "wasm")]
+#[wasm_bindgen]
+pub fn pure_merge_paragraph_formatting(target_json: &str, source_json: &str) -> Option<String> {
+    formatting_merge_paragraph_json(target_json, source_json)
 }
