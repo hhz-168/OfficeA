@@ -173,6 +173,21 @@ pub fn measure_header_footer(
         }
     }
     apply_contextual_spacing_blocks(&mut blocks);
+    for block in &mut blocks {
+        let Some(align) = framed_paragraph(block)
+            .and_then(|frame| frame.x_align.as_deref())
+            .filter(|align| matches!(*align, "center" | "right" | "left"))
+            .map(str::to_owned)
+        else {
+            continue;
+        };
+        if let LayoutBlock::Paragraph(paragraph) = block
+            && let Some(attrs) = paragraph.attrs.as_mut()
+            && attrs.alignment.is_none()
+        {
+            attrs.alignment = Some(align);
+        }
+    }
     let mut detached = float_detached_top_and_bottom_images(&mut blocks);
     let mut measures =
         measure_blocks_with_floats_without_table_compat_shift(&mut blocks, content_width, config)?;
@@ -495,9 +510,29 @@ fn measure_field_text(
     Ok(extent.lines.first().map_or(0.0, |line| line.width))
 }
 
+/// A widthless positioned paragraph frame (`w:framePr` with alignment or
+/// offsets but no `w:w`), the form Word's page-number insertion writes.
+/// It sits out of the band flow, aligned within the margin box.
+fn framed_paragraph(block: &LayoutBlock) -> Option<&crate::types::ParagraphFrame> {
+    let LayoutBlock::Paragraph(paragraph) = block else {
+        return None;
+    };
+    let frame = paragraph.attrs.as_ref()?.frame.as_ref()?;
+    if frame.width.is_some()
+        || matches!(frame.wrap.as_deref(), Some("none"))
+        || matches!(frame.x_align.as_deref(), Some("inline"))
+        || matches!(frame.y_align.as_deref(), Some("inline"))
+        || (frame.x.is_none() && frame.x_align.is_none())
+        || (frame.y.is_none() && frame.y_align.is_none())
+    {
+        return None;
+    }
+    Some(frame)
+}
+
 pub fn contributes_to_flow(block: &LayoutBlock) -> bool {
     match block {
-        LayoutBlock::Paragraph(_) => true,
+        LayoutBlock::Paragraph(_) => framed_paragraph(block).is_none(),
         LayoutBlock::Table(table) => table.floating.is_none(),
         LayoutBlock::Image(image) => {
             image.anchor.as_ref().and_then(|anchor| anchor.is_anchored) != Some(true)
@@ -1044,6 +1079,34 @@ mod tests {
             "attrs": {"spacing": {"line": 64, "lineRule": "exact"}, "borders": borders},
             "runs": [{"kind": "text", "text": "Title"}]
         })
+    }
+
+    #[test]
+    fn widthless_framed_footer_paragraph_sits_out_of_flow_centered() {
+        let framed = json!({
+            "kind": "paragraph", "id": "page-number",
+            "attrs": {
+                "spacing": {"line": 16, "lineRule": "exact"},
+                "frame": {"wrap": "around", "vAnchor": "text", "hAnchor": "margin",
+                          "xAlign": "center", "y": 0}
+            },
+            "runs": [{"kind": "text", "text": "5"}]
+        });
+        let empty = json!({
+            "kind": "paragraph", "id": "empty",
+            "attrs": {"spacing": {"line": 16, "lineRule": "exact"}},
+            "runs": []
+        });
+        let (variant, _, _) =
+            header_footer_with_blocks(HeaderFooterKind::Footer, vec![framed, empty]);
+        assert_eq!(variant.flow_height, 16.0);
+        let LayoutBlock::Paragraph(paragraph) = &variant.measured[0].block else {
+            panic!("paragraph expected");
+        };
+        assert_eq!(
+            paragraph.attrs.as_ref().unwrap().alignment.as_deref(),
+            Some("center")
+        );
     }
 
     #[test]

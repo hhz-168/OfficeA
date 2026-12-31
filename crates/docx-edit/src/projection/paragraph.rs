@@ -28,6 +28,7 @@ const PRESENT_PROPERTIES: &[&str] = &[
     "autoSpaceDE",
     "autoSpaceDN",
     "kinsoku",
+    "suppressAutoHyphens",
     "beforeAutospacing",
     "outlineLevel",
     "spaceAfter",
@@ -42,6 +43,7 @@ const AUTHORED_OVERRIDES: &[&str] = &[
     "autoSpaceDE",
     "autoSpaceDN",
     "kinsoku",
+    "suppressAutoHyphens",
     "bidi",
     "pageBreakBefore",
     "styleId",
@@ -112,7 +114,14 @@ pub(super) fn written(
         } else if numbering.is_some() || crate::structured::source::story_root(story_id) != story_id
         {
             resolved.retain(|key, _| {
-                ["autoSpaceDE", "autoSpaceDN", "kinsoku", "adjustRightInd"].contains(&key.as_str())
+                [
+                    "autoSpaceDE",
+                    "autoSpaceDN",
+                    "kinsoku",
+                    "suppressAutoHyphens",
+                    "adjustRightInd",
+                ]
+                .contains(&key.as_str())
             });
         } else {
             resolved.remove("indentLeft");

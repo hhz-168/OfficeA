@@ -89,6 +89,18 @@ pub struct DocumentSettings {
     pub footnote_pr: Option<NoteProperties>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub endnote_pr: Option<NoteProperties>,
+    /// `w:autoHyphenation` (§17.6.1); absent is off.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub auto_hyphenation: Option<bool>,
+    /// `w:hyphenationZone` in twips (§17.6.2); absent defaults to 360.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub hyphenation_zone: Option<f64>,
+    /// `w:consecutiveHyphenLimit` (§17.6.3); absent or zero is unlimited.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub consecutive_hyphen_limit: Option<u32>,
+    /// `w:doNotHyphenateCaps` (§17.6.4).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub do_not_hyphenate_caps: Option<bool>,
 }
 
 impl Default for DocumentSettings {
@@ -106,6 +118,10 @@ impl Default for DocumentSettings {
             revision_view: None,
             footnote_pr: None,
             endnote_pr: None,
+            auto_hyphenation: None,
+            hyphenation_zone: None,
+            consecutive_hyphen_limit: None,
+            do_not_hyphenate_caps: None,
         }
     }
 }
@@ -178,6 +194,17 @@ pub fn parse_settings_element(root: Option<&XmlElement>) -> DocumentSettings {
         revision_view,
         footnote_pr,
         endnote_pr,
+        auto_hyphenation: root.child("w", "autoHyphenation").map(boolean_element),
+        hyphenation_zone: root
+            .child("w", "hyphenationZone")
+            .and_then(|element| element.parse_numeric_attribute(Some("w"), "val", 1.0))
+            .filter(|value| *value >= 0.0 && *value <= MAX_TAB_STOP_TWIPS),
+        consecutive_hyphen_limit: root
+            .child("w", "consecutiveHyphenLimit")
+            .and_then(|element| element.parse_numeric_attribute(Some("w"), "val", 1.0))
+            .filter(|value| *value >= 0.0 && *value <= 10_000.0 && value.fract() == 0.0)
+            .map(|value| value as u32),
+        do_not_hyphenate_caps: root.child("w", "doNotHyphenateCaps").map(boolean_element),
     }
 }
 
@@ -285,6 +312,25 @@ mod tests {
             .default_tab_stop,
             567.0
         );
+    }
+
+    #[test]
+    fn parses_hyphenation_settings() {
+        let parsed = parse(Some(
+            r#"<w:settings><w:autoHyphenation/><w:hyphenationZone w:val="180"/><w:consecutiveHyphenLimit w:val="2"/><w:doNotHyphenateCaps w:val="1"/></w:settings>"#,
+        ));
+        assert_eq!(parsed.auto_hyphenation, Some(true));
+        assert_eq!(parsed.hyphenation_zone, Some(180.0));
+        assert_eq!(parsed.consecutive_hyphen_limit, Some(2));
+        assert_eq!(parsed.do_not_hyphenate_caps, Some(true));
+
+        let off = parse(Some(
+            r#"<w:settings><w:autoHyphenation w:val="0"/><w:hyphenationZone w:val="-5"/><w:consecutiveHyphenLimit w:val="-1"/></w:settings>"#,
+        ));
+        assert_eq!(off.auto_hyphenation, Some(false));
+        assert_eq!(off.hyphenation_zone, None);
+        assert_eq!(off.consecutive_hyphen_limit, None);
+        assert_eq!(off.do_not_hyphenate_caps, None);
     }
 
     #[test]

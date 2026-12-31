@@ -532,6 +532,16 @@ export type ParagraphAttrs = {
   autoSpaceDE?: boolean;
   /** East Asian / number auto-spacing opt-out (OOXML w:autoSpaceDN, §17.3.1.12). Absent = on. */
   autoSpaceDN?: boolean;
+  /** Effective w:suppressAutoHyphens; true opts out of automatic hyphenation. */
+  suppressAutoHyphens?: boolean;
+  /** Document w:autoHyphenation, stamped on every paragraph. */
+  autoHyphenation?: boolean;
+  /** Document w:hyphenationZone in twips, stamped on every paragraph. */
+  hyphenationZoneTwips?: number;
+  /** Document w:consecutiveHyphenLimit, stamped on every paragraph. */
+  consecutiveHyphenLimit?: number;
+  /** Document w:doNotHyphenateCaps, stamped on every paragraph. */
+  doNotHyphenateCaps?: boolean;
   /** Section grid pitch in px (w:docGrid w:linePitch), gated to an activating grid type. Absent = no snap. */
   docGridPitchPx?: number;
 };
@@ -1105,6 +1115,8 @@ export type TypesetRow = {
   bidiSlices?: TypesetBidiSlice[];
   /** Glyph runs measurement shaped the line with, packed; only the Rust engines read them. Undefined = paint reshapes. */
   glyphRuns?: string;
+  /** Advance of the synthetic hyphen ending the line, included in width. */
+  hyphenAdvance?: number;
 };
 
 export type TypesetRunAdvance = {

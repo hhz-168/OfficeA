@@ -591,7 +591,7 @@ pub(crate) struct StyledParagraph {
 }
 
 /// Pilcrow keys seeded from direct formatting with a paragraph-style fallback.
-const STYLE_FALLBACK_KEYS: [&str; 25] = [
+const STYLE_FALLBACK_KEYS: [&str; 26] = [
     "alignment",
     "spaceBefore",
     "spaceAfter",
@@ -614,6 +614,7 @@ const STYLE_FALLBACK_KEYS: [&str; 25] = [
     "autoSpaceDE",
     "autoSpaceDN",
     "kinsoku",
+    "suppressAutoHyphens",
     "adjustRightInd",
     "outlineLevel",
     "bidi",
@@ -2772,19 +2773,17 @@ impl StyleResolver {
             field(self.doc_defaults.as_ref(), "rPr"),
             self.table_run_formatting.as_ref(),
         );
+        // A `w:pStyle` naming a character (or table/numbering) style is not a
+        // paragraph style: Word falls back to the default paragraph style
+        // rather than applying the named style's run properties with no
+        // paragraph formatting.
         let style = style_id
             .and_then(|id| self.style(id))
+            .filter(|style| string(field(Some(style), "type")) == Some("paragraph"))
             .or_else(|| self.default_style("paragraph"));
         if let Some(style) = style {
             paragraph = merge_paragraph_formatting(paragraph.as_ref(), field(Some(style), "pPr"));
             run = merge_style_run_formatting(run.as_ref(), field(Some(style), "rPr"));
-        }
-        if style_id.is_some() && style.is_none() {
-            if let Some(style) = self.default_style("paragraph") {
-                paragraph =
-                    merge_paragraph_formatting(paragraph.as_ref(), field(Some(style), "pPr"));
-                run = merge_style_run_formatting(run.as_ref(), field(Some(style), "rPr"));
-            }
         }
         if style_id.is_none() && style.is_none() && self.doc_defaults.is_none() {
             paragraph = merge_paragraph_formatting(
@@ -5158,6 +5157,11 @@ fn list_rendering_attrs(list: Option<&Value>) -> JsonObject {
             "listMarkerSuffix",
             string(field(list, "markerSuffix")).filter(|value| !value.is_empty()),
         ),
+        (
+            "listMarkerJustification",
+            string(field(list, "markerJustification"))
+                .filter(|value| matches!(*value, "center" | "right")),
+        ),
     ] {
         if let Some(value) = value {
             attrs.insert(key.to_owned(), Value::String(value.to_owned()));
@@ -5340,6 +5344,7 @@ fn paragraph_attrs(
             "autoSpaceDE",
             "autoSpaceDN",
             "kinsoku",
+            "suppressAutoHyphens",
             "adjustRightInd",
             "outlineLevel",
             "bidi",
@@ -13149,6 +13154,41 @@ mod tests {
     }
 
     #[test]
+    fn suppress_auto_hyphens_resolves_through_doc_defaults_and_style() {
+        let suppress = |style_data: Value, formatting: Value| {
+            let styles = StyleResolver::new(Some(&style_data));
+            paragraph_attrs(
+                &json!({ "formatting": formatting, "content": [] }),
+                &styles,
+                &[],
+                &[],
+                None,
+            )["suppressAutoHyphens"]
+                .clone()
+        };
+        let defaults = json!({ "docDefaults": { "pPr": { "suppressAutoHyphens": true } } });
+        assert_eq!(suppress(defaults.clone(), json!({})), json!(true));
+
+        let normal_off = json!({
+            "docDefaults": { "pPr": { "suppressAutoHyphens": true } },
+            "styles": [{
+                "styleId": "Normal", "type": "paragraph", "default": true,
+                "pPr": { "suppressAutoHyphens": false }
+            }]
+        });
+        assert_eq!(suppress(normal_off, json!({})), json!(false));
+
+        assert_eq!(
+            suppress(defaults.clone(), json!({ "suppressAutoHyphens": false })),
+            json!(false)
+        );
+        assert_eq!(
+            suppress(json!({}), json!({ "suppressAutoHyphens": true })),
+            json!(true)
+        );
+    }
+
+    #[test]
     fn first_line_value_and_kind_share_one_source() {
         let hanging_styles = StyleResolver::new(Some(
             &json!({"styles":[{"styleId":"Normal","type":"paragraph","default":true,"pPr":{"indentLeft":1450,"indentFirstLine":-730,"hangingIndent":true}}]}),
@@ -14337,6 +14377,7 @@ mod tests {
             "autoSpaceDE": null,
             "autoSpaceDN": null,
             "kinsoku": null,
+            "suppressAutoHyphens": null,
             "adjustRightInd": null,
             "outlineLevel": null,
             "bidi": null,
@@ -15043,6 +15084,35 @@ mod tests {
             Some(Value::Bool(false)),
             "a direct off overrides a style that turns the toggle back on"
         );
+    }
+
+    #[test]
+    fn paragraph_style_naming_a_character_style_falls_back_to_the_default() {
+        // Generated packages sometimes point `w:pStyle` at the linked
+        // character style; Word then lays the paragraph out with the default
+        // paragraph style's spacing, not with no paragraph formatting.
+        let styles = StyleResolver::new(Some(&json!({
+            "docDefaults": { "pPr": {} },
+            "styles": [
+                {
+                    "styleId": "Normal", "type": "paragraph", "default": true,
+                    "pPr": { "spaceAfter": 200, "lineSpacing": 276, "lineSpacingRule": "auto" }
+                },
+                {
+                    "styleId": "Heading6Char", "type": "character",
+                    "rPr": { "bold": true, "fontSize": 22 }
+                }
+            ]
+        })));
+        let attrs = paragraph_attrs(
+            &json!({ "formatting": { "styleId": "Heading6Char" }, "content": [] }),
+            &styles,
+            &[],
+            &[],
+            None,
+        );
+        assert_eq!(attrs.get("spaceAfter"), Some(&json!(200)));
+        assert_eq!(attrs.get("lineSpacing"), Some(&json!(276)));
     }
 
     #[test]

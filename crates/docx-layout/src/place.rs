@@ -36,7 +36,8 @@ use crate::LayoutError;
 use crate::hooks;
 use crate::keep_together::{
     KeepRun, paragraph_can_split, paragraph_is_unbreakable, paragraph_min_leading_slice,
-    paragraph_min_trailing_slice, paragraph_widow_control,
+    paragraph_min_trailing_slice, paragraph_relaxes_widow_for_keep_follower,
+    paragraph_widow_control,
 };
 use crate::line_fit::{page_break_paragraph, page_break_tail, slice_fit_height, trailing_leading};
 use crate::page_flow::{PageFlowGeometry, Paginator, exclude_bands, normalize_page_float_bands};
@@ -1492,6 +1493,9 @@ fn place<F: PartialEq>(
                     } else {
                         break_fit
                     };
+                    let relax_widow = !section_mark
+                        && keep_group.is_some_and(|(_, group)| group.follower == Some(i))
+                        && paragraph_relaxes_widow_for_keep_follower(block, measure);
                     layout_paragraph(
                         block,
                         measure,
@@ -1500,6 +1504,7 @@ fn place<F: PartialEq>(
                         fit,
                         lead_skip,
                         keep_with_next_after,
+                        relax_widow,
                     )?;
                 }
             }
@@ -2499,14 +2504,21 @@ fn paragraph_fragment_height(before: f64, lines_height: f64) -> f64 {
 /// Two rules can move lines before they are placed. `w:keepLines` advances to a
 /// fresh column when the whole paragraph fits a column but not the space left
 /// here. Widow and orphan control keeps two- and three-line paragraphs together
-/// unless they turn `w:widowControl` off. For longer paragraphs, a lone opening
-/// line moves the paragraph on when two lines would fit there, and a lone trailing line is
-/// avoided by pushing one more line down, provided the fragment keeps more than
-/// two.
+/// unless they turn `w:widowControl` off, or a two-line paragraph follows a
+/// `w:keepNext` heading (`relax_widow`) and only its first line fits with it.
+/// For longer paragraphs, a lone opening line moves the paragraph on when two
+/// lines would fit there, and a lone trailing line is avoided by pushing one
+/// more line down, provided the fragment keeps more than two.
 ///
 /// Spacing before is charged to the first fragment only and spacing after to
 /// the last, and each fragment carries its own document range and resolved run
 /// slices.
+///
+/// A zero-height suppressed paragraph (a lone drawing's host segment) is no
+/// line of its own, so it does not spend the leading-spacing suppression a
+/// break left for the next real line: the spent amount carries through it,
+/// or becomes total when the segment itself crossed to a fresh column.
+#[allow(clippy::too_many_arguments)]
 fn layout_paragraph(
     block: &ParagraphBlock,
     measure: &ParagraphExtent,
@@ -2515,6 +2527,63 @@ fn layout_paragraph(
     break_fit: Option<(f64, f64)>,
     dropped_lead_skip: f64,
     keep_with_next_after: Option<(f64, f64)>,
+    relax_widow: bool,
+) -> Result<(), LayoutError> {
+    let zero_height = !section_mark
+        && block.runs.is_empty()
+        && block
+            .attrs
+            .as_ref()
+            .and_then(|attrs| attrs.suppress_empty_paragraph_height)
+            == Some(true)
+        && measure.lines.iter().all(|line| line.line_height == 0.0);
+    let entry = zero_height.then(|| {
+        let idx = paginator.get_current();
+        let state = paginator.state(idx);
+        (
+            state.page_index,
+            state.column_index,
+            paginator.spacing(idx).1,
+        )
+    });
+    let result = layout_paragraph_lines(
+        block,
+        measure,
+        paginator,
+        section_mark,
+        break_fit,
+        dropped_lead_skip,
+        keep_with_next_after,
+        relax_widow,
+    );
+    if let Some((page_index, column_index, spent)) = entry {
+        let idx = paginator.get_current();
+        let state = paginator.state(idx);
+        let spent = if state.page_index == page_index && state.column_index == column_index {
+            spent
+        } else {
+            f64::INFINITY
+        };
+        let deferred = if spent.is_infinite() {
+            0.0
+        } else {
+            paginator.spacing(idx).0
+        };
+        paginator.set_spacing(idx, (deferred, spent));
+    }
+    result
+}
+
+#[allow(clippy::too_many_arguments)]
+fn layout_paragraph_lines(
+    block: &ParagraphBlock,
+    measure: &ParagraphExtent,
+    paginator: &mut Paginator,
+    section_mark: bool,
+    break_fit: Option<(f64, f64)>,
+    dropped_lead_skip: f64,
+    keep_with_next_after: Option<(f64, f64)>,
+    relax_widow: bool,
 ) -> Result<(), LayoutError> {
     // an unknown run kind can't be re-emitted faithfully in resolved lines
     if block.runs.iter().any(|r| matches!(r, Run::Unsupported)) {
@@ -2571,7 +2640,7 @@ fn layout_paragraph(
     }) - dropped_lead_skip;
     let widow_control = paragraph_widow_control(block, measure);
 
-    if paragraph_is_unbreakable(block, measure) {
+    if paragraph_is_unbreakable(block, measure) && !relax_widow {
         let state_idx = paginator.get_current();
         let state = paginator.state(state_idx);
         let required = paginator
@@ -2666,7 +2735,16 @@ fn layout_paragraph(
         let mut pushed_widow = false;
         let mut pushed_keep = false;
         if widow_control && remaining_after > 0 {
-            if current_line_index == 0 && fitting_lines == 1 {
+            let first_line_fits = paragraph_fragment_height(
+                fit_before,
+                lines_height
+                    - if paginator.allows_trailing_leading() {
+                        line_tail(&lines[current_line_index])
+                    } else {
+                        0.0
+                    },
+            ) <= available_for_lines;
+            if current_line_index == 0 && fitting_lines == 1 && !(relax_widow && first_line_fits) {
                 let trailing = line_tail(&lines[1]);
                 let capacity = paginator.get_column_capacity_with_trailing(trailing);
                 let first_two_height =
@@ -3013,6 +3091,54 @@ fn layout_reserved(block: &ReservedBlock, measure: &ImageExtent, paginator: &mut
     paginator.add_fragment(fragment, height, 0.0, 0.0);
 }
 
+fn fragment_x(fragment: &Fragment) -> f64 {
+    match fragment {
+        Fragment::Paragraph(value) => value.x,
+        Fragment::Table(value) => value.x,
+        Fragment::Image(value) => value.x,
+        Fragment::Shape(value) => value.x,
+        Fragment::Chart(value) => value.x,
+        Fragment::TextBox(value) => value.x,
+        Fragment::Reserved(value) => value.x,
+    }
+}
+
+/// Places an in-flow box (a lone inline text box or chart) at the cursor.
+/// When the box is the column's first flow content — only zero-height host
+/// segments above it, carrying the host paragraph's spacing-before — Word
+/// keeps it on the page and lets it overflow the bottom margin rather than
+/// break before the first line and leave the page blank, so placement does
+/// not advance for room here.
+fn add_in_flow_box(paginator: &mut Paginator, mut fragment: Fragment, height: f64) {
+    let idx = paginator.get_current();
+    let state = paginator.state(idx);
+    let (pen_y, deferred, column_index, page_index) = (
+        state.pen_y,
+        state.deferred_spacing,
+        state.column_index,
+        state.page_index,
+    );
+    let column_x = paginator.get_column_x(column_index);
+    let column_right = column_x + paginator.get_column_width(column_index);
+    let at_column_top = !paginator.has_float_bands()
+        && paginator.pages[page_index].fragments.iter().all(|placed| {
+            placed.flow_box().is_none_or(|(_, placed_height, _)| {
+                placed_height <= 0.0
+                    || fragment_x(placed) < column_x - 0.5
+                    || fragment_x(placed) >= column_right - 0.5
+            })
+        });
+    if at_column_top && deferred + height > paginator.get_available_height() {
+        fragment.set_xy(column_x, pen_y + deferred);
+        paginator.push_fragment_direct(fragment);
+        paginator.set_pen_y(idx, pen_y + deferred + height);
+        paginator.set_spacing(idx, (0.0, 0.0));
+        return;
+    }
+    paginator.ensure_fits(height);
+    paginator.add_fragment(fragment, height, 0.0, 0.0);
+}
+
 /// Places anchored shapes at page coordinates.
 fn layout_shape(block: &ShapeBlock, measure: &ShapeExtent, paginator: &mut Paginator) {
     if block.position.is_some() {
@@ -3056,12 +3182,10 @@ fn layout_shape(block: &ShapeBlock, measure: &ShapeExtent, paginator: &mut Pagin
         }));
         return;
     }
-    let state_idx = paginator.ensure_fits(measure.height);
-    let column_index = paginator.state(state_idx).column_index;
     let fragment = Fragment::Shape(ShapeFragment {
         block_id: block.id.clone(),
         wrap_offset_x: None,
-        x: paginator.get_column_x(column_index),
+        x: 0.0,
         y: 0.0,
         width: measure.width,
         height: measure.height,
@@ -3072,7 +3196,7 @@ fn layout_shape(block: &ShapeBlock, measure: &ShapeExtent, paginator: &mut Pagin
         is_anchored: None,
         z_index: None,
     });
-    paginator.add_fragment(fragment, measure.height, 0.0, 0.0);
+    add_in_flow_box(paginator, fragment, measure.height);
 }
 
 fn shape_has_text(shape: &ShapeBlock) -> bool {
@@ -3085,11 +3209,9 @@ fn shape_has_text(shape: &ShapeBlock) -> bool {
 
 /// Charts use the same bbox placement rule as an in-flow image.
 fn layout_chart(block: &ChartBlock, measure: &ChartExtent, paginator: &mut Paginator) {
-    let state_idx = paginator.ensure_fits(measure.height);
-    let column_index = paginator.state(state_idx).column_index;
     let fragment = Fragment::Chart(ChartFragment {
         block_id: block.id.clone(),
-        x: paginator.get_column_x(column_index),
+        x: 0.0,
         y: 0.0,
         width: measure.width,
         height: measure.height,
@@ -3100,7 +3222,7 @@ fn layout_chart(block: &ChartBlock, measure: &ChartExtent, paginator: &mut Pagin
         is_anchored: None,
         z_index: None,
     });
-    paginator.add_fragment(fragment, measure.height, 0.0, 0.0);
+    add_in_flow_box(paginator, fragment, measure.height);
 }
 
 /// Resolves a DrawingML anchor to a page-coordinate origin.
@@ -3400,6 +3522,67 @@ mod pagination_rule_tests {
             },
         }))
         .unwrap()
+    }
+
+    /// A lone inline box as tall as the column, under its host paragraph's
+    /// spacing-before at the top of the page, overflows the bottom margin
+    /// in place; the same box below body content moves to the next page.
+    #[test]
+    fn a_column_tall_box_under_host_spacing_overflows_only_at_the_top() {
+        let host = |id: u32, spacing: serde_json::Value| {
+            let mut block = paragraph(
+                id,
+                1,
+                0.0,
+                json!({"keepNext": true, "hasSourceContent": true,
+                       "suppressEmptyParagraphHeight": true, "spacing": spacing}),
+            );
+            block["block"]["runs"] = json!([]);
+            block
+        };
+        let shape = json!({
+            "block": {"kind": "shape", "id": "box", "shapeType": "rect", "width": 50,
+                      "height": 100, "geometryPath": [], "children": []},
+            "measure": {"kind": "shape", "width": 50, "height": 100},
+        });
+        let shape_y = |layout: &Layout| {
+            layout
+                .pages
+                .iter()
+                .enumerate()
+                .find_map(|(page, placed)| {
+                    placed.fragments.iter().find_map(|fragment| match fragment {
+                        Fragment::Shape(shape) => Some((page, shape.y)),
+                        _ => None,
+                    })
+                })
+                .unwrap()
+        };
+        let at_top = layout(vec![
+            host(1, json!({"before": 24})),
+            shape.clone(),
+            host(2, json!({"after": 8})),
+            paragraph(3, 1, 10.0, json!({"spacing": {"before": 24}})),
+        ]);
+        assert_eq!(shape_y(&at_top), (0, 34.0));
+        assert_eq!(at_top.pages.len(), 2);
+        let follower_y = at_top.pages[1]
+            .fragments
+            .iter()
+            .find_map(|fragment| match fragment {
+                Fragment::Paragraph(paragraph) if paragraph.height > 0.0 => Some(paragraph.y),
+                _ => None,
+            })
+            .unwrap();
+        assert_eq!(follower_y, 10.0);
+        let below_content = layout(vec![
+            paragraph(0, 1, 50.0, json!({})),
+            host(1, json!({"before": 24})),
+            shape,
+            host(2, json!({"after": 8})),
+            paragraph(3, 1, 10.0, json!({})),
+        ]);
+        assert_eq!(shape_y(&below_content), (1, 10.0));
     }
 
     /// A bottom-aligned paragraph frame beside the column stacks its
@@ -8736,6 +8919,7 @@ mod pagination_rule_tests {
                 None,
                 0.0,
                 (index == 1).then_some((20.0, 0.0)),
+                false,
             )
             .unwrap();
         }
@@ -8775,7 +8959,17 @@ mod pagination_rule_tests {
         else {
             panic!("expected paragraph");
         };
-        layout_paragraph(block, measure, &mut paginator, false, None, 0.0, None).unwrap();
+        layout_paragraph(
+            block,
+            measure,
+            &mut paginator,
+            false,
+            None,
+            0.0,
+            None,
+            false,
+        )
+        .unwrap();
         let resumed = place::<u64>(
             &value.measured,
             &plan,
@@ -9567,6 +9761,35 @@ mod pagination_rule_tests {
                 paragraph(2, lines, 20.0, json!({})),
             ]);
             assert_eq!(paragraph_slices(&result, 2.0), vec![(1, 0, lines)]);
+        }
+    }
+
+    #[test]
+    fn a_keep_next_heading_keeps_the_first_line_of_a_two_line_follower() {
+        for (filler, lines, attrs, heading, follower) in [
+            (
+                75.0,
+                2,
+                json!({}),
+                vec![(0, 0, 1)],
+                vec![(0, 0, 1), (1, 1, 2)],
+            ),
+            (
+                75.0,
+                2,
+                json!({ "keepLines": true }),
+                vec![(1, 0, 1)],
+                vec![(1, 0, 2)],
+            ),
+            (65.0, 3, json!({}), vec![(1, 0, 1)], vec![(1, 0, 3)]),
+        ] {
+            let result = layout(vec![
+                paragraph(1, 1, filler, json!({})),
+                paragraph(2, 1, 10.0, json!({ "keepNext": true, "keepLines": true })),
+                paragraph(3, lines, 10.0, attrs),
+            ]);
+            assert_eq!(paragraph_slices(&result, 2.0), heading, "lines {lines}");
+            assert_eq!(paragraph_slices(&result, 3.0), follower, "lines {lines}");
         }
     }
 

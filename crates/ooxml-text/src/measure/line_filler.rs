@@ -45,13 +45,14 @@ use crate::font_store::FontId;
 use super::floats;
 use super::input::{CompatIn, FloatSegmentIn, FloatZoneIn, RunIn, SpacingIn, TabStopIn};
 use super::prepare::{
-    CharAdv, PreparedField, PreparedImage, PreparedRun, PreparedTab, PreparedText, ShapedSegment,
-    TextContent,
+    CharAdv, HyphenBreak, PreparedField, PreparedImage, PreparedRun, PreparedTab, PreparedText,
+    ShapedSegment, TextContent,
 };
 use super::{
-    GlyphRunHead, GlyphRunWriter, MAX_LINES, MeasureError, ParagraphContext, ParagraphExtentOut,
-    TypesetBidiSliceOut, TypesetClusterAdvanceOut, TypesetRowOut, TypesetRowSegmentOut,
-    TypesetRunAdvanceOut, pt_to_px,
+    GlyphRunHead, GlyphRunWriter, MAX_LINES, MeasureError, MeasuredGlyph, MeasuredGlyphRun,
+    ParagraphContext, ParagraphExtentOut, TypesetBidiSliceOut, TypesetClusterAdvanceOut,
+    TypesetRowOut, TypesetRowSegmentOut, TypesetRunAdvanceOut, pack_glyph_runs, pt_to_px,
+    unpack_glyph_runs,
 };
 use crate::word_metrics as wm;
 
@@ -98,6 +99,20 @@ pub(super) struct FillParams<'a> {
     /// Paragraph Y in the floating-zone coordinate space.
     pub paragraph_y_offset: f32,
     pub authoritative_shaping: bool,
+    /// Automatic-hyphenation limits; the prepared runs carry no hyphen
+    /// points at all when the document or paragraph disables it.
+    pub hyphenation: HyphenationParams,
+}
+
+/// Word's automatic-hyphenation limits for one paragraph.
+#[derive(Debug, Clone, Copy)]
+pub(super) struct HyphenationParams {
+    /// Blank room, in px, a line may end with before the next word is
+    /// hyphenated into it (`w:hyphenationZone`, default 360 twips). Zero at
+    /// compatibility mode 15 and above, where Word ignores the zone.
+    pub zone_px: f32,
+    /// `w:consecutiveHyphenLimit`; zero is unlimited.
+    pub consecutive_limit: u32,
 }
 
 /// The line currently being filled. Reset wholesale by `start_new_line`.
@@ -129,6 +144,17 @@ struct LineState {
     /// Split strips from centered floating exclusions.
     segment_zones: Option<Vec<FloatSegmentIn>>,
     contributions: Vec<LineContribution>,
+    /// Synthetic hyphen ending this line, when it broke by hyphenation.
+    hyphen: Option<LineHyphen>,
+}
+
+/// A hyphenation break closing a line: the run and UTF-16 offset the word
+/// resumes at, plus the shaped hyphen to paint.
+#[derive(Debug, Clone, Copy)]
+struct LineHyphen {
+    run_index: u32,
+    tail_char: u32,
+    break_point: HyphenBreak,
 }
 
 #[derive(Default, Clone, Copy)]
@@ -195,6 +221,8 @@ struct Filler<'a> {
     /// Per prepared run, the width of the text after it that continues the
     /// word it ends in; see [`word_continuations`].
     continuations: Vec<f32>,
+    /// Lines in a row closed by hyphenation, for `w:consecutiveHyphenLimit`.
+    consecutive_hyphens: u32,
 }
 
 /// Paragraph space-before in px, floored at zero.
@@ -307,6 +335,7 @@ pub(super) fn fill(p: FillParams) -> Result<ParagraphExtentOut, MeasureError> {
             right_offset: first_margins.right,
             segment_zones: first_margins.segments,
             contributions: Vec::new(),
+            hyphen: None,
         },
         p: &p,
         rule,
@@ -315,6 +344,7 @@ pub(super) fn fill(p: FillParams) -> Result<ParagraphExtentOut, MeasureError> {
         cumulative_height,
         pending_float_skip,
         continuations: word_continuations(p.prepared, p.context.runs),
+        consecutive_hyphens: 0,
     };
     filler.run()?;
 
@@ -474,6 +504,7 @@ pub(super) fn empty_paragraph_extent(
             cluster_advances: None,
             bidi_slices: None,
             glyph_runs: None,
+            hyphen_advance: None,
         }],
         total_height: total,
     })
@@ -730,6 +761,10 @@ impl Filler<'_> {
             let carried_room = self.cur.word_room.take();
 
             if fitting_width > self.cur.available + WRAP_SLACK_PX {
+                if let Some(cluster) = self.try_hyphenate(ri, t, char_idx, next_break)? {
+                    char_idx = cluster;
+                    continue;
+                }
                 // Overlong unbreakable word: fill the remaining space on the
                 // current line, then hard-break with at least one character.
                 let mut chunk_start = 0usize;
@@ -771,6 +806,10 @@ impl Filler<'_> {
                     && self.cur.width > self.cur.available + WRAP_SLACK_PX)
                     || (fitting_width > 0.0 && !self.keeps_word(wrap_width, carried_room)));
             if moves_down {
+                if let Some(cluster) = self.try_hyphenate(ri, t, char_idx, next_break)? {
+                    char_idx = cluster;
+                    continue;
+                }
                 self.start_new_line(ri, utf16_at(t, char_idx))?;
             }
             if next_break == t.chars.len() && wrap_width > fitting_width {
@@ -786,6 +825,91 @@ impl Filler<'_> {
             char_idx = next_break;
         }
         Ok(())
+    }
+
+    /// Splits the word at `char_idx..next_break` with a synthetic hyphen
+    /// when Word would: the blank room the line would end with exceeds the
+    /// hyphenation zone, the consecutive-hyphen limit allows another, and a
+    /// syllable point leaves a prefix plus hyphen inside the room left.
+    /// Places the prefix, closes the line, and returns the cluster the word
+    /// resumes at. A word continuing letter-to-letter into or out of a
+    /// neighbouring run is left whole, as its patterns were computed on
+    /// this run alone; punctuation in the next run still ends the word.
+    fn try_hyphenate(
+        &mut self,
+        ri: u32,
+        t: &PreparedText,
+        char_idx: usize,
+        next_break: usize,
+    ) -> Result<Option<usize>, MeasureError> {
+        if t.hyphen_breaks.is_empty() {
+            return Ok(None);
+        }
+        let runs = self.p.context.runs;
+        let neighbour_letter = |range: &[super::input::RunIn], last: bool| {
+            let text = if last {
+                range.iter().rev().find_map(|run| run.text.as_deref())
+            } else {
+                range.iter().find_map(|run| run.text.as_deref())
+            }
+            .filter(|text| !text.is_empty())?;
+            if last {
+                text.chars().next_back()
+            } else {
+                text.chars().next()
+            }
+        };
+        if char_idx == 0
+            && neighbour_letter(&runs[..ri as usize], true).is_some_and(|ch| ch.is_alphabetic())
+            && runs_join(runs, ri as usize - 1, ri as usize)
+        {
+            return Ok(None);
+        }
+        if next_break == t.chars.len()
+            && neighbour_letter(&runs[ri as usize + 1..], false)
+                .is_some_and(|ch| ch.is_alphabetic())
+        {
+            return Ok(None);
+        }
+        let limit = self.p.hyphenation.consecutive_limit;
+        if limit > 0 && self.consecutive_hyphens >= limit {
+            return Ok(None);
+        }
+        if self.cur.width > 0.0 && self.cur.max_visible_size_pt == 0.0 {
+            return Ok(None);
+        }
+        if self.room() <= self.p.hyphenation.zone_px + WRAP_SLACK_PX {
+            return Ok(None);
+        }
+        let remaining = self.cur.available - self.cur.width + WRAP_SLACK_PX;
+        let candidate = t
+            .hyphen_breaks
+            .iter()
+            .rev()
+            .find(|point| {
+                point.cluster > char_idx
+                    && point.cluster < next_break
+                    && span_width(&t.chars[char_idx..point.cluster], t.letter_spacing)
+                        + point.advance
+                        <= remaining
+            })
+            .copied();
+        let Some(point) = candidate else {
+            return Ok(None);
+        };
+        let prefix = &t.chars[char_idx..point.cluster];
+        let prefix_width = span_width(prefix, t.letter_spacing);
+        self.record_text_clusters(ri, prefix, t.letter_spacing);
+        self.cur.width += prefix_width + point.advance;
+        self.cur.tail_run = ri;
+        self.cur.tail_char = utf16_at(t, point.cluster);
+        self.cur.hyphen = Some(LineHyphen {
+            run_index: ri,
+            tail_char: self.cur.tail_char,
+            break_point: point,
+        });
+        self.start_new_line(ri, utf16_at(t, point.cluster))?;
+        Ok(Some(point.cluster))
     }
 
     /// The room R the line would be stretched by if the next word moved down:
@@ -1139,10 +1263,17 @@ impl Filler<'_> {
             {
                 line_height = image_h + buffer * 2.0;
                 ascent = image_h + buffer;
-            } else if self.cur.max_font.is_none() {
+            } else if self.cur.max_font.is_none()
+                || (self.cur.max_visible_size_pt == 0.0
+                    && !self
+                        .line_runs()
+                        .any(|(_, run)| matches!(run, PreparedRun::Field(_))))
+            {
                 // Word's box for an inline image alone on its line is the
                 // image: the paragraph mark buys no descent under it, only the
                 // room a multiple (`auto`) rule adds to the mark's line, below.
+                // Whitespace-only runs beside the image count as alone: they
+                // set a font but buy no descent buffer either.
                 let added = if matches!(self.rule, wm::LineSpacingRule::Auto { .. }) {
                     (text_line_height - snapped.height()).max(0.0)
                 } else {
@@ -1152,7 +1283,15 @@ impl Filler<'_> {
                 line_height = image_h + descent + added;
                 ascent = image_h;
             } else {
-                line_height = image_h + buffer;
+                // With text on the line, Word still adds the room a
+                // multiple (`auto`) rule adds to the text line box, on top
+                // of the descent buffer under the image.
+                let added = if matches!(self.rule, wm::LineSpacingRule::Auto { .. }) {
+                    (text_line_height - snapped.height()).max(0.0)
+                } else {
+                    0.0
+                };
+                line_height = image_h + buffer + added;
                 ascent = image_h;
             }
             content.ascent = content.ascent.max(ascent);
@@ -1186,11 +1325,23 @@ impl Filler<'_> {
         };
         let float_skip_before = (self.pending_float_skip > 0.0).then_some(self.pending_float_skip);
         self.pending_float_skip = 0.0;
-        let metadata = if self.p.authoritative_shaping {
+        let mut metadata = if self.p.authoritative_shaping {
             advance_metadata(&self.cur.contributions, self.p.prepared)
         } else {
             AdvanceMetadata::default()
         };
+        if let Some(hyphen) = self.cur.hyphen {
+            self.consecutive_hyphens += 1;
+            if self.p.authoritative_shaping {
+                metadata.glyph_runs = Some(inject_hyphen_glyph(
+                    metadata.glyph_runs.as_deref(),
+                    hyphen,
+                    self.cur.width,
+                ));
+            }
+        } else {
+            self.consecutive_hyphens = 0;
+        }
 
         self.lines.push(TypesetRowOut {
             head_run: self.cur.head_run,
@@ -1211,6 +1362,7 @@ impl Filler<'_> {
             cluster_advances: metadata.cluster_advances,
             bidi_slices: metadata.bidi_slices,
             glyph_runs: metadata.glyph_runs,
+            hyphen_advance: self.cur.hyphen.map(|hyphen| hyphen.break_point.advance),
         });
 
         // Float probes advance by text height, excluding image growth.
@@ -1371,6 +1523,7 @@ impl Filler<'_> {
             right_offset: margins.right,
             segment_zones: margins.segments,
             contributions: Vec::new(),
+            hyphen: None,
         };
         Ok(())
     }
@@ -1554,6 +1707,46 @@ fn advance_metadata(
         bidi_slices: (!slices.is_empty()).then_some(slices),
         glyph_runs: glyph_runs.finish(),
     }
+}
+
+/// Appends the synthetic hyphen glyph to a line's packed glyph runs,
+/// clustered at the offset the word resumes at so source-range slices of the
+/// run keep excluding it. It joins the trailing run when that run is the
+/// hyphenated word's own face, and otherwise stands as its own run at the
+/// line's end.
+fn inject_hyphen_glyph(packed: Option<&str>, hyphen: LineHyphen, line_width: f32) -> String {
+    let point = hyphen.break_point;
+    let glyph = MeasuredGlyph {
+        id: point.glyph_id,
+        cluster: hyphen.tail_char,
+        advance: point.glyph_advance,
+        dx: point.glyph_dx,
+        dy: point.glyph_dy,
+    };
+    let mut runs = packed.and_then(unpack_glyph_runs).unwrap_or_default();
+    match runs.last_mut() {
+        Some(last)
+            if last.head.run_index == hyphen.run_index
+                && last.head.font_id == point.font.to_u32()
+                && last.head.end_char == hyphen.tail_char =>
+        {
+            last.head.advance += point.advance;
+            last.glyphs.push(glyph);
+        }
+        _ => runs.push(MeasuredGlyphRun {
+            head: GlyphRunHead {
+                run_index: hyphen.run_index,
+                start_char: hyphen.tail_char,
+                end_char: hyphen.tail_char,
+                font_id: point.font.to_u32(),
+                bidi_level: 0,
+                x_offset: (line_width - point.advance).max(0.0),
+                advance: point.advance,
+            },
+            glyphs: vec![glyph],
+        }),
+    }
+    pack_glyph_runs(&runs).unwrap_or_default()
 }
 
 /// UTF-16 offset of char index `i` (or the run's total length past the end).
@@ -1838,6 +2031,7 @@ mod tests {
             shaped: Default::default(),
             utf16_len: 4,
             breaks: vec![],
+            hyphen_breaks: vec![],
             letter_spacing: 0.0,
             font_size_pt: 12.0,
             metrics_font: id,
@@ -1878,6 +2072,10 @@ mod tests {
             zones: &[],
             paragraph_y_offset: 0.0,
             authoritative_shaping: false,
+            hyphenation: HyphenationParams {
+                zone_px: 24.0,
+                consecutive_limit: 0,
+            },
         })
         .unwrap()
         .lines
@@ -1924,6 +2122,7 @@ mod tests {
             shaped: Default::default(),
             utf16_len: offset,
             breaks,
+            hyphen_breaks: vec![],
             letter_spacing: spacing,
             font_size_pt: 12.0,
             metrics_font: font,

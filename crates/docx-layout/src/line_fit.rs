@@ -38,7 +38,9 @@ pub(crate) fn page_break_tail(paragraph: Option<(&ParagraphBlock, &TypesetRow)>)
 }
 
 /// Eligible: measured text, fields, breaks, font/color/bidi/spacing metadata,
-/// font-box highlights, bounded single underlines/strikes and geometric tab leaders.
+/// font-box highlights, bounded single underlines/strikes, geometric tab leaders,
+/// a list marker no larger than the paragraph text, and tracked changes,
+/// whose revision rules Word fits by the font box alone.
 /// Other painted features require full-height fitting.
 fn eligible_painted_descent(
     block: &ParagraphBlock,
@@ -74,35 +76,51 @@ fn eligible_painted_descent(
             list_is_bullet: _,
             list_marker_hidden,
             list_marker_font_family: _,
-            list_marker_font_size: _,
+            list_marker_font_size,
             list_marker_bold: _,
             list_marker_italic: _,
             list_marker_color: _,
             list_marker_suffix: _,
             list_marker_revision: _,
             default_tab_stop_twips: _,
-            default_font_size: _,
+            default_font_size,
             default_font_family: _,
             suppress_empty_paragraph_height: _,
             snap_to_grid: _,
             auto_space_de: _,
             auto_space_dn: _,
             kinsoku: _,
+            suppress_auto_hyphens: _,
+            auto_hyphenation: _,
+            hyphenation_zone_twips: _,
+            consecutive_hyphen_limit: _,
+            do_not_hyphenate_caps: _,
             doc_grid_pitch_px: _,
-            p_pr_ins: None,
-            p_pr_del: None,
+            p_pr_ins: _,
+            p_pr_del: _,
             p_pr_change: _,
         } = attrs
         else {
             return None;
         };
-        if !horizontal_rules.is_empty()
-            || (list_marker
-                .as_ref()
-                .is_some_and(|marker| !marker.is_empty())
-                && *list_marker_hidden != Some(true))
-        {
+        if !horizontal_rules.is_empty() {
             return None;
+        }
+        // A marker larger than the paragraph text paints below the line's
+        // descent by an amount its own face decides.
+        let text_size = default_font_size.filter(|size| size.is_finite() && *size > 0.0);
+        if list_marker
+            .as_ref()
+            .is_some_and(|marker| !marker.is_empty())
+            && *list_marker_hidden != Some(true)
+        {
+            let marker_size = list_marker_font_size
+                .filter(|size| size.is_finite() && *size > 0.0)
+                .or(text_size)
+                .unwrap_or(11.0);
+            if marker_size > text_size.unwrap_or(11.0) {
+                return None;
+            }
         }
         if let Some(borders) = borders
             && [
@@ -176,8 +194,8 @@ fn eligible_painted_descent(
             footnote_ref_id: _,
             endnote_ref_id: _,
             comment_ids,
-            is_insertion: None | Some(false),
-            is_deletion: None | Some(false),
+            is_insertion: _,
+            is_deletion,
             change_author: _,
             change_date: _,
             change_revision_id: _,
@@ -213,7 +231,7 @@ fn eligible_painted_descent(
         if underlined || *hidden == Some(true) {
             bottom = bottom.max(underline_bottom);
         }
-        if *strike == Some(true) {
+        if *strike == Some(true) || *is_deletion == Some(true) {
             bottom = bottom.max(-(font_px * 0.3).round() + thickness);
         }
         if highlight.is_some() {

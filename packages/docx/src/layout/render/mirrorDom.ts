@@ -1141,6 +1141,7 @@ function populateParagraphBlock(
   let open: HTMLElement | null = null;
   let last: DisplayPrimitive | null = null;
   for (const p of inLogicalOrder(prims)) {
+    if (p.syntheticHyphen) continue;
     const child = renderMirrorPrimitive(p, doc, offsetY, ctx);
     const textRun = p.kind === 'glyphRun' || p.kind === 'text';
     const separator = textRun ? p.separatorBefore : undefined;
@@ -1518,6 +1519,11 @@ function renderMirrorPrimitive(
   offsetY: number,
   ctx: MirrorBuildCtx
 ): HTMLElement {
+  if (p.syntheticHyphen) {
+    const el = doc.createElement('div');
+    el.setAttribute('aria-hidden', 'true');
+    return el;
+  }
   const el = createMirrorPrimitive(p, doc, offsetY, ctx);
   if (ctx.occludedWidgets.has(p)) hideOccludedControl(el);
   return el;

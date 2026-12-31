@@ -686,7 +686,7 @@ const WIDTH_MATCHED_SUBSTITUTES = new Map<
   }
 >([
   ['verdana', {
-    family: 'Montserrat',
+    family: 'Arial',
     digitAdvances: { regular: 0.636, bold: 0.711, italic: 0.636, boldItalic: 0.711 },
   }],
   ['aptos narrow', { family: 'Calibri', digitAdvances: {} }],

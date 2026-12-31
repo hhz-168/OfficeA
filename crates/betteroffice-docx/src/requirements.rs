@@ -62,6 +62,21 @@ pub(crate) fn layout_package(model: &DocumentModel) -> Result<Value> {
     if let Some(styles) = &model.styles {
         package["styles"] = serde_json::to_value(styles).map_err(json_error)?;
     }
+    let header_watermarks: Vec<Value> = model
+        .headers
+        .iter()
+        .filter_map(|(id, header)| {
+            let watermark = header.watermark.as_ref()?;
+            let mut entry = json!({"watermark": watermark});
+            if let Some(shape_box) = &header.watermark_box {
+                entry["watermarkBox"] = json!(shape_box);
+            }
+            Some(json!([id, entry]))
+        })
+        .collect();
+    if !header_watermarks.is_empty() {
+        package["headerEntries"] = json!(header_watermarks);
+    }
     Ok(package)
 }
 

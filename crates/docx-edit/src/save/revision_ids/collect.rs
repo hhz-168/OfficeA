@@ -1674,6 +1674,7 @@ record!(docx_parse::numbering::ListRendering {
     marker_font_family => "markerFontFamily",
     marker_color => "markerColor",
     marker_suffix => "markerSuffix",
+    marker_justification => "markerJustification",
     level_num_fmts => "levelNumFmts",
 } skip {
     level, num_id, is_bullet, marker_hidden, marker_font_size, marker_bold,
@@ -1711,7 +1712,7 @@ record!(docx_parse::section::PageBorders {
     display,
     offset_from => "offsetFrom",
     z_order => "zOrder",
-});
+} skip { deleted });
 
 record!(docx_parse::section::PageNumberingProperties {
     format,

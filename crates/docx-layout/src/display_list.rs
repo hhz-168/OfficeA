@@ -400,6 +400,10 @@ pub struct DocAttrs {
     /// Pending tracked-change paint for the synthetic numbering glyph.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub list_marker_revision: Option<RevisionKind>,
+    /// Synthetic automatic-hyphenation hyphen at a line end. It has no
+    /// document position; the accessibility mirror skips it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub synthetic_hyphen: Option<bool>,
     /// structural tracked-change cue on a paragraph mark or table structure
     /// (paragraph mark, whole table, row, or cell). Additive + optional so
     /// display-list snapshots that carry only run-level revisions stay
@@ -1846,6 +1850,9 @@ struct PageBordersIn {
     offset_from: Option<String>,
     #[serde(default)]
     z_order: Option<String>,
+    /// Deleted by a tracked section change; only markup views paint it.
+    #[serde(default)]
+    deleted: Option<bool>,
 }
 
 #[derive(Deserialize, Clone)]
@@ -2262,6 +2269,16 @@ struct ImageRunIn {
     transform: Option<String>,
     #[serde(default)]
     wrap_type: Option<String>,
+    #[serde(default)]
+    wrap_text: Option<String>,
+    #[serde(default)]
+    dist_top: Option<f64>,
+    #[serde(default)]
+    dist_bottom: Option<f64>,
+    #[serde(default)]
+    dist_left: Option<f64>,
+    #[serde(default)]
+    dist_right: Option<f64>,
     #[serde(default)]
     display_mode: Option<String>,
     /// CSS float direction (`left`/`right`/`none`) — resolves the horizontal
@@ -3312,6 +3329,9 @@ pub(crate) struct LineIn {
     /// The packed glyphs measurement shaped this line with.
     #[serde(default)]
     glyph_runs: Option<String>,
+    /// Advance of the synthetic hyphen ending the line, included in `width`.
+    #[serde(default)]
+    hyphen_advance: Option<f64>,
 }
 
 #[derive(Deserialize, Clone, Default)]
@@ -5067,6 +5087,8 @@ struct LineTextItem<'a> {
     /// Source text run, whose measured glyphs this item may paint.
     run_index: Option<usize>,
     measured: Option<MeasuredSlice>,
+    /// The synthetic hyphen an automatic-hyphenation break paints.
+    synthetic_hyphen: bool,
 }
 
 /// The glyphs measurement shaped a paint item with, in visual order.
@@ -5213,6 +5235,7 @@ fn push_bidi_text_items<'a>(
             field,
             run_index: None,
             measured: None,
+            synthetic_hyphen: false,
         }));
         return;
     }
@@ -5278,6 +5301,7 @@ fn push_bidi_text_items<'a>(
             field,
             run_index: None,
             measured: None,
+            synthetic_hyphen: false,
         }));
         start = end;
     }
@@ -5322,6 +5346,8 @@ pub(crate) struct RenderCtx<'a> {
     /// Left edge of tracked-change bars; `None` paints none.
     pub(crate) change_bar_x: Option<f64>,
     pub(crate) mark_styles: &'static MarkStyles,
+    /// Wrapping anchored images on the page, for segment-aware alignment.
+    pub(crate) float_exclusions: &'a [crate::floating_objects::FloatExclusion],
 }
 
 impl RenderCtx<'_> {
@@ -6859,6 +6885,7 @@ fn build_display_list_selected(
                 )
             }),
             mark_styles,
+            float_exclusions: &[],
         };
         let mut prims: Vec<Primitive> = Vec::new();
         let mut page_borders: Vec<PageBorderPrimitive> = Vec::new();
@@ -6959,6 +6986,53 @@ fn build_display_list_selected(
             }
         }
         let (content_bounds, column_bounds) = page_content_geometry(page);
+        let exclusion_of = |image: &ImageRunIn, anchor: usize| {
+            if !matches!(
+                image.wrap_type.as_deref(),
+                Some("square" | "tight" | "through")
+            ) || !matches!(image.wrap_text.as_deref(), None | Some("bothSides"))
+            {
+                return None;
+            }
+            let fragment = anchors[anchor].1;
+            let geom = float_geom.with_horizontal_frame(fragment.horizontal_frame);
+            let width = image_layout_width(image);
+            let height = image_layout_height(image);
+            let (x, y) = resolve_anchored_position(
+                image.position.as_ref(),
+                image.css_float.as_deref(),
+                width,
+                height,
+                fragment.y - geom.margin_top,
+                &geom,
+            );
+            let page_x = geom.margin_left + x;
+            let page_y = clamp_wrapped_float_y(
+                geom.margin_top + y,
+                height,
+                image.wrap_type.as_deref(),
+                geom.page_height,
+            );
+            Some(crate::floating_objects::FloatExclusion {
+                left: page_x - image.dist_left.unwrap_or(12.0),
+                right: page_x + width + image.dist_right.unwrap_or(12.0),
+                top: page_y - image.dist_top.unwrap_or(0.0),
+                bottom: page_y + height + image.dist_bottom.unwrap_or(0.0),
+            })
+        };
+        let float_exclusions: Vec<crate::floating_objects::FloatExclusion> = front_images
+            .iter()
+            .filter_map(|(_, image, anchor)| exclusion_of(image, *anchor))
+            .chain(behind_objects.iter().filter_map(|object| match object {
+                BehindObject::Image { image, anchor, .. } => exclusion_of(image, *anchor),
+                BehindObject::Shape { .. } => None,
+            }))
+            .collect();
+        let ctx = RenderCtx {
+            page_label: ctx.page_label.clone(),
+            float_exclusions: &float_exclusions,
+            ..ctx
+        };
         let paint_float = |prims: &mut Vec<Primitive>, block, image: &ImageRunIn, anchor: usize| {
             let fragment = anchors[anchor].1;
             let geom = float_geom.with_horizontal_frame(fragment.horizontal_frame);
@@ -8039,6 +8113,7 @@ fn authoritative_line_items<'a>(
                     field: None,
                     run_index: Some(run_index),
                     measured: None,
+                    synthetic_hyphen: false,
                 }));
             }
             RunIn::Field(field) => {
@@ -8061,6 +8136,7 @@ fn authoritative_line_items<'a>(
                     field: Some(field),
                     run_index: None,
                     measured: None,
+                    synthetic_hyphen: false,
                 }));
             }
             RunIn::Tab(tab) => out.push(LinePaintItem::Tab {
@@ -8237,6 +8313,7 @@ fn merge_measured_items<'a>(
                     field: None,
                     run_index: Some(run_index),
                     measured: Some(measured),
+                    synthetic_hyphen: false,
                 })
             }
             _ => None,
@@ -8493,9 +8570,12 @@ fn emit_line<'a>(
         texts,
     );
     let authoritative_active = authoritative_items.is_some();
-    let authoritative_width = authoritative_items
-        .as_ref()
-        .map(|items| items.iter().map(LinePaintItem::width).sum::<f64>());
+    // Cluster advances cover source text only; the synthetic hyphen's
+    // advance rides on the row.
+    let hyphen_advance = line.hyphen_advance.filter(|advance| *advance > 0.0);
+    let authoritative_width = authoritative_items.as_ref().map(|items| {
+        items.iter().map(LinePaintItem::width).sum::<f64>() + hyphen_advance.unwrap_or(0.0)
+    });
 
     // The first line carries the hanging or first-line shift.
     let overrun = if geom.is_first_line
@@ -8530,7 +8610,7 @@ fn emit_line<'a>(
     } else {
         geom.indent_right
     };
-    let band_width =
+    let mut band_width =
         geom.frag_width - pad_left - text_indent - trailing_indent - left_offset - right_offset;
     let usable_width = (band_width - inline_advance).max(0.0);
 
@@ -8587,7 +8667,8 @@ fn emit_line<'a>(
             }
         }
     }
-    let pool_width = (line.width - fixed_width - field_fallback).max(0.0);
+    let pool_width =
+        (line.width - hyphen_advance.unwrap_or(0.0) - fixed_width - field_fallback).max(0.0);
     let width_per_estimate = if pool_estimate > 0.0 {
         pool_width / pool_estimate
     } else {
@@ -8595,8 +8676,8 @@ fn emit_line<'a>(
     };
     // the line's true rendered extent on this page; equals line.width when no
     // per-page field widths were supplied
-    let effective_line_width =
-        authoritative_width.unwrap_or(pool_width + fixed_width + field_fixed);
+    let effective_line_width = authoritative_width
+        .unwrap_or(pool_width + fixed_width + field_fixed + hyphen_advance.unwrap_or(0.0));
 
     // Keep the space in the measured width for echo, but out of alignment and glyph merging.
     let wrap_space = if !geom.is_last_line
@@ -8621,11 +8702,38 @@ fn emit_line<'a>(
     };
     let alignment_width =
         effective_line_width - wrap_space.as_ref().map_or(0.0, LinePaintItem::width);
-    let echo_x = geom.frag_x
+    let mut echo_x = geom.frag_x
         + pad_left
         + text_indent
         + left_offset
         + if rtl_inline { 0.0 } else { inline_advance };
+
+    // Measurement squeezes an obstructed line between the side margins each
+    // float chose, which can strand a centered line in a later segment.
+    // Word centers it in the first segment that fits.
+    if geom.alignment == Some("center")
+        && !geom.is_rtl
+        && !geom.has_list_marker
+        && inline_advance == 0.0
+        && left_offset + right_offset > 0.0
+        && !ctx.float_exclusions.is_empty()
+    {
+        let area_start = geom.frag_x + pad_left + text_indent;
+        let area_end = geom.frag_x + geom.frag_width - trailing_indent;
+        if let Some((segment_left, segment_width)) = crate::floating_objects::first_fitting_segment(
+            ctx.float_exclusions,
+            area_start,
+            area_end,
+            geom.line_top,
+            geom.line_top + line.line_height,
+            alignment_width,
+        ) && (segment_left > area_start + 0.01 || segment_width < area_end - area_start - 0.01)
+            && ((segment_left - echo_x).abs() > 0.01 || (segment_width - band_width).abs() > 0.01)
+        {
+            echo_x = segment_left;
+            band_width = segment_width;
+        }
+    }
 
     let justified = geom.alignment == Some("justify")
         && ooxml_text::line_is_justified(
@@ -9003,6 +9111,35 @@ fn emit_line<'a>(
         }
     }
 
+    if let Some(advance) = hyphen_advance
+        && let Some(fmt) = block
+            .runs
+            .get(line.head_run..=line.tail_run)
+            .and_then(|runs| {
+                runs.iter().rev().find_map(|run| match run {
+                    RunIn::Text(text) => Some(&text.fmt),
+                    _ => None,
+                })
+            })
+    {
+        logical_items.push(LinePaintItem::Text(LineTextItem {
+            text: "-".to_owned(),
+            fmt,
+            pm_start: None,
+            pm_end: None,
+            width: advance,
+            level: default_bidi_level,
+            source_start: line.tail_char,
+            source_end: line.tail_char,
+            logical_order: None,
+            exact_advance: true,
+            field: None,
+            run_index: None,
+            measured: None,
+            synthetic_hyphen: true,
+        }));
+    }
+
     let visual_order = if !authoritative_active {
         let item_levels: Vec<u8> = logical_items.iter().map(LinePaintItem::level).collect();
         ooxml_text::visual_order_for_levels(&item_levels)
@@ -9084,6 +9221,7 @@ fn emit_line<'a>(
                     auto_space,
                     item.field,
                     scripts,
+                    item.synthetic_hyphen,
                 );
                 if item.pm_start.is_some() {
                     emitted_positioned_text = true;
@@ -9651,6 +9789,7 @@ fn emit_text_segment(
     auto_space: ooxml_text::AutoSpace,
     field: Option<&FieldRunIn>,
     scripts: &[String],
+    synthetic_hyphen: bool,
 ) {
     let word_revisions = ctx.mark_styles.is_word();
     let shape = ctx.shape;
@@ -9665,11 +9804,16 @@ fn emit_text_segment(
     let mut attrs = block_ref.attrs();
     attrs.doc_start = pm_start;
     attrs.doc_end = pm_end;
+    attrs.synthetic_hyphen = synthetic_hyphen.then_some(true);
     attrs.comment_ids = comment_ids.clone();
     attrs.revision = revision.or_else(|| fmt.format_change.clone()).map(Box::new);
     attrs.href = hyperlink_href(fmt);
     attrs.inline_sdt_widget = fmt.inline_sdt_widget.clone().map(Box::new);
-    attrs.logical_order = logical_order.or(fmt.logical_order);
+    attrs.logical_order = if synthetic_hyphen {
+        None
+    } else {
+        logical_order.or(fmt.logical_order)
+    };
     attrs.bidi_level = exact_advance.then_some(bidi_level).or(fmt.bidi_level);
     attrs.lang = fmt.language.as_ref().and_then(|language| {
         let slots = ooxml_text::font_slot_use(
@@ -10872,6 +11016,9 @@ fn page_border_primitive(
         ),
         (None, None) => return None,
     };
+    if pb.deleted == Some(true) && options.tracked_change_appearance.as_deref() != Some("word") {
+        return None;
+    }
     if !page_border_should_render(page_number, pb.display.as_deref()) {
         return None;
     }
@@ -10891,21 +11038,46 @@ fn page_border_primitive(
     let right_offset = page_border_space_px(pb.right.as_ref());
     let bottom_offset = page_border_space_px(pb.bottom.as_ref());
     let left_offset = page_border_space_px(pb.left.as_ref());
+    // Word measures the top and bottom space from the header and footer
+    // areas, and the space ends at the border's inner edge.
     let (top, right, bottom, left) = if pb.offset_from.as_deref() == Some("page") {
         (top_offset, right_offset, bottom_offset, left_offset)
     } else {
+        let header = page
+            .margins
+            .header
+            .map_or(page.margins.top, |header| header.min(page.margins.top));
+        let footer = page.margins.footer.map_or(page.margins.bottom, |footer| {
+            footer.min(page.margins.bottom)
+        });
         (
-            (page.margins.top - top_offset).max(0.0),
+            (header - top_offset).max(0.0),
             (page.margins.right - right_offset).max(0.0),
-            (page.margins.bottom - bottom_offset).max(0.0),
+            (footer - bottom_offset).max(0.0),
             (page.margins.left - left_offset).max(0.0),
         )
     };
-    let w = (page.size.w - left - right).max(0.0);
-    let h = (page.size.h - top - bottom).max(0.0);
+    let top_side = page_border_side(pb.top.as_ref());
+    let right_side = page_border_side(pb.right.as_ref());
+    let bottom_side = page_border_side(pb.bottom.as_ref());
+    let left_side = page_border_side(pb.left.as_ref());
+    let half = |side: &Option<PageBorderSide>| {
+        side.as_ref()
+            .and_then(|side| side.width.as_f64())
+            .unwrap_or(0.0)
+            / 2.0
+    };
+    let (top_half, right_half, bottom_half, left_half) = (
+        half(&top_side),
+        half(&right_side),
+        half(&bottom_side),
+        half(&left_side),
+    );
+    let w = (page.size.w - left - right + left_half + right_half).max(0.0);
+    let h = (page.size.h - top - bottom + top_half + bottom_half).max(0.0);
     Some(PageBorderPrimitive {
-        x: px(left),
-        y: px(top),
+        x: px(left - left_half),
+        y: px(top - top_half),
         w: px(w),
         h: px(h),
         z_order: if pb.z_order.as_deref() == Some("back") {
@@ -10913,10 +11085,10 @@ fn page_border_primitive(
         } else {
             Some(PageBorderZOrder::Front)
         },
-        top: page_border_side(pb.top.as_ref()),
-        right: page_border_side(pb.right.as_ref()),
-        bottom: page_border_side(pb.bottom.as_ref()),
-        left: page_border_side(pb.left.as_ref()),
+        top: top_side,
+        right: right_side,
+        bottom: bottom_side,
+        left: left_side,
     })
 }
 
@@ -12498,12 +12670,16 @@ fn emit_text_box_fragment(
     let content_top = frag.y + border_w + margins.top;
     let inner_width = (frag.width - margins.left - margins.right).max(0.0);
 
-    let mut y_offset = 0.0;
+    let mut flow = crate::header_footer::HeaderFooterFlow::default();
     for (i, para) in block.content.iter().enumerate() {
         let Some(pm) = measure.inner_measures.get(i) else {
             continue;
         };
-        let para_y = content_top + y_offset;
+        let spacing = para.attrs.as_ref().and_then(|attrs| attrs.spacing);
+        let before = spacing.and_then(|spacing| spacing.before).unwrap_or(0.0);
+        let after = spacing.and_then(|spacing| spacing.after).unwrap_or(0.0);
+        let content_height = (pm.total_height - before - after).max(0.0);
+        let para_y = content_top + flow.place(content_height, before, after);
         let synthetic = ParagraphFragmentIn {
             horizontal_frame: None,
             block_id: para.id.clone(),
@@ -12532,7 +12708,6 @@ fn emit_text_box_fragment(
             true,
             &[],
         );
-        y_offset += pm.total_height;
     }
     stamp_sdt_range(&mut prims[stamp_from..], &block.sdt_groups, false);
 }
@@ -19397,6 +19572,93 @@ mod tests {
             assert_eq!(options.mirror_margins, expected_mirror);
             assert_eq!(options.tracked_change_appearance, None);
         }
+    }
+
+    #[test]
+    fn a_deleted_page_border_paints_only_in_word_markup() {
+        let page = |deleted: bool| {
+            json!({
+                "number": 1,
+                "size": {"w": 816, "h": 1056},
+                "margins": {"top": 96, "right": 96, "bottom": 96, "left": 96,
+                    "header": 48, "footer": 48},
+                "pageBorders": {
+                    "top": {"style": "single", "size": 18, "space": 24, "color": {"rgb": "C00000"}},
+                    "deleted": deleted
+                },
+                "fragments": []
+            })
+        };
+        let borders = |page: Value, options: Value| {
+            let input = json!({"measured": [], "options": options, "layout": {"pages": [page]}});
+            let display: Value =
+                serde_json::from_str(&build_display_list_json(&input.to_string()).unwrap())
+                    .unwrap();
+            display["pages"][0]["pageBorders"].clone()
+        };
+        assert!(borders(page(true), json!({})).is_null());
+        let marked = borders(page(true), json!({"trackedChangeAppearance": "word"}));
+        assert_eq!(marked[0]["top"]["color"], "#C00000");
+        // No left element means no left space, so the top edge starts at the
+        // text margin; a nil left edge carrying space 24 would start at 64.
+        assert_eq!(marked[0]["x"], 96.0);
+        assert_eq!(marked[0]["y"], 14.5);
+        let mut nil_sides = page(false);
+        nil_sides["pageBorders"]["left"] = json!({"style": "nil", "space": 24});
+        nil_sides["pageBorders"]["right"] = json!({"style": "nil", "space": 24});
+        assert_eq!(borders(nil_sides, json!({}))[0]["x"], 64.0);
+        assert_eq!(
+            borders(page(false), json!({}))[0]["top"]["color"],
+            "#C00000"
+        );
+    }
+
+    #[test]
+    fn text_box_paragraph_spacing_collapses_and_charges_the_first_before() {
+        let para = |id: &str, text: &str, before: f64, after: f64| {
+            json!({
+                "kind": "paragraph", "id": id,
+                "runs": [{"kind": "text", "text": text}],
+                "attrs": {"spacing": {"before": before, "after": after}}
+            })
+        };
+        let measure = |before: f64, after: f64| {
+            json!({
+                "kind": "paragraph", "totalHeight": 16.0 + before + after,
+                "lines": [{"headRun": 0, "headChar": 0, "tailRun": 0, "tailChar": 1,
+                    "width": 8, "ascent": 11, "descent": 3, "lineHeight": 16}]
+            })
+        };
+        let input = json!({
+            "measured": [{
+                "block": {
+                    "kind": "textBox", "id": "box", "width": 200, "height": 200,
+                    "margins": {"top": 0, "bottom": 0, "left": 0, "right": 0},
+                    "content": [para("a", "A", 24.0, 10.0), para("b", "B", 18.0, 6.0),
+                        para("c", "C", 4.0, 0.0)]
+                },
+                "measure": {"kind": "textBox", "width": 200, "height": 200,
+                    "innerMeasures": [measure(24.0, 10.0), measure(18.0, 6.0),
+                        measure(4.0, 0.0)]}
+            }],
+            "options": {},
+            "layout": {"pages": [{
+                "number": 1, "size": {"w": 400, "h": 500},
+                "margins": {"top": 100, "right": 100, "bottom": 100, "left": 100},
+                "fragments": [{"kind": "textBox", "blockId": "box", "x": 100, "y": 100,
+                    "width": 200, "height": 200}]
+            }]}
+        });
+        let display: Value =
+            serde_json::from_str(&build_display_list_json(&input.to_string()).unwrap()).unwrap();
+        let baselines: Vec<f64> = display["pages"][0]["primitives"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|primitive| primitive["kind"] == "text")
+            .map(|primitive| primitive["baselineY"].as_f64().unwrap())
+            .collect();
+        assert_eq!(baselines, [135.0, 169.0, 191.0]);
     }
 
     #[test]

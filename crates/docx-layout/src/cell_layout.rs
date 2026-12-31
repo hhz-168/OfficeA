@@ -13,12 +13,16 @@ pub(crate) fn is_floating_image(wrap_type: Option<&str>, display_mode: Option<&s
 
 pub(crate) fn nested_table_float_offset(position: Option<&FloatingTablePosition>) -> Option<f64> {
     let position = position?;
-    (position.vert_anchor.as_deref() == Some("text")
-        && matches!(
-            position.horz_anchor.as_deref(),
-            None | Some("text" | "margin")
-        )
-        && position.tblp_x.is_none_or(f64::is_finite)
+    // Inside a cell Word resolves `tblpY` from the cell's content top
+    // whatever the vertical anchor says; generated packages routinely
+    // declare `page`/`margin` there and still float by the offset.
+    (matches!(
+        position.vert_anchor.as_deref(),
+        Some("text" | "page" | "margin")
+    ) && matches!(
+        position.horz_anchor.as_deref(),
+        None | Some("text" | "margin")
+    ) && position.tblp_x.is_none_or(f64::is_finite)
         && matches!(
             position.tblp_x_spec.as_deref(),
             None | Some("left" | "center" | "right")
@@ -163,6 +167,8 @@ pub fn layout_cell_content(
         if let (Some(LayoutBlock::Paragraph(paragraph)), BlockExtent::Paragraph(para_measure)) =
             (block, measure)
         {
+            // Cell extents are measured from the raw spacing, so the
+            // stacked layout must use it too or content outgrows its cell.
             let spacing = paragraph.attrs.as_ref().and_then(|a| a.spacing.as_ref());
             let before = spacing.and_then(|s| s.before).unwrap_or(0.0);
             y += prev_after.max(before);
@@ -251,9 +257,11 @@ mod tests {
         position.horz_anchor = Some("page".to_owned());
         assert_eq!(nested_table_float_offset(Some(&position)), None);
         position.horz_anchor = None;
-        for anchor in [None, Some("page"), Some("margin")] {
-            position.vert_anchor = anchor.map(str::to_owned);
-            assert_eq!(nested_table_float_offset(Some(&position)), None);
+        position.vert_anchor = None;
+        assert_eq!(nested_table_float_offset(Some(&position)), None);
+        for anchor in ["page", "margin"] {
+            position.vert_anchor = Some(anchor.to_owned());
+            assert_eq!(nested_table_float_offset(Some(&position)), Some(20.0));
         }
     }
 

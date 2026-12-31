@@ -33,6 +33,51 @@ use crate::types::FloatingTablePosition;
 /// spans and leaves the decision to its caller.
 pub const MIN_WRAP_SEGMENT_WIDTH: f64 = 24.0;
 
+/// A wrapping float's exclusion box in page coordinates, clearance included.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct FloatExclusion {
+    pub left: f64,
+    pub right: f64,
+    pub top: f64,
+    pub bottom: f64,
+}
+
+/// The first free segment of `[start, end)` at least `line_width` wide once
+/// the exclusions overlapping `[line_top, line_bottom)` are cut out, as
+/// `(segment_left, segment_width)`. Word fills a line's segments in order,
+/// so a centered line that fits an early segment is centered there even when
+/// a later segment is wider.
+pub(crate) fn first_fitting_segment(
+    exclusions: &[FloatExclusion],
+    start: f64,
+    end: f64,
+    line_top: f64,
+    line_bottom: f64,
+    line_width: f64,
+) -> Option<(f64, f64)> {
+    if !start.is_finite() || !end.is_finite() || !line_width.is_finite() || end <= start {
+        return None;
+    }
+    let mut cuts: Vec<(f64, f64)> = exclusions
+        .iter()
+        .filter(|exclusion| line_bottom > exclusion.top && line_top < exclusion.bottom)
+        .map(|exclusion| (exclusion.left.max(start), exclusion.right.min(end)))
+        .filter(|&(left, right)| right > left)
+        .collect();
+    cuts.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let mut cursor = start;
+    for (left, right) in cuts {
+        if left > cursor && left - cursor >= line_width.max(MIN_WRAP_SEGMENT_WIDTH) {
+            return Some((cursor, left - cursor));
+        }
+        cursor = cursor.max(right);
+        if cursor >= end {
+            return None;
+        }
+    }
+    (end - cursor >= line_width.max(MIN_WRAP_SEGMENT_WIDTH)).then_some((cursor, end - cursor))
+}
+
 pub(crate) fn table_wrap_gaps(
     floating: &FloatingTablePosition,
     table_width: f64,
@@ -606,6 +651,68 @@ mod tests {
         let out = serde_json::to_value(&fs).unwrap();
         assert_eq!(out["span"], 300.0);
         assert_eq!(out["shiftX"], 100.0);
+    }
+
+    #[test]
+    fn centered_line_uses_first_fitting_segment() {
+        // 510fc04622, px: a wrapSquare float from an earlier paragraph ends
+        // 2px into the line, and two wrapTight floats anchored in the
+        // paragraph itself cover the rest, leaving only the left segment.
+        let exclusions = [
+            FloatExclusion {
+                left: 205.0,
+                right: 584.0,
+                top: 88.0,
+                bottom: 173.0,
+            },
+            FloatExclusion {
+                left: 266.0,
+                right: 491.0,
+                top: 191.0,
+                bottom: 254.0,
+            },
+            FloatExclusion {
+                left: 536.0,
+                right: 712.0,
+                top: 185.0,
+                bottom: 269.0,
+            },
+        ];
+        let (left, width) =
+            first_fitting_segment(&exclusions, 96.0, 697.7, 170.6, 263.7, 88.2).unwrap();
+        assert_eq!((left, width), (96.0, 109.0));
+        // Centered in that segment the 66pt inline image lands at Word's x.
+        let x_pt = (left + (width - 88.2) / 2.0) * 0.75;
+        assert!((x_pt - 79.8).abs() < 0.1, "x={x_pt}");
+    }
+
+    #[test]
+    fn first_fitting_segment_skips_narrow_and_non_overlapping_cuts() {
+        let exclusions = [
+            FloatExclusion {
+                left: 100.0,
+                right: 300.0,
+                top: 0.0,
+                bottom: 50.0,
+            },
+            FloatExclusion {
+                left: 400.0,
+                right: 500.0,
+                top: 200.0,
+                bottom: 300.0,
+            },
+        ];
+        // The 100px left segment is too narrow for a 150px line; the segment
+        // after the first cut runs to the end because the second cut misses
+        // the line's band.
+        assert_eq!(
+            first_fitting_segment(&exclusions, 0.0, 600.0, 10.0, 30.0, 150.0),
+            Some((300.0, 300.0))
+        );
+        assert_eq!(
+            first_fitting_segment(&exclusions, 0.0, 600.0, 10.0, 30.0, 700.0),
+            None
+        );
     }
 
     #[test]

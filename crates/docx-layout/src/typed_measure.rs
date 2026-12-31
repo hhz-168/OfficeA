@@ -30,7 +30,7 @@ pub(crate) fn measure_paragraph(
 ) -> Option<crate::types::ParagraphExtent> {
     let block = block_in(paragraph, content_width)?;
     let defaults = defaults_in(&config.defaults)?;
-    let compat = compat_in(&config.compat, &block)?;
+    let compat = compat_in(&config.compat, &block, context.in_table_cell)?;
     let zones = match context.floating_zones {
         None => None,
         Some(zones) => Some(
@@ -85,7 +85,7 @@ pub(crate) fn intrinsic_widths(
         max_width: content_width as f32,
         font_chains: FontChains::BTree(&config.font_chains),
         defaults: &defaults,
-        compat: compat_in(&config.compat, &block)?,
+        compat: compat_in(&config.compat, &block, false)?,
         floating_zones: None,
         paragraph_y_offset: None,
         authoritative_shaping: config.authoritative_shaping,
@@ -113,7 +113,7 @@ pub(crate) fn min_content_width(
         max_width: content_width as f32,
         font_chains: FontChains::BTree(&config.font_chains),
         defaults: &defaults,
-        compat: compat_in(&config.compat, &block)?,
+        compat: compat_in(&config.compat, &block, false)?,
         floating_zones: None,
         paragraph_y_offset: None,
         authoritative_shaping: config.authoritative_shaping,
@@ -170,13 +170,13 @@ pub(crate) fn defaults_in(defaults: &Value) -> Option<DefaultsIn> {
     DefaultsIn::deserialize(defaults).ok()
 }
 
-fn compat_in(compat: &Value, block: &BlockIn) -> Option<CompatIn> {
+fn compat_in(compat: &Value, block: &BlockIn, in_table_cell: bool) -> Option<CompatIn> {
     let mut parsed = if compat.is_null() {
         CompatIn::default()
     } else {
         CompatIn::deserialize(compat).ok()?
     };
-    parsed.space_shrink_limit = Some(crate::docx_space_shrink_limit(compat, block));
+    parsed.space_shrink_limit = Some(crate::docx_space_shrink_limit(compat, block, in_table_cell));
     Some(parsed)
 }
 
@@ -242,6 +242,11 @@ pub(crate) fn attrs_in(attrs: &ParagraphAttrs) -> Option<AttrsIn> {
         auto_space_de: attrs.auto_space_de,
         auto_space_dn: attrs.auto_space_dn,
         kinsoku: attrs.kinsoku,
+        suppress_auto_hyphens: attrs.suppress_auto_hyphens,
+        auto_hyphenation: attrs.auto_hyphenation,
+        hyphenation_zone_twips: attrs.hyphenation_zone_twips.and_then(finite),
+        consecutive_hyphen_limit: attrs.consecutive_hyphen_limit,
+        do_not_hyphenate_caps: attrs.do_not_hyphenate_caps,
     })
 }
 
@@ -490,6 +495,7 @@ fn row_from_out(row: ooxml_text::TypesetRowOut) -> TypesetRow {
                 .collect()
         }),
         glyph_runs: row.glyph_runs,
+        hyphen_advance: row.hyphen_advance.map(normalize_output),
     }
 }
 
@@ -597,6 +603,36 @@ mod parity_tests {
     }
 
     #[test]
+    fn table_cell_caps_justified_latin_space_shrink() {
+        let fixture = fixture();
+        let natural = 12.0 * (1139.0 / 128.0) + 3.0 * (569.0 / 128.0);
+        let paragraph = paragraph(
+            vec![text_run("000 000 000 000")],
+            Some(crate::types::ParagraphAttrs {
+                alignment: Some("justify".to_owned()),
+                justification_mode: Some("both".to_owned()),
+                ..Default::default()
+            }),
+        );
+        let config = MeasurementConfig {
+            compat: json!({"compatibilityMode": 15}),
+            ..fixture.config.clone()
+        };
+        let cell = ParagraphMeasureContext {
+            in_table_cell: true,
+            ..Default::default()
+        };
+        for (ratio, outside_lines, cell_lines) in [(0.15, 1, 1), (0.22, 1, 2)] {
+            let width = natural - ratio * 3.0 * (569.0 / 128.0);
+            let outside =
+                measure_paragraph(&paragraph, width, &config, Default::default()).unwrap();
+            assert_eq!(outside.lines.len(), outside_lines, "ratio {ratio} outside");
+            let inside = measure_paragraph(&paragraph, width, &config, cell).unwrap();
+            assert_eq!(inside.lines.len(), cell_lines, "ratio {ratio} in cell");
+        }
+    }
+
+    #[test]
     fn justified_short_word_acceptance_matches_on_both_measure_paths() {
         let fixture = fixture();
         let (w0, sp) = (1139.0 / 128.0, 569.0 / 128.0);
@@ -650,7 +686,7 @@ mod parity_tests {
             };
             let block = block_in(&paragraph, width).unwrap();
             assert_eq!(
-                compat_in(&config.compat, &block)
+                compat_in(&config.compat, &block, false)
                     .unwrap()
                     .space_shrink_limit,
                 Some(limit)
@@ -710,7 +746,7 @@ mod parity_tests {
                 };
                 let block = block_in(&paragraph, width).unwrap();
                 assert_eq!(
-                    compat_in(&config.compat, &block)
+                    compat_in(&config.compat, &block, false)
                         .unwrap()
                         .space_shrink_limit,
                     Some(limit),
@@ -773,7 +809,7 @@ mod parity_tests {
             };
             let block = block_in(&paragraph, width).unwrap();
             assert_eq!(
-                compat_in(&config.compat, &block)
+                compat_in(&config.compat, &block, false)
                     .unwrap()
                     .space_shrink_limit,
                 Some(limit),
@@ -808,7 +844,11 @@ mod parity_tests {
                 let paragraph = paragraph(vec![text_run(&format!("e{mark}"))], None);
                 let block = block_in(&paragraph, 1000.0).unwrap();
                 assert_eq!(
-                    crate::docx_space_shrink_limit(&json!({"compatibilityMode": 14}), &block),
+                    crate::docx_space_shrink_limit(
+                        &json!({"compatibilityMode": 14}),
+                        &block,
+                        false
+                    ),
                     0.0,
                     "{mark:?}"
                 );
@@ -829,7 +869,7 @@ mod parity_tests {
                     attrs: None,
                 };
                 assert_eq!(
-                    crate::docx_space_shrink_limit(&compat, &block),
+                    crate::docx_space_shrink_limit(&compat, &block, false),
                     if kind == "lineBreak" || rtl {
                         0.25
                     } else {
@@ -839,12 +879,12 @@ mod parity_tests {
                 );
                 block.runs.push(run_in(&text_run("Latin")).unwrap());
                 assert_eq!(
-                    crate::docx_space_shrink_limit(&compat, &block),
+                    crate::docx_space_shrink_limit(&compat, &block, false),
                     0.0,
                     "Latin with {kind}, rtl {rtl}"
                 );
                 block.runs.last_mut().unwrap().rtl = true;
-                assert_eq!(crate::docx_space_shrink_limit(&compat, &block), 0.25);
+                assert_eq!(crate::docx_space_shrink_limit(&compat, &block, false), 0.25);
             }
         }
     }

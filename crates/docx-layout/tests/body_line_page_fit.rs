@@ -485,7 +485,9 @@ fn comment_highlights_require_full_pitch_above_footnotes() {
 }
 
 #[test]
-fn tracked_insertions_and_deletions_require_full_pitch_above_footnotes() {
+fn tracked_insertions_and_deletions_keep_font_box_fit_above_footnotes() {
+    // Word fits a tracked line by its font box: the insertion underline
+    // and deletion strike bound below the baseline like authored rules.
     for mark in ["isInsertion", "isDeletion"] {
         for mut run in [
             json!({"kind": "text", "text": "x"}),
@@ -498,19 +500,78 @@ fn tracked_insertions_and_deletions_require_full_pitch_above_footnotes() {
                 json!({"spacing": {"line": 3, "lineUnit": "multiplier", "lineRule": "auto"}}),
             );
             target["block"]["runs"] = json!([run]);
-            assert_full_pitch_fit_above_footnotes(target);
+            let mut value = footnote_boundary_input(target);
+            let result = docx_layout::compute_layout_input(&mut value).unwrap();
+            assert_eq!(slices(&result, "text"), vec![(0, 0, 1)], "{mark}");
         }
     }
 }
 
 #[test]
-fn paragraph_revision_marks_require_full_pitch_above_footnotes() {
+fn revision_rules_do_not_extend_the_page_bottom_fit() {
+    // The font box ends exactly at the body bottom; a revision underline
+    // painted below the descent does not push the line over, while an
+    // authored underline still bounds the fit.
+    let spacing = json!({"line": 1.15, "lineUnit": "multiplier", "lineRule": "auto"});
+    let mut targets = Vec::new();
+    for run in [
+        json!({"kind": "text", "text": "x", "fontSize": 12, "isInsertion": true}),
+        json!({"kind": "text", "text": "x", "fontSize": 12, "underline": true}),
+    ] {
+        let mut target = paragraph(
+            "text",
+            1,
+            23.0,
+            16.0,
+            2.0,
+            json!({"widowControl": false, "spacing": spacing}),
+        );
+        target["block"]["runs"] = json!([run]);
+        targets.push(target);
+    }
+    for attrs in [
+        json!({"widowControl": false, "spacing": spacing, "defaultFontSize": 12,
+            "pPrIns": {"revisionId": 1, "author": "Reviewer", "date": "2026-01-01"}}),
+        json!({"widowControl": false, "spacing": spacing, "defaultFontSize": 12,
+            "listMarker": "2.", "listMarkerFontSize": 12, "listMarkerRevision": "ins"}),
+    ] {
+        targets.push(paragraph("text", 1, 23.0, 16.0, 2.0, attrs));
+    }
+    for (index, target) in targets.into_iter().enumerate() {
+        let result = layout(vec![prefix(82.0), target], 100.0);
+        let page = usize::from(index == 1);
+        assert_eq!(slices(&result, "text"), vec![(page, 0, 1)], "case {index}");
+    }
+}
+
+#[test]
+fn paragraph_revision_marks_keep_font_box_fit_above_footnotes() {
     for mark in ["pPrIns", "pPrDel"] {
         let mut attrs = json!({
             "spacing": {"line": 3, "lineUnit": "multiplier", "lineRule": "auto"},
         });
         attrs[mark] = json!({"revisionId": 1, "author": "Reviewer", "date": "2026-01-01"});
-        assert_full_pitch_fit_above_footnotes(text(1, 60.0, attrs));
+        let mut value = footnote_boundary_input(text(1, 60.0, attrs));
+        let result = docx_layout::compute_layout_input(&mut value).unwrap();
+        assert_eq!(slices(&result, "text"), vec![(0, 0, 1)], "{mark}");
+    }
+}
+
+#[test]
+fn list_markers_no_larger_than_the_text_keep_font_box_fit() {
+    for (marker_size, page) in [(12, 0), (24, 1)] {
+        let target = text(
+            1,
+            60.0,
+            json!({
+                "spacing": {"line": 3, "lineUnit": "multiplier", "lineRule": "auto"},
+                "listMarker": "2.", "listMarkerFontSize": marker_size,
+                "defaultFontSize": 12, "listMarkerRevision": "ins",
+            }),
+        );
+        let mut value = footnote_boundary_input(target);
+        let result = docx_layout::compute_layout_input(&mut value).unwrap();
+        assert_eq!(slices(&result, "text"), vec![(page, 0, 1)], "{marker_size}");
     }
 }
 

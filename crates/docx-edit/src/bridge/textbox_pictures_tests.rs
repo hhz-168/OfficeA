@@ -1234,9 +1234,12 @@ fn cell_text_box_before_lowered_inline_box_keeps_the_cell_stack_origin() {
     let (table, _) = cell_anchor_table(&layout);
     assert_eq!(
         shape["x"].as_f64(),
-        Some(table["x"].as_f64().unwrap() + 160.0)
+        Some(table["x"].as_f64().unwrap() + 160.0 + 96.0)
     );
-    assert_eq!(shape["y"].as_f64(), table["y"].as_f64());
+    assert_eq!(
+        shape["y"].as_f64(),
+        Some(table["y"].as_f64().unwrap() + 4.0 + 16.0)
+    );
 }
 
 #[test]

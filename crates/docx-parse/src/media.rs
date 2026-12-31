@@ -319,6 +319,7 @@ struct ScannedPart {
     image: bool,
     transcode: bool,
     metafile: bool,
+    mime_type: &'static str,
 }
 
 impl MediaScan {
@@ -337,6 +338,7 @@ impl MediaScan {
                 Err(_) if metafile_transcode(&[], mime_type) => Vec::new(),
                 Err(error) => return Err(error),
             };
+            let mime_type = part_mime_type(path, &prefix);
             let metafile = metafile_transcode(&prefix, mime_type);
             let image = is_image(&prefix) || metafile;
             let transcode = transcodes(&prefix, mime_type);
@@ -353,6 +355,7 @@ impl MediaScan {
                 image,
                 transcode,
                 metafile,
+                mime_type,
             });
         }
         Ok(Self {
@@ -387,7 +390,7 @@ impl MediaScan {
             .parts
             .into_iter()
             .map(|part| {
-                let mime_type = media_mime_type(&part.path);
+                let mime_type = part.mime_type;
                 let data = if part.metafile {
                     match package.read(part.position) {
                         Ok(data) => Some(data),
@@ -459,7 +462,40 @@ fn is_image(prefix: &[u8]) -> bool {
 }
 
 fn is_media_path(path: &str) -> bool {
-    path.to_ascii_lowercase().starts_with("word/media/")
+    let path = path.to_ascii_lowercase();
+    path.starts_with("media/") || path.contains("/media/")
+}
+
+/// The image type a part's leading bytes declare, for parts whose name
+/// carries no usable extension (`.bin` pictures at the package root).
+fn sniffed_mime_type(prefix: &[u8]) -> Option<&'static str> {
+    if prefix.starts_with(b"\x89PNG\r\n\x1a\n") {
+        Some("image/png")
+    } else if prefix.starts_with(&[0xff, 0xd8, 0xff]) {
+        Some("image/jpeg")
+    } else if prefix.starts_with(b"GIF8") {
+        Some("image/gif")
+    } else if prefix.starts_with(b"BM") {
+        Some("image/bmp")
+    } else if prefix.starts_with(b"RIFF") && prefix.get(8..12) == Some(b"WEBP") {
+        Some("image/webp")
+    } else if matches!(
+        prefix.first_chunk::<4>(),
+        Some(b"II\x2a\x00" | b"MM\x00\x2a")
+    ) {
+        Some("image/tiff")
+    } else {
+        None
+    }
+}
+
+fn part_mime_type(path: &str, prefix: &[u8]) -> &'static str {
+    let by_name = media_mime_type(path);
+    if by_name == "application/octet-stream" {
+        sniffed_mime_type(prefix).unwrap_or(by_name)
+    } else {
+        by_name
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -499,7 +535,7 @@ pub fn build_media_map_with_warnings(parts: &[(String, Vec<u8>)]) -> (MediaMap, 
         }
         let filename = path.rsplit('/').next().unwrap_or(path).to_owned();
         let (data, mime_type, warning) =
-            display_form(data, media_mime_type(path), path, &mut budget);
+            display_form(data, part_mime_type(path, data), path, &mut budget);
         warnings.extend(warning);
         let mime_type = mime_type.to_owned();
         let base64 = base64::engine::general_purpose::STANDARD.encode(&data);
@@ -909,6 +945,26 @@ mod tests {
             &media["word/media/a.png"],
             &media["media/a.png"]
         ));
+    }
+
+    #[test]
+    fn root_media_bin_parts_resolve_by_sniffed_type() {
+        let png = b"\x89PNG\r\n\x1a\nrest".to_vec();
+        let parts = vec![("media/image.bin".to_owned(), png)];
+        let media = build_media_map(&parts);
+        assert_eq!(media["media/image.bin"].mime_type, "image/png");
+        let relationships = RelationshipMap::from([(
+            "rId1".into(),
+            Relationship {
+                id: "rId1".into(),
+                relationship_type: "image".into(),
+                target: "/media/image.bin".into(),
+                target_mode: None,
+            },
+        )]);
+        let resolved = resolve_image_data("rId1", Some(&relationships), Some(&media));
+        assert_eq!(resolved.mime_type.as_deref(), Some("image/png"));
+        assert!(resolved.src.unwrap().starts_with("data:image/png;base64,"));
     }
 
     #[cfg(any(feature = "metafile", feature = "tiff"))]

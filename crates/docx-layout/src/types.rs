@@ -769,6 +769,23 @@ pub struct ParagraphAttrs {
     /// refinement. Absent is the OOXML default (on).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub kinsoku: Option<bool>,
+    /// Effective `w:suppressAutoHyphens`, resolved through docDefaults, the
+    /// paragraph style and direct formatting. `Some(true)` opts out of
+    /// automatic hyphenation.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub suppress_auto_hyphens: Option<bool>,
+    /// Document `w:autoHyphenation`, stamped on every paragraph.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub auto_hyphenation: Option<bool>,
+    /// Document `w:hyphenationZone` in twips, stamped on every paragraph.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub hyphenation_zone_twips: Option<f64>,
+    /// Document `w:consecutiveHyphenLimit`, stamped on every paragraph.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub consecutive_hyphen_limit: Option<u32>,
+    /// Document `w:doNotHyphenateCaps`, stamped on every paragraph.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub do_not_hyphenate_caps: Option<bool>,
     /// Section grid pitch in px (`w:docGrid w:linePitch`), set by the
     /// section-grid resolve pass for the paragraph's section and already
     /// gated to an activating grid type. `None` disables snapping.
@@ -2160,6 +2177,10 @@ pub struct TypesetRow {
     /// [`ooxml_text::pack_glyph_runs`] packs them.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub glyph_runs: Option<String>,
+    /// Advance of the synthetic hyphen ending the line, included in `width`;
+    /// the word resumes at `tail_char` on the next line.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hyphen_advance: Option<f64>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]

@@ -28,7 +28,7 @@ const BULLET_TEXTS: [&str; 3] = ["\u{f0b7}", "o", "\u{f0a7}"];
 const NUMBER_FORMATS: [&str; 3] = ["decimal", "lowerLetter", "lowerRoman"];
 
 /// The list attributes a paragraph joining a source list takes from its neighbour.
-const SOURCE_LIST_KEYS: [&str; 14] = [
+const SOURCE_LIST_KEYS: [&str; 15] = [
     "numPr",
     "listIsBullet",
     "listNumFmt",
@@ -43,6 +43,7 @@ const SOURCE_LIST_KEYS: [&str; 14] = [
     "listMarkerFontFamily",
     "listMarkerFontSize",
     "listMarkerSuffix",
+    "listMarkerJustification",
 ];
 
 /// The kind of list the editor creates.

@@ -1101,8 +1101,11 @@ pub fn measure_paragraph_json_resident(input: &str) -> Result<String, String> {
     let mut input: ooxml_text::measure::MeasureInput =
         serde_json::from_str(input).map_err(|error| format!("invalid: parse: {error}"))?;
     apply_word_features(&mut input.block, &envelope["block"]);
-    input.compat.space_shrink_limit =
-        Some(docx_space_shrink_limit(&envelope["compat"], &input.block));
+    input.compat.space_shrink_limit = Some(docx_space_shrink_limit(
+        &envelope["compat"],
+        &input.block,
+        false,
+    ));
     let extent = with_measure_fonts(|store| {
         ooxml_text::measure::measure_paragraph(&store.borrow(), &input)
             .map_err(|error| error.to_string())
@@ -1125,6 +1128,7 @@ fn apply_word_features(block: &mut ooxml_text::measure::BlockIn, source: &serde_
 pub(crate) fn docx_space_shrink_limit(
     compat: &serde_json::Value,
     block: &ooxml_text::measure::BlockIn,
+    in_table_cell: bool,
 ) -> f32 {
     let attrs = block.attrs.as_ref();
     let runs = &block.runs;
@@ -1165,10 +1169,14 @@ pub(crate) fn docx_space_shrink_limit(
                     || ('\u{fe20}'..='\u{fe2f}').contains(&ch)
             })
     });
-    if !measured_latin || compat["compatibilityMode"].as_u64().unwrap_or(12) >= 15 {
+    if !measured_latin {
         0.25
-    } else {
+    } else if compat["compatibilityMode"].as_u64().unwrap_or(12) < 15 {
         0.0
+    } else if in_table_cell {
+        0.16
+    } else {
+        0.25
     }
 }
 

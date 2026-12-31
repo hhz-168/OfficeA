@@ -693,6 +693,10 @@ export interface YrsRenderEnv {
   fontTheme?: Theme;
   /** The document default tab stop in twips. */
   defaultTabStopTwips?: number | null;
+  autoHyphenation?: boolean | null;
+  hyphenationZoneTwips?: number | null;
+  consecutiveHyphenLimit?: number | null;
+  doNotHyphenateCaps?: boolean | null;
   /** Current page content height in CSS px, for proportional drawing constraints. */
   pageContentHeight?: number | null;
   /** yrs revision/paragraph id → dense numeric layout id (list markers, revisions). */

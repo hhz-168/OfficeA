@@ -611,7 +611,40 @@ pub fn apply_section_geometry_to_blocks<T>(
         if section.columns.is_some() {
             section_break.columns.clone_from(&section.columns);
         }
+        // Facing pages: an odd/even start whose numbering restarts aligns
+        // the restart's parity with the physical sheet, so it paginates
+        // like a next-page start carrying a parity restart.
+        if section_index > 0
+            && section.page_number_start().is_some()
+            && section
+                .even_and_odd_headers
+                .unwrap_or(regions.even_and_odd_headers)
+            && matches!(
+                section_break.break_type,
+                Some(
+                    crate::types::SectionBreakType::OddPage
+                        | crate::types::SectionBreakType::EvenPage
+                )
+            )
+        {
+            section_break.break_type = Some(crate::types::SectionBreakType::NextPage);
+        }
         section_index += 1;
+    }
+    if regions.sections.len() > 1
+        && let Some(last) = regions.sections.last()
+        && last.page_number_start().is_some()
+        && last
+            .even_and_odd_headers
+            .unwrap_or(regions.even_and_odd_headers)
+        && matches!(
+            options.body_break_type,
+            Some(
+                crate::types::SectionBreakType::OddPage | crate::types::SectionBreakType::EvenPage
+            )
+        )
+    {
+        options.body_break_type = Some(crate::types::SectionBreakType::NextPage);
     }
 }
 
@@ -1523,13 +1556,22 @@ mod tests {
 
     #[test]
     fn authored_odd_page_uses_the_incoming_restart() {
-        for headers in [false, true] {
-            let layout = restart_parity_layout(headers, Some(1), 1, Some("oddPage"));
-            assert_eq!(layout.pages.len(), 2, "headers={headers}");
-            assert_eq!(layout.pages[1].section_page_number, Some(1));
-            assert_eq!(layout.pages[1].parity_filler, None);
-            assert!(!layout.pages[1].fragments.is_empty());
-        }
+        let layout = restart_parity_layout(false, Some(1), 1, Some("oddPage"));
+        assert_eq!(layout.pages.len(), 2);
+        assert_eq!(layout.pages[1].section_page_number, Some(1));
+        assert_eq!(layout.pages[1].parity_filler, None);
+        assert!(!layout.pages[1].fragments.is_empty());
+    }
+
+    #[test]
+    fn authored_odd_page_restart_aligns_facing_pages() {
+        let layout = restart_parity_layout(true, Some(1), 1, Some("oddPage"));
+        assert_eq!(layout.pages.len(), 3);
+        assert_eq!(layout.pages[1].parity_filler, Some(true));
+        assert!(layout.pages[1].fragments.is_empty());
+        assert_eq!(layout.pages[2].section_page_number, Some(1));
+        assert_eq!(layout.pages[2].parity_filler, None);
+        assert!(!layout.pages[2].fragments.is_empty());
     }
 
     #[test]
@@ -1545,13 +1587,22 @@ mod tests {
 
     #[test]
     fn authored_even_page_uses_restart_instead_of_physical_parity() {
-        for headers in [false, true] {
-            let layout = restart_parity_layout(headers, Some(2), 2, Some("evenPage"));
-            assert_eq!(layout.pages.len(), 3, "headers={headers}");
-            assert_eq!(layout.pages[2].section_page_number, Some(2));
-            assert_eq!(layout.pages[2].parity_filler, None);
-            assert!(!layout.pages[2].fragments.is_empty());
-        }
+        let layout = restart_parity_layout(false, Some(2), 2, Some("evenPage"));
+        assert_eq!(layout.pages.len(), 3);
+        assert_eq!(layout.pages[2].section_page_number, Some(2));
+        assert_eq!(layout.pages[2].parity_filler, None);
+        assert!(!layout.pages[2].fragments.is_empty());
+    }
+
+    #[test]
+    fn authored_even_page_restart_aligns_facing_pages() {
+        let layout = restart_parity_layout(true, Some(2), 2, Some("evenPage"));
+        assert_eq!(layout.pages.len(), 4);
+        assert_eq!(layout.pages[2].parity_filler, Some(true));
+        assert!(layout.pages[2].fragments.is_empty());
+        assert_eq!(layout.pages[3].section_page_number, Some(2));
+        assert_eq!(layout.pages[3].parity_filler, None);
+        assert!(!layout.pages[3].fragments.is_empty());
     }
 
     #[test]
@@ -1564,9 +1615,11 @@ mod tests {
                     regions.sections[1].title_pg = title_pg;
                     let mut layout = crate::compute_layout_input(&mut input).unwrap();
                     apply_document_regions(&mut layout, &regions);
-                    assert_eq!(layout.pages.len(), preceding + 1);
-                    let first = &layout.pages[preceding];
-                    assert_eq!(first.number as usize, preceding + 1);
+                    // Facing pages align the rounded restart with the sheet.
+                    let filler = usize::from(headers && preceding == 2);
+                    assert_eq!(layout.pages.len(), preceding + 1 + filler);
+                    let first = &layout.pages[preceding + filler];
+                    assert_eq!(first.number as usize, preceding + 1 + filler);
                     assert_eq!(first.section_page_number, Some(2));
                     assert_eq!(first.page_label.as_deref(), Some("2"));
                     assert_eq!(first.section_page_index, Some(0));
@@ -1679,6 +1732,10 @@ mod tests {
             (true, Some(2), 2, None, 4),
             (true, Some(1), 1, Some("nextPage"), 3),
             (true, Some(1), 2, Some("nextPage"), 3),
+            (true, Some(1), 1, Some("oddPage"), 3),
+            (true, Some(1), 2, Some("oddPage"), 3),
+            (true, Some(2), 1, Some("evenPage"), 2),
+            (true, Some(2), 2, Some("evenPage"), 4),
             (false, None, 1, Some("oddPage"), 3),
             (false, None, 2, Some("oddPage"), 3),
             (false, None, 1, Some("evenPage"), 2),

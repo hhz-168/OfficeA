@@ -387,10 +387,28 @@ pub(crate) fn paragraph_can_split(block: &ParagraphBlock, measure: &ParagraphExt
     measure.lines.len() > 1 && !paragraph_is_unbreakable(block, measure)
 }
 
+/// Whether a two-line keepNext follower may split one-and-one: Word binds the
+/// heading to the follower's first line and lets widow/orphan control yield,
+/// unless `w:keepLines` holds the follower whole or the follower carries
+/// spacing before, in which case heading and follower move together.
+pub(crate) fn paragraph_relaxes_widow_for_keep_follower(
+    block: &ParagraphBlock,
+    measure: &ParagraphExtent,
+) -> bool {
+    measure.lines.len() == WIDOW_CONTROL_MIN_LINES
+        && paragraph_widow_control(block, measure)
+        && get_spacing_before(block) <= 0.0
+        && !block
+            .attrs
+            .as_ref()
+            .and_then(|attrs| attrs.keep_lines)
+            .unwrap_or(false)
+}
+
 /// Height (px) of the shortest leading slice a paragraph may legally place:
 /// every line when it refuses to split, two under widow/orphan control, else
-/// one. Placement and the keepNext witness both read this so they cannot
-/// disagree about how much of a follower must come along.
+/// one. The keepNext witness reads the follower variant below, which relaxes
+/// a two-line follower to its first line.
 pub fn paragraph_min_leading_slice(block: &ParagraphBlock, measure: &ParagraphExtent) -> f64 {
     slice_fit_height(block, &measure.lines[..minimum_slice_lines(block, measure)])
 }
@@ -407,6 +425,27 @@ fn minimum_slice_lines(block: &ParagraphBlock, measure: &ParagraphExtent) -> usi
 
 fn leading_slice_tail(block: &ParagraphBlock, measure: &ParagraphExtent) -> f64 {
     measure.lines[..minimum_slice_lines(block, measure)]
+        .last()
+        .map_or(0.0, |line| trailing_leading(block, line))
+}
+
+fn follower_slice_lines(block: &ParagraphBlock, measure: &ParagraphExtent) -> usize {
+    if paragraph_relaxes_widow_for_keep_follower(block, measure) {
+        1
+    } else {
+        minimum_slice_lines(block, measure)
+    }
+}
+
+fn follower_leading_slice(block: &ParagraphBlock, measure: &ParagraphExtent) -> f64 {
+    slice_fit_height(
+        block,
+        &measure.lines[..follower_slice_lines(block, measure)],
+    )
+}
+
+fn follower_slice_tail(block: &ParagraphBlock, measure: &ParagraphExtent) -> f64 {
+    measure.lines[..follower_slice_lines(block, measure)]
         .last()
         .map_or(0.0, |line| trailing_leading(block, line))
 }
@@ -542,7 +581,7 @@ fn follower_contribution(
     let witness = match follower.map(|mb| &mb.measure) {
         Some(BlockExtent::Paragraph(p)) if !p.lines.is_empty() => {
             match follower.map(|mb| &mb.block) {
-                Some(LayoutBlock::Paragraph(block)) => paragraph_min_leading_slice(block, p),
+                Some(LayoutBlock::Paragraph(block)) => follower_leading_slice(block, p),
                 _ => p.lines[0].line_height,
             }
         }
@@ -559,7 +598,7 @@ fn follower_contribution(
     match follower.map(|mb| &mb.block) {
         Some(LayoutBlock::Paragraph(block)) => {
             let tail = match follower.map(|mb| &mb.measure) {
-                Some(BlockExtent::Paragraph(measure)) => leading_slice_tail(block, measure),
+                Some(BlockExtent::Paragraph(measure)) => follower_slice_tail(block, measure),
                 _ => 0.0,
             };
             Some((get_spacing_before(block).max(owed) + witness, tail))
@@ -1028,5 +1067,44 @@ mod tests {
 
         let group_height = measure_keep_with_next_group(group, &measured);
         assert!((group_height - 72.3334).abs() < 1e-3, "{group_height}");
+    }
+
+    #[test]
+    fn witnesses_one_line_of_a_two_line_follower_widow_control_holds() {
+        for (keep_lines, spacing_before, expected) in [
+            (false, 0.0, 72.3334),
+            (true, 0.0, 89.2001),
+            (false, 10.6667, 99.8668),
+        ] {
+            let blocks = vec![
+                make_heading_with_space_before(18.6667),
+                paragraph(
+                    vec![text_run("Follower")],
+                    Some(ParagraphAttrs {
+                        keep_lines: keep_lines.then_some(true),
+                        spacing: (spacing_before > 0.0).then_some(ParagraphSpacing {
+                            before: Some(spacing_before),
+                            ..Default::default()
+                        }),
+                        ..Default::default()
+                    }),
+                ),
+            ];
+            let measures = vec![
+                make_paragraph_measure(vec![make_line(18.4), make_line(18.4)]),
+                make_paragraph_measure(vec![make_line(16.8667); 2]),
+            ];
+            let measured = to_measured_blocks(blocks, measures);
+            let scan = analyze_keep_with_next(&measured);
+            let group = scan
+                .groups_by_head
+                .get(&0)
+                .expect("group headed at block 0");
+            let group_height = measure_keep_with_next_group(group, &measured);
+            assert!(
+                (group_height - expected).abs() < 1e-3,
+                "keep_lines {keep_lines} spacing_before {spacing_before}: {group_height}"
+            );
+        }
     }
 }

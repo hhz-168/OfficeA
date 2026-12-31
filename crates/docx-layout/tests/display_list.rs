@@ -4360,7 +4360,7 @@ fn section_page_borders_paint_on_their_pages() {
     let border = serde_json::to_value(&dl.pages[0].page_borders).unwrap();
     assert_eq!(border.as_array().map(Vec::len), Some(1));
     let edges = ["x", "y", "w", "h"].map(|key| border[0][key].as_f64());
-    assert_eq!(edges, [Some(32.0), Some(32.0), Some(176.0), Some(56.0)]);
+    assert_eq!(edges, [Some(31.5), Some(31.5), Some(177.0), Some(57.0)]);
 
     input["layout"]["pages"][0]["pageBorders"]["display"] = json!("notFirstPage");
     input["layout"]["pages"][0]["number"] = json!(5);

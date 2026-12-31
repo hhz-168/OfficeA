@@ -198,7 +198,14 @@ export interface DocxHeadlessLayoutOptions {
    * How stories render: hidden text laid out (default `false`) and the default tab stop in
    * twips (default the document's).
    */
-  renderEnvironment?: { showHiddenText?: boolean; defaultTabStopTwips?: number };
+  renderEnvironment?: {
+    showHiddenText?: boolean;
+    defaultTabStopTwips?: number;
+    autoHyphenation?: boolean;
+    hyphenationZoneTwips?: number;
+    consecutiveHyphenLimit?: number;
+    doNotHyphenateCaps?: boolean;
+  };
   /** Word layout compatibility options; default the document's settings. */
   compatibility?: { noLeading?: boolean; doNotExpandShiftReturn?: boolean };
 }

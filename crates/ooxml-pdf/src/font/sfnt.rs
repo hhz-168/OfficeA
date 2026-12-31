@@ -159,8 +159,47 @@ impl<'a> Face<'a> {
         Some((f64::from(advance) * 1000.0 / f64::from(self.upem)).round() as i32)
     }
 
+    /// Weight class in hundreds, from `OS/2` or the bold style bits.
+    pub(super) fn weight_class(&self) -> u16 {
+        let os2 = self.table(b"OS/2").unwrap_or_default();
+        match u16_at(os2, 4) {
+            Some(weight) if weight > 0 => ((weight + 50) / 100 * 100).clamp(100, 900),
+            _ if self.bold_style() => 700,
+            _ => 400,
+        }
+    }
+
+    /// Whether the face declares italic or oblique styling.
+    pub(super) fn italic_style(&self) -> bool {
+        let os2 = self.table(b"OS/2").unwrap_or_default();
+        let head = self.table(b"head").unwrap_or_default();
+        u16_at(os2, 62).is_some_and(|selection| selection & 0x0001 != 0)
+            || u16_at(head, 44).is_some_and(|style| style & 2 != 0)
+    }
+
+    fn bold_style(&self) -> bool {
+        let os2 = self.table(b"OS/2").unwrap_or_default();
+        let head = self.table(b"head").unwrap_or_default();
+        u16_at(os2, 62).is_some_and(|selection| selection & 0x0020 != 0)
+            || u16_at(head, 44).is_some_and(|style| style & 1 != 0)
+    }
+
     /// Returns the PDF-compatible PostScript name, when supplied by the face.
+    ///
+    /// Faces instanced from a variable font without a name-table update keep
+    /// the default instance's name (a wght=400 Montserrat still calls itself
+    /// Montserrat-Thin), so the style part is aligned with `OS/2`.
     pub(super) fn name(&self) -> Option<String> {
+        let raw = self.raw_name()?;
+        Some(correct_ps_name(
+            &raw,
+            self.weight_class(),
+            self.italic_style(),
+        ))
+    }
+
+    /// Returns the PostScript name exactly as the face supplies it.
+    pub(super) fn raw_name(&self) -> Option<String> {
         let name = self.table(b"name")?;
         let count = usize::from(u16_at(name, 2)?);
         let strings = name.get(usize::from(u16_at(name, 4)?)..)?;
@@ -204,6 +243,117 @@ impl<'a> Face<'a> {
             String::from_utf8(ascii).ok()
         })
     }
+}
+
+const WEIGHT_WORDS: &[(&str, u16)] = &[
+    ("thin", 100),
+    ("hairline", 100),
+    ("extralight", 200),
+    ("ultralight", 200),
+    ("light", 300),
+    ("regular", 400),
+    ("roman", 400),
+    ("normal", 400),
+    ("book", 400),
+    ("medium", 500),
+    ("semibold", 600),
+    ("demibold", 600),
+    ("bold", 700),
+    ("extrabold", 800),
+    ("ultrabold", 800),
+    ("black", 900),
+    ("heavy", 900),
+];
+
+/// The canonical style word for a weight class in hundreds.
+pub(super) fn weight_word(weight: u16) -> &'static str {
+    match weight {
+        100 => "Thin",
+        200 => "ExtraLight",
+        300 => "Light",
+        500 => "Medium",
+        600 => "SemiBold",
+        700 => "Bold",
+        800 => "ExtraBold",
+        900 => "Black",
+        _ => "Regular",
+    }
+}
+
+/// Aligns a PostScript name's style part with the face's weight and slant.
+pub(super) fn correct_ps_name(raw: &str, weight: u16, italic: bool) -> String {
+    let (family, style) = match raw.rsplit_once('-') {
+        Some((family, style)) if !family.is_empty() && !style.is_empty() => (family, style),
+        _ => (raw, ""),
+    };
+    let lower = style.to_lowercase();
+    let (stem, slant) = ["italic", "oblique"]
+        .iter()
+        .find_map(|word| lower.strip_suffix(word).map(|stem| (stem, *word)))
+        .unwrap_or((lower.as_str(), ""));
+    let stem = &style[..stem.len()];
+    let found = WEIGHT_WORDS
+        .iter()
+        .filter(|(word, _)| stem.to_lowercase().ends_with(word))
+        .max_by_key(|(word, _)| word.len());
+    if found.is_none() && !stem.is_empty() && !stem.chars().any(|ch| ch.is_ascii_digit()) {
+        return raw.to_owned();
+    }
+    let slant = if slant.is_empty() && italic {
+        "Italic"
+    } else if slant == "oblique" {
+        "Oblique"
+    } else if slant == "italic" {
+        "Italic"
+    } else {
+        ""
+    };
+    let style = match found {
+        Some((word, class)) if *class == weight => {
+            let prefix = &stem[..stem.len() - word.len()];
+            format!("{prefix}{}{slant}", &stem[stem.len() - word.len()..])
+        }
+        Some((word, _)) => {
+            let prefix = &stem[..stem.len() - word.len()];
+            format!("{prefix}{}{slant}", weight_word(weight))
+        }
+        None if weight == 400 => format!("{stem}{slant}"),
+        None => format!("{stem}{}{slant}", weight_word(weight)),
+    };
+    if style.is_empty() {
+        family.to_owned()
+    } else {
+        format!("{family}-{style}")
+    }
+}
+
+/// Aligns a spaced style string (name IDs 2, 4, 17) with weight and slant.
+pub(super) fn correct_style_text(raw: &str, weight: u16, italic: bool) -> String {
+    let mut words: Vec<String> = raw.split_whitespace().map(str::to_owned).collect();
+    let slant_at = words.iter().position(|word| {
+        word.eq_ignore_ascii_case("italic") || word.eq_ignore_ascii_case("oblique")
+    });
+    let found = words.iter().enumerate().find_map(|(index, word)| {
+        WEIGHT_WORDS
+            .iter()
+            .find(|(known, _)| word.eq_ignore_ascii_case(known))
+            .map(|(_, class)| (index, *class))
+    });
+    match found {
+        Some((index, class)) if class != weight => {
+            words[index] = weight_word(weight).to_owned();
+        }
+        Some(_) => {}
+        None if weight != 400 => {
+            let at = slant_at.unwrap_or(words.len());
+            words.insert(at, weight_word(weight).to_owned());
+        }
+        None => {}
+    }
+    if italic && slant_at.is_none() {
+        words.push("Italic".to_owned());
+    }
+    words.join(" ")
 }
 
 /// Reads a fixed-width field without trusting its offset.

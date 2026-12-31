@@ -168,6 +168,17 @@ fn render_environment(package: &Value) -> Value {
         "defaultTabStopTwips".into(),
         package["settings"]["defaultTabStop"].clone(),
     );
+    for (env_key, settings_key) in [
+        ("autoHyphenation", "autoHyphenation"),
+        ("hyphenationZoneTwips", "hyphenationZone"),
+        ("consecutiveHyphenLimit", "consecutiveHyphenLimit"),
+        ("doNotHyphenateCaps", "doNotHyphenateCaps"),
+    ] {
+        let value = &package["settings"][settings_key];
+        if !value.is_null() {
+            env.insert(env_key.into(), value.clone());
+        }
+    }
     env.insert("numericIds".into(), json!({}));
     env.insert("showHiddenText".into(), json!(false));
     let mut toc_ids = Vec::new();

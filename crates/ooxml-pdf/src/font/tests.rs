@@ -767,6 +767,66 @@ fn postscript_name_skips_long_and_invalid_records() {
 }
 
 #[test]
+fn stale_instance_name_is_aligned_with_os2_weight() {
+    for (weight, ps, subfamily) in [
+        (400u16, "Montserrat-Regular", "Regular"),
+        (700, "Montserrat-Bold", "Bold"),
+    ] {
+        let mut tables = synthetic_tables(false);
+        let mut os2 = vec![0; 96];
+        os2[1] = 4;
+        os2[4..6].copy_from_slice(&weight.to_be_bytes());
+        os2[62..64].copy_from_slice(&0x00c0u16.to_be_bytes());
+        tables.insert(*b"OS/2", os2);
+        let utf16 = |text: &str| {
+            text.encode_utf16()
+                .flat_map(u16::to_be_bytes)
+                .collect::<Vec<_>>()
+        };
+        let strings = [
+            utf16("Regular"),
+            utf16("Montserrat Thin"),
+            utf16("Montserrat-Thin"),
+            utf16("Thin"),
+        ];
+        let mut data = Vec::new();
+        let mut records = Vec::new();
+        for (id, bytes) in [2, 4, 6, 17].into_iter().zip(&strings) {
+            records.push((3, id, data.len() as u16, bytes.len() as u16));
+            data.extend_from_slice(bytes);
+        }
+        tables.insert(*b"name", name_table(records, &data));
+        let font = assemble_font(*b"\0\x01\0\0", tables);
+        let face = Face::parse(&font, FontId(0)).unwrap();
+        assert_eq!(face.raw_name().as_deref(), Some("Montserrat-Thin"));
+        assert_eq!(face.name().as_deref(), Some(ps));
+        let subset = Font {
+            data: subset::truetype(&face, [1]).unwrap().into(),
+            ..font
+        };
+        let subset = Face::parse(&subset, FontId(0)).unwrap();
+        assert_eq!(subset.name().as_deref(), Some(ps));
+        let name = subset.table(b"name").unwrap();
+        let text = String::from_utf16(
+            &name
+                .as_chunks::<2>()
+                .0
+                .iter()
+                .map(|pair| u16::from_be_bytes(*pair))
+                .collect::<Vec<_>>(),
+        )
+        .unwrap();
+        assert!(text.contains(subfamily), "{text:?}");
+        assert!(!text.contains("Thin"), "{text:?}");
+        let selection = word(subset.table(b"OS/2").unwrap(), 62);
+        assert_eq!(
+            selection & 0x0060,
+            if weight >= 700 { 0x0020 } else { 0x0040 }
+        );
+    }
+}
+
+#[test]
 fn variable_collection_font_warns_once_and_keeps_default_outlines() {
     let mut tables = synthetic_tables(false);
     tables.insert(

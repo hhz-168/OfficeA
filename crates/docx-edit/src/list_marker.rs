@@ -130,6 +130,14 @@ impl ListState {
         (legacy.legacy == Some(true)).then(|| legacy.legacy_indent.unwrap_or(0.0))
     }
 
+    /// The `w:lvlJc` of the level the paragraph with `values` is on.
+    pub(crate) fn level_justification(&self, values: &BTreeMap<String, Any>) -> Option<String> {
+        numbered_level(values)
+            .and_then(|(num_id, level)| self.numbering.as_ref()?.get_level(num_id, level))
+            .and_then(|level| level.lvl_jc)
+            .filter(|value| matches!(value.as_str(), "center" | "right"))
+    }
+
     pub(crate) fn first_picture_bullet(&self) -> Option<&docx_parse::numbering::PictureBulletSize> {
         self.numbering
             .as_ref()?

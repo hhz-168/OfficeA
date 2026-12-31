@@ -139,6 +139,9 @@ pub(crate) fn numbering_properties<'a>(
             if let Some(suffix) = rendering.marker_suffix {
                 values.insert("listMarkerSuffix".into(), suffix.into());
             }
+            if let Some(justification) = rendering.marker_justification {
+                values.insert("listMarkerJustification".into(), justification.into());
+            }
         }
         values.insert("numPr".into(), num_pr);
     }

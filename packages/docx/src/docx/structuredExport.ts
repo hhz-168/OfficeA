@@ -105,6 +105,10 @@ export function renderEnvironment(
     themeColors,
     defaultTabStopTwips:
       overrides?.defaultTabStopTwips ?? document.package.settings?.defaultTabStop ?? null,
+    autoHyphenation: document.package.settings?.autoHyphenation ?? null,
+    hyphenationZoneTwips: document.package.settings?.hyphenationZone ?? null,
+    consecutiveHyphenLimit: document.package.settings?.consecutiveHyphenLimit ?? null,
+    doNotHyphenateCaps: document.package.settings?.doNotHyphenateCaps ?? null,
     numericIds: {},
     showHiddenText: overrides?.showHiddenText ?? false,
   };

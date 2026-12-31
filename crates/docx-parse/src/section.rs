@@ -54,6 +54,9 @@ pub struct PageBorders {
     pub offset_from: Option<String>,
     #[serde(rename = "zOrder", skip_serializing_if = "Option::is_none")]
     pub z_order: Option<String>,
+    /// The border a tracked section change deleted; markup views still paint it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub deleted: Option<bool>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -238,7 +241,12 @@ pub fn parse_section_properties(element: Option<&XmlElement>) -> SectionProperti
                 chapter_style: numeric(numbering, "chapStyle"),
                 chapter_separator: numbering.attribute(Some("w"), "chapSep").map(str::to_owned),
             });
-    value.page_borders = parse_page_borders(element.child("w", "pgBorders"));
+    value.page_borders = parse_page_borders(element.child("w", "pgBorders")).or_else(|| {
+        let previous = element.child("w", "sectPrChange")?.child("w", "sectPr")?;
+        let mut borders = parse_page_borders(previous.child("w", "pgBorders"))?;
+        borders.deleted = Some(true);
+        Some(borders)
+    });
     value.background = parse_background(element.child("w", "background"));
     if let Some(properties) = element.child("w", "footnotePr") {
         let parsed = parse_footnote_properties(Some(properties));
@@ -354,6 +362,7 @@ fn parse_page_borders(element: Option<&XmlElement>) -> Option<PageBorders> {
         ),
         offset_from: enum_attribute(element, "offsetFrom", &["page", "text"]),
         z_order: enum_attribute(element, "zOrder", &["front", "back"]),
+        deleted: None,
     })
 }
 
@@ -652,6 +661,40 @@ mod tests {
             crate::serializer::serialize_section_properties(Some(&properties))
                 .contains(r#"<w:cols w:space="708">"#)
         );
+    }
+
+    #[test]
+    fn a_deleted_page_border_comes_from_the_section_change() {
+        let limits = ParseLimits::default();
+        let parse = |xml: &str| {
+            let document = parse_xml(
+                xml.as_bytes(),
+                "word/document.xml",
+                &mut ParseBudget::new(&limits),
+            )
+            .unwrap();
+            parse_section_properties(document.root())
+        };
+        let change = r#"<w:sectPrChange w:id="1" w:author="A" w:date="2026-01-01T00:00:00Z"><w:sectPr><w:pgBorders><w:top w:val="single" w:sz="18" w:space="24" w:color="C00000"/></w:pgBorders></w:sectPr></w:sectPrChange>"#;
+        let deleted = parse(&format!("<w:sectPr>{change}</w:sectPr>"))
+            .page_borders
+            .unwrap();
+        assert_eq!(deleted.deleted, Some(true));
+        let top = deleted.top.unwrap();
+        assert_eq!(top.style, "single");
+        assert_eq!(top.size, Some(18.0));
+        assert_eq!(top.space, Some(24.0));
+        assert_eq!(top.color.unwrap().rgb.as_deref(), Some("C00000"));
+
+        let current = parse(&format!(
+            r#"<w:sectPr><w:pgBorders><w:top w:val="double"/></w:pgBorders>{change}</w:sectPr>"#
+        ))
+        .page_borders
+        .unwrap();
+        assert_eq!(current.deleted, None);
+        assert_eq!(current.top.unwrap().style, "double");
+
+        assert_eq!(parse("<w:sectPr/>").page_borders, None);
     }
 
     #[test]

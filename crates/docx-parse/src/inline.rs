@@ -356,9 +356,16 @@ pub fn parse_run(
     styles: Option<&StyleMap>,
     doc_defaults: Option<&DocDefaults>,
 ) -> RunProjection {
-    let r_pr = element.child("w", "rPr");
-    let formatting = parse_inline_run_properties(r_pr, theme);
-    let property_changes = parse_run_property_changes(r_pr, theme, formatting.as_ref());
+    // Generated packages sometimes split one run's properties over several
+    // `w:rPr` children; Word merges them in document order.
+    let r_prs: Vec<_> = element.children_named("w", "rPr").collect();
+    let formatting = r_prs.iter().fold(None, |merged, r_pr| {
+        merge_text_formatting(
+            merged.as_ref(),
+            parse_inline_run_properties(Some(r_pr), theme).as_ref(),
+        )
+    });
+    let property_changes = parse_run_property_changes(&r_prs, theme, formatting.as_ref());
     let run = Run {
         node_type: RunType::Run,
         formatting,
@@ -432,12 +439,13 @@ fn resolve_run_formatting(
 }
 
 fn parse_run_property_changes(
-    r_pr: Option<&XmlElement>,
+    r_prs: &[&XmlElement],
     theme: Option<&Theme>,
     current: Option<&TextFormatting>,
 ) -> Option<Vec<RunPropertyChange>> {
-    let changes: Vec<_> = r_pr?
-        .children_named("w", "rPrChange")
+    let changes: Vec<_> = r_prs
+        .iter()
+        .flat_map(|r_pr| r_pr.children_named("w", "rPrChange"))
         .map(|change| {
             let previous = parse_inline_run_properties(change.child("w", "rPr"), theme);
             let current = current.cloned();
@@ -3455,6 +3463,16 @@ mod tests {
                 .blur_radius,
             Some(4.0)
         );
+    }
+
+    #[test]
+    fn split_run_properties_merge_in_document_order() {
+        let run = root(
+            r#"<w:r><w:rPr><w:rStyle w:val="Hyperlink"/></w:rPr><w:rPr><w:sz w:val="18"/></w:rPr><w:t>A</w:t></w:r>"#,
+        );
+        let formatting = parse_run(&run, None, None, None).run.formatting.unwrap();
+        assert_eq!(formatting.style_id.as_deref(), Some("Hyperlink"));
+        assert_eq!(formatting.font_size, Some(18.0));
     }
 
     #[test]

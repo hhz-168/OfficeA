@@ -19,6 +19,28 @@ use super::{MeasureError, pt_to_px};
 /// ECMA-376 §17.6.13 default tab stop.
 const DEFAULT_TAB_STOP_TWIPS: f32 = 720.0;
 
+/// The `w:suff` base and the `w:lvlJc` the host encoded after it
+/// (`"tab:right"`), which anchors the label at the first-line indent:
+/// centered on it, or ending at it, instead of starting there.
+fn suffix_parts(attrs: &AttrsIn) -> (Option<&str>, Option<&str>) {
+    match attrs.list_marker_suffix.as_deref() {
+        Some(suffix) => match suffix.split_once(':') {
+            Some((base, justification @ ("center" | "right"))) => (Some(base), Some(justification)),
+            _ => (Some(suffix), None),
+        },
+        None => (None, None),
+    }
+}
+
+/// How far past its anchor a label of `width` ends under `justification`.
+fn label_end_offset(justification: Option<&str>, width: f32) -> f32 {
+    match justification {
+        Some("right") => 0.0,
+        Some("center") => width / 2.0,
+        _ => width,
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct InlineListMarker<T> {
     pub width: T,
@@ -78,7 +100,7 @@ pub(super) fn measure_inline_list_marker(
         }
         Err(error) => return Err(error),
     };
-    let space = if attrs.list_marker_suffix.as_deref() == Some("space") {
+    let space = if suffix_parts(attrs).0 == Some("space") {
         match marker_text_width(store, input, attrs, " ", |_, _, _, _| {}) {
             Ok((width, _)) => width,
             Err(_) if allow_metric_fallback => size_px,
@@ -88,6 +110,16 @@ pub(super) fn measure_inline_list_marker(
         0.0
     };
     let mut marker = inline_list_marker(attrs, width, space, size_px, max_width)?;
+    // Paint starts the shaped label at its anchor; shift the glyphs back
+    // so the label centers on, or ends at, that anchor.
+    let shift = width - label_end_offset(suffix_parts(attrs).1, width);
+    if shift != 0.0 {
+        for run in &mut runs {
+            for glyph in &mut run.glyphs {
+                glyph.x_offset -= shift;
+            }
+        }
+    }
     marker.shape = Some(Box::new(InlineListMarkerShape {
         family: family.to_owned(),
         size_pt,
@@ -103,7 +135,8 @@ pub fn inline_list_marker(
     size_px: f32,
     max_width: f32,
 ) -> Result<InlineListMarker<f32>, MeasureError> {
-    let advance = match attrs.list_marker_suffix.as_deref() {
+    let (suffix, justification) = suffix_parts(attrs);
+    let advance = match suffix {
         Some("nothing") => width,
         Some("space") => width + space,
         Some(legacy) if legacy.starts_with("legacy:") => {
@@ -112,14 +145,23 @@ pub fn inline_list_marker(
         }
         _ => {
             let indent = attrs.indent.as_ref();
-            let start = indent.and_then(|i| i.left).unwrap_or(0.0)
-                + indent.and_then(|i| i.first_line).unwrap_or(0.0);
+            let left = indent.and_then(|i| i.left).unwrap_or(0.0);
+            let first_line = indent.and_then(|i| i.first_line).unwrap_or(0.0);
+            let start = left + first_line;
             let available = max_width - start - indent.and_then(|i| i.right).unwrap_or(0.0);
-            let gap = (size_px * 0.5).min((available - width - size_px).max(0.0));
-            marker_tab_stop(attrs, start + width, false)?
-                .map(|stop| stop - start)
-                .filter(|&advance| advance <= available - 1.0)
-                .unwrap_or(width + gap)
+            let end = start + label_end_offset(justification, width);
+            if justification.is_some() && first_line < 0.0 && end <= left {
+                // A hanging paragraph lowered in inline form: the tab
+                // lands the text at the left indent, as it does when a
+                // left-aligned label fits its hanging slot.
+                -first_line
+            } else {
+                let gap = (size_px * 0.5).min((available - width - size_px).max(0.0));
+                marker_tab_stop(attrs, end, false)?
+                    .map(|stop| stop - start)
+                    .filter(|&advance| advance <= available - 1.0)
+                    .unwrap_or(width + gap)
+            }
         }
     };
     Ok(InlineListMarker {
@@ -135,7 +177,8 @@ pub(super) fn list_marker_tab_overrun(
     input: &MeasureRequest<'_>,
     attrs: &AttrsIn,
 ) -> Result<f32, MeasureError> {
-    if attrs.bidi || !matches!(attrs.list_marker_suffix.as_deref(), None | Some("tab")) {
+    let (suffix, justification) = suffix_parts(attrs);
+    if attrs.bidi || !matches!(suffix, None | Some("tab")) {
         return Ok(0.0);
     }
     let indent = attrs.indent.as_ref();
@@ -148,7 +191,7 @@ pub(super) fn list_marker_tab_overrun(
         return Ok(0.0);
     };
     let (natural_width, size_px) = marker_text_width(store, input, attrs, marker, |_, _, _, _| {})?;
-    let marker_end_px = indent_left - hanging + natural_width;
+    let marker_end_px = indent_left - hanging + label_end_offset(justification, natural_width);
     if marker_end_px <= indent_left {
         return Ok(0.0);
     }

@@ -169,6 +169,21 @@ impl MeasuredShaping {
     }
 }
 
+/// One automatic-hyphenation opportunity inside a word: the line may end
+/// before cluster `cluster` of the run, painting a synthetic hyphen.
+#[derive(Debug, Clone, Copy)]
+pub(super) struct HyphenBreak {
+    pub cluster: usize,
+    /// Line width the hyphen adds, letter spacing included.
+    pub advance: f32,
+    /// Shaped hyphen advance without letter spacing, for glyph runs.
+    pub glyph_advance: f32,
+    pub glyph_id: u32,
+    pub glyph_dx: f32,
+    pub glyph_dy: f32,
+    pub font: FontId,
+}
+
 /// A text run ready for line filling.
 #[derive(Debug, Clone)]
 pub(super) struct PreparedText {
@@ -180,6 +195,10 @@ pub(super) struct PreparedText {
     /// next line would start at that character. UAX-14 opportunities,
     /// excluding the trivial end-of-text one.
     pub breaks: Vec<usize>,
+    /// Syllable points where automatic hyphenation may split a word, in
+    /// cluster order. Empty unless the document enables `w:autoHyphenation`,
+    /// the paragraph does not suppress it, and the run language has patterns.
+    pub hyphen_breaks: Vec<HyphenBreak>,
     pub letter_spacing: f32,
     /// Points used for line-metric bookkeeping.
     pub font_size_pt: f32,
@@ -1101,6 +1120,66 @@ fn language_for_slot(run: &RunIn, slot: FontSlot) -> Option<&str> {
     }
 }
 
+/// Patterns carried for automatic hyphenation, by primary language subtag.
+/// Other languages never hyphenate, so enabling the document setting cannot
+/// change their layout.
+fn hyphenation_language(tag: &str) -> Option<hypher::Lang> {
+    let primary = tag
+        .split(['-', '_'])
+        .next()
+        .unwrap_or_default()
+        .to_ascii_lowercase();
+    match primary.as_str() {
+        "pt" => Some(hypher::Lang::Portuguese),
+        "da" => Some(hypher::Lang::Danish),
+        _ => None,
+    }
+}
+
+/// Character indices in `text` where a word may split with a hyphen. Only
+/// maximal runs of letters inside this one run are candidates: a word
+/// carrying digits or symbols splits only within its letter parts, and a
+/// part touching a combining mark is left alone. The patterns' own
+/// left/right minima (Portuguese 2/3, Danish 2/2) bound every point.
+fn hyphen_word_breaks(
+    text: &str,
+    lang: hypher::Lang,
+    do_not_hyphenate_caps: bool,
+    all_caps: bool,
+) -> Vec<usize> {
+    let chars: Vec<char> = text.chars().collect();
+    let mut breaks = Vec::new();
+    let mut start = 0usize;
+    while start < chars.len() {
+        if !chars[start].is_alphabetic() {
+            start += 1;
+            continue;
+        }
+        let mut end = start + 1;
+        while end < chars.len() && chars[end].is_alphabetic() {
+            end += 1;
+        }
+        let word = &chars[start..end];
+        let touching_mark = (start > 0 && is_nonspacing_mark(chars[start - 1]))
+            || chars.get(end).is_some_and(|ch| is_nonspacing_mark(*ch));
+        let caps = all_caps
+            || (!word.iter().any(|ch| ch.is_lowercase())
+                && word.iter().any(|ch| ch.is_uppercase()));
+        if !touching_mark && !(do_not_hyphenate_caps && caps) && word.len() >= 4 {
+            let word_text: String = word.iter().collect();
+            let mut offset = 0usize;
+            for syllable in hypher::hyphenate(&word_text, lang) {
+                offset += syllable.chars().count();
+                if offset < word.len() {
+                    breaks.push(start + offset);
+                }
+            }
+        }
+        start = end;
+    }
+    breaks
+}
+
 fn scan_base_latin_coverage(store: &FontStore, input: &MeasureRequest<'_>) {
     for run in &input.block.runs {
         if run.kind != "text" || run.hidden {
@@ -1632,6 +1711,82 @@ fn prepare_text_run(
         }
     }
 
+    // Automatic hyphenation points, only when the document enables it, the
+    // paragraph does not suppress it, and the run's Latin language has
+    // patterns. The hyphen is shaped in the face and size of the character
+    // before the break, cached per face and size within the run.
+    let mut hyphen_breaks: Vec<HyphenBreak> = Vec::new();
+    let attrs = input.block.attrs.as_ref();
+    if attrs.and_then(|a| a.auto_hyphenation) == Some(true)
+        && attrs.and_then(|a| a.suppress_auto_hyphens) != Some(true)
+        && !run.rtl
+        && let Some(lang) = run
+            .language
+            .as_ref()
+            .and_then(|slots| slots.latin.as_deref())
+            .and_then(hyphenation_language)
+    {
+        let first_cluster = first_cluster_by_char(&chars, byte_offsets.len());
+        let mut shaped_hyphens: Vec<(FontId, u32, Option<(u32, f32, f32, f32)>)> = Vec::new();
+        for char_index in hyphen_word_breaks(
+            text,
+            lang,
+            attrs.and_then(|a| a.do_not_hyphenate_caps) == Some(true),
+            run.all_caps,
+        ) {
+            let Some(cluster) = first_cluster.get(char_index).copied().flatten() else {
+                continue;
+            };
+            // A break inside a ligature or combining cluster cannot paint.
+            if chars[cluster].logical_order as usize != char_index || cluster == 0 {
+                continue;
+            }
+            let pc = &plan[char_index - 1];
+            let key = (pc.font, pc.font_size_pt.to_bits());
+            let shaped = match shaped_hyphens
+                .iter()
+                .find(|(font, size, _)| (*font, *size) == key)
+            {
+                Some((_, _, shaped)) => *shaped,
+                None => {
+                    let shaped = shape_with_direction(
+                        store,
+                        pc.font,
+                        "-",
+                        pt_to_px(pc.font_size_pt),
+                        &pc.features,
+                        ShapeDirection::Ltr,
+                    )
+                    .ok()
+                    .and_then(|glyphs| match glyphs.as_slice() {
+                        [glyph] if glyph.glyph_id != 0 => Some((
+                            glyph.glyph_id,
+                            glyph.x_advance,
+                            glyph.x_offset,
+                            glyph.y_offset,
+                        )),
+                        _ => None,
+                    });
+                    shaped_hyphens.push((key.0, key.1, shaped));
+                    shaped
+                }
+            };
+            let Some((glyph_id, glyph_advance, glyph_dx, glyph_dy)) = shaped else {
+                continue;
+            };
+            let glyph_advance = glyph_advance * scale;
+            hyphen_breaks.push(HyphenBreak {
+                cluster,
+                advance: (glyph_advance + letter_spacing).max(0.0),
+                glyph_advance,
+                glyph_id,
+                glyph_dx: glyph_dx * scale,
+                glyph_dy,
+                font: store.canonical_face(pc.font),
+            });
+        }
+    }
+
     let first_font_size = chars.first().map_or(default_size_pt, |c| c.font_size_pt);
     let first_metrics_font = chars.first().map_or_else(
         || {
@@ -1657,6 +1812,7 @@ fn prepare_text_run(
         shaped: measured,
         utf16_len: utf16_total,
         breaks,
+        hyphen_breaks,
         letter_spacing,
         font_size_pt: first_font_size,
         metrics_font: first_metrics_font,

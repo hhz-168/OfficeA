@@ -1949,8 +1949,18 @@ impl FlowState {
             }
         }
         if let Some(zones) = margin_zones {
-            // Anchors the flow has not advanced past share one origin.
-            if *cumulative_y == 0.0 && active_zones.len() + zones.len() <= MAX_ACTIVE_ZONES {
+            // Margin-relative zones are already in the flow's origin frame
+            // (distance from the margin top) while the flow has not advanced
+            // past them: keep `cumulative_y` so content above the anchor
+            // still counts against the zone. Only once the flow is beyond
+            // the zone (a later page, whose origin measure cannot know)
+            // rebase at the anchor as before.
+            let zone_bottom = zones
+                .iter()
+                .map(|zone| zone.bottom_y)
+                .fold(f64::NEG_INFINITY, f64::max);
+            if *cumulative_y <= zone_bottom && active_zones.len() + zones.len() <= MAX_ACTIVE_ZONES
+            {
                 active_zones.extend(zones.iter().cloned());
             } else {
                 *cumulative_y = 0.0;
@@ -2459,10 +2469,18 @@ fn measure_block_with_context(
                     measure_paragraph_with_context(paragraph, inner_width, config, inner_context)
                 })
                 .collect::<Result<Vec<_>, _>>()?;
-            let content_height = inner_measures
-                .iter()
-                .map(|measure| measure.total_height)
-                .sum::<f64>();
+            let mut flow = crate::header_footer::HeaderFooterFlow::default();
+            for (paragraph, measure) in text_box.content.iter().zip(&inner_measures) {
+                let spacing = paragraph
+                    .attrs
+                    .as_ref()
+                    .and_then(|attrs| attrs.spacing.as_ref());
+                let before = spacing.and_then(|spacing| spacing.before).unwrap_or(0.0);
+                let after = spacing.and_then(|spacing| spacing.after).unwrap_or(0.0);
+                let content_height = (measure.total_height - before - after).max(0.0);
+                flow.place(content_height, before, after);
+            }
+            let content_height = flow.height();
             Ok(BlockExtent::TextBox(TextBoxExtent {
                 width: text_box.width,
                 height: text_box.height.unwrap_or(content_height + top + bottom),
@@ -2494,6 +2512,125 @@ pub(crate) fn measure_paragraph(
     config: &MeasurementConfig,
 ) -> Result<ParagraphExtent, String> {
     measure_paragraph_with_context(paragraph, content_width, config, Default::default())
+}
+
+/// Room a line at `y` has beside `zones`, mirroring the measurer's margins.
+fn float_zone_available_width(y: f64, height: f64, zones: &[FloatingZone], base_width: f64) -> f64 {
+    let mut left = 0.0_f64;
+    let mut right = 0.0_f64;
+    let mut strips: Option<Vec<(f64, f64)>> = None;
+    for zone in zones {
+        if y + height <= zone.top_y || y >= zone.bottom_y {
+            continue;
+        }
+        if zone.full_width_block {
+            return 0.0;
+        }
+        if zone.segments.is_empty() {
+            left = left.max(zone.left_margin);
+            right = right.max(zone.right_margin);
+            continue;
+        }
+        let zone_strips: Vec<(f64, f64)> = zone
+            .segments
+            .iter()
+            .map(|strip| (strip.left_offset, strip.left_offset + strip.available_width))
+            .collect();
+        strips = Some(match strips {
+            None => zone_strips,
+            Some(acc) => acc
+                .iter()
+                .flat_map(|&(start, end)| {
+                    zone_strips
+                        .iter()
+                        .filter_map(move |&(other_start, other_end)| {
+                            let start = start.max(other_start);
+                            let end = end.min(other_end);
+                            (end > start).then_some((start, end))
+                        })
+                })
+                .collect(),
+        });
+    }
+    match strips {
+        Some(strips) => strips
+            .iter()
+            .map(|&(start, end)| (end.min(base_width - right) - start.max(left)).max(0.0))
+            .sum(),
+        None => base_width - left - right,
+    }
+}
+
+/// Drops an empty paragraph's line below floats leaving it less than the
+/// wrap minimum, as a text line drops; the measurer alone only clears
+/// full-width bands for a line with no width of its own.
+fn push_empty_line_below_floats(
+    paragraph: &ParagraphBlock,
+    content_width: f64,
+    context: ParagraphMeasureContext<'_>,
+    extent: &mut ParagraphExtent,
+) {
+    let Some(zones) = context.floating_zones.filter(|zones| !zones.is_empty()) else {
+        return;
+    };
+    let empty = paragraph.runs.is_empty()
+        || matches!(paragraph.runs.as_slice(), [Run::Text(text)]
+            if text.text.chars().all(|ch| ch == '\u{00a0}' || ch.is_whitespace()));
+    let [line] = extent.lines.as_mut_slice() else {
+        return;
+    };
+    if !empty
+        || line.width != 0.0
+        || !line.line_height.is_finite()
+        || line.line_height <= 0.0
+        || !content_width.is_finite()
+    {
+        return;
+    }
+    let attrs = paragraph.attrs.as_ref();
+    let finite = |value: Option<f64>| value.filter(|value| value.is_finite()).unwrap_or(0.0);
+    let indent = attrs.and_then(|attrs| attrs.indent.as_ref());
+    let marker_advance = line
+        .inline_list_marker
+        .as_ref()
+        .map_or(0.0, |marker| finite(Some(marker.advance)));
+    let base_width = (content_width
+        - finite(indent.and_then(|indent| indent.left))
+        - finite(indent.and_then(|indent| indent.right))
+        - finite(indent.and_then(|indent| indent.first_line))
+        + finite(indent.and_then(|indent| indent.hanging))
+        - marker_advance)
+        .max(1.0);
+    let before = finite(
+        attrs
+            .and_then(|attrs| attrs.spacing.as_ref())
+            .and_then(|spacing| spacing.before),
+    )
+    .max(0.0);
+    let height = before + line.line_height;
+    let start_y = context.cumulative_y;
+    let mut y = start_y;
+    for _ in 0..zones.len() + 2 {
+        if float_zone_available_width(y, height, zones, base_width) >= MIN_WRAP_SEGMENT_WIDTH {
+            break;
+        }
+        let next_y = zones
+            .iter()
+            .filter(|zone| y + height > zone.top_y && y < zone.bottom_y)
+            .map(|zone| zone.bottom_y)
+            .filter(|bottom| *bottom > y)
+            .fold(f64::INFINITY, f64::min);
+        if !next_y.is_finite() {
+            break;
+        }
+        y = next_y;
+    }
+    let skip = y - start_y;
+    let existing = line.float_skip_before.unwrap_or(0.0);
+    if skip > existing {
+        line.float_skip_before = Some(skip);
+        extent.total_height += skip - existing;
+    }
 }
 
 fn measure_paragraph_with_context(
@@ -2581,6 +2718,7 @@ fn measure_paragraph_with_context(
     crate::leading_inline_box::restore_extent(paragraph, &mut extent);
     measure_horizontal_rules(paragraph, &mut extent);
     measure_rule_pictures(paragraph, &mut extent);
+    push_empty_line_below_floats(paragraph, content_width, context, &mut extent);
     if let ExtentLookup::Miss(Some(key)) = lookup {
         let weight = extent_weight(&extent) + dependencies.retained_bytes();
         EXTENT_CACHE.with(|cache| {
@@ -6991,7 +7129,8 @@ mod tests {
             ("text", 40.0, 220.0, 6.0, 64.0, 30.0),
             ("text", 20.0, 220.0, 40.0, 44.0, 124.0),
             ("text", 20.0, 80.0, 6.0, 44.0, 30.0),
-            ("margin", 20.0, 220.0, 6.0, 24.0, 70.0),
+            ("margin", 20.0, 220.0, 6.0, 44.0, 90.0),
+            ("page", 20.0, 220.0, 6.0, 44.0, 90.0),
         ] {
             cases.push((
                 json!({"vertAnchor":anchor,"horzAnchor":"margin","tblpX":0,"tblpY":offset}),
@@ -7267,6 +7406,66 @@ mod tests {
         assert_eq!(layout.line_tops[2], vec![90.0]);
         assert!((layout.content_height - extent.total_height).abs() < 0.01);
         assert!((layout.line_tops[3][0] + 16.0 - extent.total_height).abs() < 0.01);
+    }
+
+    /// Empty paragraphs after a cell-wide nested float count below it, not
+    /// beside it: the first drops to the float's bottom and the second
+    /// stacks under the first, so following text keeps both heights. A
+    /// float leaving at least the wrap minimum beside it keeps them there.
+    #[test]
+    fn empty_paragraphs_below_a_nested_float_keep_their_height() {
+        let font = crate::register_measure_font(include_bytes!(
+            "../../ooxml-text/tests/fonts/LiberationSans-Regular.ttf"
+        ))
+        .unwrap();
+        let config = MeasurementConfig {
+            font_chains: BTreeMap::from([("liberation sans|0|0".to_owned(), vec![font])]),
+            defaults: json!({"fontFamily":"Liberation Sans","fontSize":12}),
+            ..Default::default()
+        };
+        let paragraph = |id: &str, text: Option<&str>| {
+            let runs = text.map_or_else(|| json!([]), |text| json!([{"kind":"text","text":text}]));
+            json!({"kind":"paragraph","id":id,
+                "attrs":{"spacing":{"line":16,"lineRule":"exact"}},"runs":runs})
+        };
+        let padding = json!({"top":0,"bottom":0,"left":0,"right":0});
+        for (width, expected_tops) in [
+            (220.0, vec![0.0, 60.0, 76.0, 92.0]),
+            (190.0, vec![0.0, 60.0, 76.0, 92.0]),
+            (80.0, vec![0.0, 16.0, 32.0, 48.0]),
+        ] {
+            let mut block: LayoutBlock = serde_json::from_value(json!({
+                "kind":"table","id":"outer","columnWidths":[220],
+                "rows":[{"id":"row","cells":[{"id":"cell","padding":padding,"blocks":[
+                    {"kind":"table","id":"nested","columnWidths":[width],
+                     "floating":{"vertAnchor":"page","horzAnchor":"margin","tblpX":0,"tblpY":20},
+                     "rows":[{"id":"nested-row","height":40,"heightRule":"exact","cells":[
+                         {"id":"nested-cell","padding":padding,"blocks":[paragraph("Table",Some("Table"))]}]}]},
+                    paragraph("Head",Some("Head")),
+                    paragraph("empty1",None),
+                    paragraph("empty2",None),
+                    paragraph("Tail",Some("Tail"))
+                ]}]}]
+            }))
+            .unwrap();
+            let measure = measure_block(&mut block, 220.0, &config).unwrap();
+            let (LayoutBlock::Table(table), BlockExtent::Table(extent)) = (&block, &measure) else {
+                panic!()
+            };
+            let layout = crate::cell_layout::layout_cell_content(
+                Some(&table.rows[0].cells[0].blocks),
+                Some(&extent.rows[0].cells[0].blocks),
+                0.0,
+            );
+            let tops: Vec<f64> = layout.line_tops[1..].iter().map(|tops| tops[0]).collect();
+            assert_eq!(tops, expected_tops, "nested width {width}");
+            assert_eq!(
+                layout.content_height,
+                (expected_tops[3] + 16.0).max(60.0),
+                "nested width {width}"
+            );
+            assert_eq!(extent.total_height, layout.content_height);
+        }
     }
 
     /// A square-wrapped image wider than the column leaves no strip to wrap
@@ -9009,6 +9208,36 @@ mod tests {
         let shape_text = &shape.inner_measures.as_ref().unwrap()[0];
         assert_eq!(text_box.height, reference.total_height);
         assert_eq!(shape_text.total_height, reference.total_height);
+    }
+
+    #[test]
+    fn text_box_auto_height_collapses_inner_paragraph_spacing() {
+        let fonts = crate::MeasureFonts::default();
+        let _fonts = fonts.enter();
+        let config = cache_measurement_config();
+        let para = |id: &str, before: f64, after: f64| {
+            json!({
+                "kind": "paragraph", "id": id,
+                "attrs": {"spacing": {"before": before, "after": after}},
+                "runs": [{"kind": "text", "text": "x"}]
+            })
+        };
+        let mut block: LayoutBlock = serde_json::from_value(json!({
+            "kind": "textBox", "id": "box", "width": 100,
+            "margins": {"top": 0, "bottom": 0, "left": 0, "right": 0},
+            "content": [para("a", 24.0, 10.0), para("b", 18.0, 6.0)]
+        }))
+        .unwrap();
+        let BlockExtent::TextBox(text_box) = measure_block(&mut block, 100.0, &config).unwrap()
+        else {
+            panic!("expected a text box extent");
+        };
+        let summed: f64 = text_box
+            .inner_measures
+            .iter()
+            .map(|measure| measure.total_height)
+            .sum();
+        assert!((text_box.height - (summed - 10.0)).abs() < 1e-9);
     }
 
     #[test]

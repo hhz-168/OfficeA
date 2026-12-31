@@ -2,7 +2,7 @@ use std::{borrow::Cow, collections::BTreeMap};
 
 use crate::{PdfError, Tag4};
 
-use super::sfnt::{Face, i16_at, u16_at};
+use super::sfnt::{Face, correct_style_text, i16_at, u16_at};
 
 /// Validates glyph records and rejects cyclic component references.
 pub(super) fn validate_glyphs(face: &Face<'_>) -> Option<()> {
@@ -153,8 +153,12 @@ pub(super) fn truetype(face: &Face<'_>, used: impl IntoIterator<Item = u16>) -> 
         }
     }
     if let Some(name) = face.table(b"name").filter(|bytes| bytes.len() < 4096) {
-        tables.insert(*b"name", Cow::Borrowed(name));
+        match rewrite_name(face, name).filter(|bytes| bytes.len() < 4096) {
+            Some(rewritten) => tables.insert(*b"name", Cow::Owned(rewritten)),
+            None => tables.insert(*b"name", Cow::Borrowed(name)),
+        };
     }
+    align_style_bits(face, &mut tables);
     let mut post = vec![0; 32];
     if let Some(source) = face
         .table(b"post")
@@ -188,6 +192,128 @@ pub(super) fn truetype(face: &Face<'_>, used: impl IntoIterator<Item = u16>) -> 
     tables.insert(*b"loca", Cow::Owned(loca));
     tables.insert(*b"glyf", Cow::Owned(glyf));
     assemble(*b"\0\x01\0\0", tables)
+}
+
+/// Rewrites style name records when the PostScript name needed correction.
+fn rewrite_name(face: &Face<'_>, name: &[u8]) -> Option<Vec<u8>> {
+    let corrected = face.name()?;
+    if face.raw_name().as_deref() == Some(corrected.as_str()) {
+        return None;
+    }
+    if u16_at(name, 0)? != 0 {
+        return None;
+    }
+    let count = usize::from(u16_at(name, 2)?);
+    let storage = name.get(usize::from(u16_at(name, 4)?)..)?;
+    let records = name.get(6..6 + 12 * count)?;
+    let weight = face.weight_class();
+    let italic = face.italic_style();
+    let ribbi = match (weight >= 700, italic) {
+        (true, true) => "Bold Italic",
+        (true, false) => "Bold",
+        (false, true) => "Italic",
+        (false, false) => "Regular",
+    };
+    let mut rows = Vec::with_capacity(count);
+    let mut strings: Vec<u8> = Vec::new();
+    for row in records.as_chunks::<12>().0 {
+        let platform = u16_at(row, 0)?;
+        let id = u16_at(row, 6)?;
+        let length = usize::from(u16_at(row, 8)?);
+        let start = usize::from(u16_at(row, 10)?);
+        let bytes = storage.get(start..start + length)?;
+        let text = decode_name(platform, bytes);
+        let replacement = match (id, text) {
+            (6, _) => Some(corrected.clone()),
+            (2, _) => Some(ribbi.to_owned()),
+            (4 | 17, Some(text)) => Some(correct_style_text(&text, weight, italic)),
+            _ => None,
+        };
+        let encoded = match replacement {
+            Some(text) => encode_name(platform, &text)?,
+            None => bytes.to_vec(),
+        };
+        let offset = u16::try_from(strings.len()).ok()?;
+        let length = u16::try_from(encoded.len()).ok()?;
+        strings.extend_from_slice(&encoded);
+        let mut row = *row;
+        row[8..10].copy_from_slice(&length.to_be_bytes());
+        row[10..12].copy_from_slice(&offset.to_be_bytes());
+        rows.extend_from_slice(&row);
+    }
+    let mut out = Vec::with_capacity(6 + rows.len() + strings.len());
+    out.extend_from_slice(&0u16.to_be_bytes());
+    out.extend_from_slice(&u16::try_from(count).ok()?.to_be_bytes());
+    out.extend_from_slice(&u16::try_from(6 + rows.len()).ok()?.to_be_bytes());
+    out.extend_from_slice(&rows);
+    out.extend_from_slice(&strings);
+    Some(out)
+}
+
+fn decode_name(platform: u16, bytes: &[u8]) -> Option<String> {
+    match platform {
+        0 | 3 if bytes.len().is_multiple_of(2) => {
+            let units: Vec<u16> = bytes
+                .as_chunks::<2>()
+                .0
+                .iter()
+                .map(|pair| u16::from_be_bytes(*pair))
+                .collect();
+            String::from_utf16(&units).ok()
+        }
+        1 => Some(bytes.iter().map(|byte| char::from(*byte)).collect()),
+        _ => None,
+    }
+}
+
+fn encode_name(platform: u16, text: &str) -> Option<Vec<u8>> {
+    match platform {
+        0 | 3 => Some(text.encode_utf16().flat_map(u16::to_be_bytes).collect()),
+        1 if text.is_ascii() => Some(text.bytes().collect()),
+        _ => None,
+    }
+}
+
+/// Aligns `OS/2` fsSelection and `head` macStyle bold/regular bits with weight.
+fn align_style_bits(face: &Face<'_>, tables: &mut BTreeMap<Tag4, Cow<'_, [u8]>>) {
+    if face
+        .table(b"OS/2")
+        .and_then(|os2| u16_at(os2, 4))
+        .is_none_or(|weight| weight == 0)
+    {
+        return;
+    }
+    let weight = face.weight_class();
+    let italic = face.italic_style();
+    if let Some(os2) = tables.get(b"OS/2").filter(|bytes| bytes.len() >= 64) {
+        let mut os2 = os2.to_vec();
+        let mut selection = u16_at(&os2, 62).unwrap_or_default();
+        selection &= !(0x0020 | 0x0040);
+        if weight >= 700 {
+            selection |= 0x0020;
+        } else if weight == 400 && !italic {
+            selection |= 0x0040;
+        }
+        if italic {
+            selection |= 0x0001;
+        }
+        os2[62..64].copy_from_slice(&selection.to_be_bytes());
+        tables.insert(*b"OS/2", Cow::Owned(os2));
+    }
+    if let Some(head) = tables.get(b"head").filter(|bytes| bytes.len() >= 46) {
+        let mut head = head.to_vec();
+        let mut style = u16_at(&head, 44).unwrap_or_default();
+        if weight >= 700 {
+            style |= 1;
+        } else {
+            style &= !1;
+        }
+        if italic {
+            style |= 2;
+        }
+        head[44..46].copy_from_slice(&style.to_be_bytes());
+        tables.insert(*b"head", Cow::Owned(head));
+    }
 }
 
 /// Preserves a whole standalone font or extracts one face from a collection.

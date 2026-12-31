@@ -2014,7 +2014,7 @@
   "monoPattern": "(^|[\\s-])mono([\\s-]|$)",
   "widthMatchedSubstitutes": {
     "verdana": {
-      "family": "Montserrat",
+      "family": "Arial",
       "digitAdvances": {
         "regular": 0.636,
         "bold": 0.711,

@@ -115,6 +115,9 @@ pub struct ListRendering {
     pub marker_color: Option<ColorValue>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub marker_suffix: Option<String>,
+    /// `w:lvlJc`: how the label aligns at the first-line indent.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub marker_justification: Option<String>,
     pub level_num_fmts: Vec<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub abstract_num_id: Option<f64>,
@@ -662,6 +665,7 @@ pub fn compute_list_rendering(
             .as_ref()
             .and_then(|formatting| formatting.color.clone()),
         marker_suffix: level.suffix.clone(),
+        marker_justification: level.lvl_jc.clone(),
         level_num_fmts,
         abstract_num_id: instance.map(|instance| instance.abstract_num_id),
         start_override: level_override.and_then(|value| value.start_override),

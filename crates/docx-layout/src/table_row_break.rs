@@ -7,7 +7,9 @@ use serde::Serialize;
 use crate::cell_layout::{
     cell_vertical_offset, is_floating_image, layout_cell_content, nested_table_float_offset,
 };
-use crate::keep_together::{paragraph_is_unbreakable, paragraph_widow_control};
+use crate::keep_together::{
+    paragraph_is_unbreakable, paragraph_relaxes_widow_for_keep_follower, paragraph_widow_control,
+};
 use crate::table_grid::resolve_cell_grid;
 use crate::types::{
     BlockExtent, CellClip, LayoutBlock, Run, TableBlock, TableCell, TableCellExtent, TableExtent,
@@ -73,9 +75,14 @@ fn cell_unbreakable_ranges(
             if paragraph_rules
                 && let (Some(&(top, _)), Some(&(_, bottom))) = (lines.first(), lines.last())
             {
-                if paragraph_is_unbreakable(paragraph, extent) {
+                if paragraph_is_unbreakable(paragraph, extent)
+                    && !(preceding_keep_top.is_some()
+                        && paragraph_relaxes_widow_for_keep_follower(paragraph, extent))
+                {
                     ranges.push((top, bottom));
-                } else if paragraph_widow_control(paragraph, extent) {
+                } else if paragraph_widow_control(paragraph, extent)
+                    && !paragraph_is_unbreakable(paragraph, extent)
+                {
                     let (second_bottom, penultimate_top) = (lines[1].1, lines[lines.len() - 2].0);
                     ranges.push((top, second_bottom));
                     ranges.push((penultimate_top, bottom));
@@ -1056,7 +1063,11 @@ mod tests {
     #[test]
     fn keep_next_composes_with_follower_widow_control() {
         for widow_control in [Some(true), None] {
-            for (lines, offsets) in [(2, vec![60.0]), (3, vec![80.0]), (4, vec![60.0, 100.0])] {
+            for (lines, offsets) in [
+                (2, vec![40.0, 60.0]),
+                (3, vec![80.0]),
+                (4, vec![60.0, 100.0]),
+            ] {
                 let mut kept = para();
                 kept["attrs"]["keepNext"] = json!(true);
                 let mut follower = para();
@@ -1074,12 +1085,26 @@ mod tests {
                 );
                 let info = build_table_row_break_info(&block, &measure);
                 assert_eq!(info.break_offsets[0], offsets);
-                assert_eq!(snap_row_break(&info, 0, 0.0, 40.0), 0.0);
+                assert_eq!(
+                    snap_row_break(&info, 0, 0.0, 40.0),
+                    if lines == 2 { 40.0 } else { 0.0 }
+                );
                 if lines == 4 {
                     assert_eq!(snap_row_break(&info, 0, 0.0, 60.0), 60.0);
                 }
             }
         }
+        let mut kept = para();
+        kept["attrs"]["keepNext"] = json!(true);
+        let mut follower = para();
+        follower["attrs"] = json!({ "keepLines": true });
+        let (block, measure) = single_cell_table(
+            vec![kept, follower],
+            vec![para_measure(1), para_measure(2)],
+            60.0,
+        );
+        let info = build_table_row_break_info(&block, &measure);
+        assert_eq!(info.break_offsets[0], vec![60.0]);
     }
 
     #[test]

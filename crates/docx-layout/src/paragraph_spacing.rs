@@ -1,6 +1,9 @@
 //! Paragraph spacing resolution.
 
-use crate::types::{LayoutBlock, MeasuredBlock, ParagraphBlock, Run, ShapeBlock};
+use crate::display_list::border_paints;
+use crate::types::{
+    BorderStyle, LayoutBlock, MeasuredBlock, ParagraphBlock, ParagraphBorders, Run, ShapeBlock,
+};
 
 /// Resolve paragraph line units against the section pitch.
 pub fn resolve_line_unit_spacing(block: &mut LayoutBlock, line_px: f64) {
@@ -133,24 +136,80 @@ pub(crate) fn is_empty_paragraph(block: &ParagraphBlock) -> bool {
     }
 }
 
-/// Returns effective leading spacing.
+/// The layout room a painted paragraph border edge takes beyond the text:
+/// its `w:space` gap plus its stroke width.
+pub(crate) fn border_extent(edge: Option<&BorderStyle>) -> f64 {
+    edge.filter(|edge| border_paints(edge.style.as_deref(), None, edge.width))
+        .map_or(0.0, |edge| {
+            let extent = edge.space.unwrap_or(0.0).max(0.0) + edge.width.unwrap_or(1.0).max(0.0);
+            if extent.is_finite() { extent } else { 0.0 }
+        })
+}
+
+fn paragraph_borders(block: &ParagraphBlock) -> Option<&ParagraphBorders> {
+    block.attrs.as_ref()?.borders.as_ref()
+}
+
+/// Word fits a border edge inside the paragraph's own spacing when that
+/// spacing already covers the edge's room, and only stretches the spacing
+/// to the room when it does not.
+fn spacing_covering_border(spacing: f64, edge: Option<&BorderStyle>) -> f64 {
+    let extent = border_extent(edge);
+    if extent > 0.0 {
+        spacing.max(extent)
+    } else {
+        spacing
+    }
+}
+
+/// Returns effective leading spacing, covering the top border's room.
 pub fn get_spacing_before(block: &ParagraphBlock) -> f64 {
-    block
+    let before = block
         .attrs
         .as_ref()
         .and_then(|a| a.spacing.as_ref())
         .and_then(|s| s.before)
-        .unwrap_or(0.0)
+        .unwrap_or(0.0);
+    spacing_covering_border(
+        before,
+        paragraph_borders(block).and_then(|borders| borders.top.as_ref()),
+    )
 }
 
-/// Returns effective trailing spacing.
+/// Returns effective trailing spacing, covering the bottom border's room.
 pub fn get_spacing_after(block: &ParagraphBlock) -> f64 {
-    block
+    let after = block
         .attrs
         .as_ref()
         .and_then(|a| a.spacing.as_ref())
         .and_then(|s| s.after)
-        .unwrap_or(0.0)
+        .unwrap_or(0.0);
+    spacing_covering_border(
+        after,
+        paragraph_borders(block).and_then(|borders| borders.bottom.as_ref()),
+    )
+}
+
+fn border_edges_form_group(a: Option<&BorderStyle>, b: Option<&BorderStyle>) -> bool {
+    match (a, b) {
+        (None, None) => true,
+        (Some(a), Some(b)) => a.style == b.style && a.width == b.width && a.color == b.color,
+        _ => false,
+    }
+}
+
+/// Whether two adjacent paragraphs form one border group (§17.3.1.24):
+/// only the group's outer edges paint and take room, the interior edges
+/// are replaced by the `between` rule.
+fn borders_form_group(a: &ParagraphBlock, b: &ParagraphBlock) -> bool {
+    let (Some(a), Some(b)) = (paragraph_borders(a), paragraph_borders(b)) else {
+        return false;
+    };
+    border_edges_form_group(a.top.as_ref(), b.top.as_ref())
+        && border_edges_form_group(a.bottom.as_ref(), b.bottom.as_ref())
+        && border_edges_form_group(a.left.as_ref(), b.left.as_ref())
+        && border_edges_form_group(a.right.as_ref(), b.right.as_ref())
+        && border_edges_form_group(a.between.as_ref(), b.between.as_ref())
 }
 
 fn effective_style_id(block: &ParagraphBlock) -> &str {
@@ -346,6 +405,60 @@ pub fn apply_contextual_spacing_blocks(blocks: &mut [LayoutBlock]) {
     }
 }
 
+/// Resolves each border group's interior edges in place: the upper
+/// paragraph's bottom edge goes away and the lower one's top edge becomes
+/// the `between` rule, which is also how the group paints. A boxed group
+/// whose top and bottom offsets are the small symmetric default keeps its
+/// interior room, as each paragraph carries its own box; a boxed group
+/// with no offset, or a large frame offset on either edge, is one shared
+/// frame, so its interior edges go away and the sides run through.
+/// Resolving an already resolved group changes nothing, as the edges no
+/// longer match.
+fn resolve_grouped_borders(measured: &mut [MeasuredBlock]) {
+    let own_box = |block: &ParagraphBlock| {
+        paragraph_borders(block).is_some_and(|borders| {
+            let side = border_extent(borders.left.as_ref()) > 0.0
+                || border_extent(borders.right.as_ref()) > 0.0;
+            let space =
+                |edge: Option<&BorderStyle>| edge.and_then(|edge| edge.space).unwrap_or(0.0);
+            let (top, bottom) = (space(borders.top.as_ref()), space(borders.bottom.as_ref()));
+            // Offsets are px; 1pt is Word's default top/bottom border offset.
+            side && top > 0.0 && top == bottom && top <= 4.0 / 3.0
+        })
+    };
+    let grouped: Vec<bool> = measured
+        .windows(2)
+        .map(|pair| match (&pair[0].block, &pair[1].block) {
+            (LayoutBlock::Paragraph(a), LayoutBlock::Paragraph(b)) => {
+                borders_form_group(a, b) && !own_box(a) && !own_box(b)
+            }
+            _ => false,
+        })
+        .collect();
+    for (i, &is_grouped) in grouped.iter().enumerate() {
+        if !is_grouped {
+            continue;
+        }
+        let (head, tail) = measured.split_at_mut(i + 1);
+        if let LayoutBlock::Paragraph(previous) = &mut head[i].block
+            && let Some(borders) = previous
+                .attrs
+                .as_mut()
+                .and_then(|attrs| attrs.borders.as_mut())
+        {
+            borders.bottom = None;
+        }
+        if let LayoutBlock::Paragraph(current) = &mut tail[0].block
+            && let Some(borders) = current
+                .attrs
+                .as_mut()
+                .and_then(|attrs| attrs.borders.as_mut())
+        {
+            borders.top = borders.between.clone();
+        }
+    }
+}
+
 /// Zeroes the spacing that contextual, list and break rules suppress, as placement
 /// does before it reads any spacing. Applying it again changes nothing.
 #[doc(hidden)]
@@ -367,6 +480,7 @@ pub fn apply_contextual_spacing_measured(measured: &mut [MeasuredBlock]) {
         let (head, tail) = measured.split_at_mut(i + 1);
         contextual_spacing_pair(&mut head[i].block, &mut tail[0].block);
     }
+    resolve_grouped_borders(measured);
     for mb in measured.iter_mut() {
         if let LayoutBlock::Table(table) = &mut mb.block {
             for row in &mut table.rows {
@@ -378,8 +492,8 @@ pub fn apply_contextual_spacing_measured(measured: &mut [MeasuredBlock]) {
     }
 }
 
-/// Spacing before and after, as one paragraph carries it.
-type SpacingPair = (Option<f64>, Option<f64>);
+/// Spacing before and after, and the borders, as one paragraph carries them.
+type SpacingPair = (Option<f64>, Option<f64>, Option<ParagraphBorders>);
 
 /// The spacing of every paragraph that placement may zero in place (see
 /// [`apply_contextual_spacing_measured`]): flow paragraphs, and the paragraphs in
@@ -394,12 +508,15 @@ impl PlacementSpacing {
         fn visit(block: &LayoutBlock, recorded: &mut Vec<SpacingPair>) {
             match block {
                 LayoutBlock::Paragraph(paragraph) => {
-                    if let Some(spacing) = paragraph
-                        .attrs
-                        .as_ref()
-                        .and_then(|attrs| attrs.spacing.as_ref())
-                    {
-                        recorded.push((spacing.before, spacing.after));
+                    let attrs = paragraph.attrs.as_ref();
+                    let spacing = attrs.and_then(|attrs| attrs.spacing.as_ref());
+                    let borders = attrs.and_then(|attrs| attrs.borders.as_ref());
+                    if spacing.is_some() || borders.is_some() {
+                        recorded.push((
+                            spacing.and_then(|spacing| spacing.before),
+                            spacing.and_then(|spacing| spacing.after),
+                            borders.cloned(),
+                        ));
                     }
                 }
                 LayoutBlock::Table(table) => {
@@ -428,16 +545,21 @@ impl PlacementSpacing {
         fn visit(block: &mut LayoutBlock, recorded: &mut std::slice::Iter<'_, SpacingPair>) {
             match block {
                 LayoutBlock::Paragraph(paragraph) => {
-                    if let Some(spacing) = paragraph
+                    let has_recorded = paragraph
                         .attrs
-                        .as_mut()
-                        .and_then(|attrs| attrs.spacing.as_mut())
-                    {
-                        let (before, after) = recorded
+                        .as_ref()
+                        .is_some_and(|attrs| attrs.spacing.is_some() || attrs.borders.is_some());
+                    if has_recorded {
+                        let (before, after, borders) = recorded
                             .next()
                             .expect("spacing restored into the blocks it was recorded from");
-                        spacing.before = *before;
-                        spacing.after = *after;
+                        if let Some(attrs) = paragraph.attrs.as_mut() {
+                            if let Some(spacing) = attrs.spacing.as_mut() {
+                                spacing.before = *before;
+                                spacing.after = *after;
+                            }
+                            attrs.borders = borders.clone();
+                        }
                     }
                 }
                 LayoutBlock::Table(table) => {
@@ -512,6 +634,122 @@ mod tests {
         };
         assert!(paragraph.runs.is_empty());
         assert_eq!(get_spacing_before(&paragraph), 8.0);
+    }
+
+    #[test]
+    fn paragraph_border_room_rides_in_spacing() {
+        let bordered = |before: f64, after: f64| {
+            let block: LayoutBlock = serde_json::from_value(json!({
+                "kind": "paragraph", "id": "bordered",
+                "attrs": {
+                    "spacing": {"before": before, "after": after},
+                    "borders": {
+                        "top": {"style": "solid", "width": 1, "space": 11},
+                        "bottom": {"style": "solid", "width": 1, "space": 9}
+                    }
+                },
+                "runs": [{"kind": "text", "text": "Title"}]
+            }))
+            .unwrap();
+            let LayoutBlock::Paragraph(paragraph) = block else {
+                unreachable!()
+            };
+            paragraph
+        };
+        // Spacing narrower than the border room stretches to cover it.
+        let paragraph = bordered(4.0, 2.0);
+        assert_eq!(get_spacing_before(&paragraph), 12.0);
+        assert_eq!(get_spacing_after(&paragraph), 10.0);
+        // Spacing that already covers the room is left alone.
+        let paragraph = bordered(20.0, 14.0);
+        assert_eq!(get_spacing_before(&paragraph), 20.0);
+        assert_eq!(get_spacing_after(&paragraph), 14.0);
+    }
+
+    #[test]
+    fn grouped_paragraph_borders_take_room_only_at_the_group_edges() {
+        let bordered = |id: &str| {
+            json!({
+                "kind": "paragraph", "id": id,
+                "attrs": {
+                    "spacing": {"before": 0, "after": 0},
+                    "borders": {
+                        "top": {"style": "single", "width": 2, "space": 1},
+                        "bottom": {"style": "single", "width": 2, "space": 1}
+                    }
+                },
+                "runs": [{"kind": "text", "text": id}]
+            })
+        };
+        let mut measured: Vec<MeasuredBlock> = ["a", "b", "c"]
+            .into_iter()
+            .map(|id| MeasuredBlock {
+                block: serde_json::from_value(bordered(id)).unwrap(),
+                measure: crate::types::BlockExtent::Paragraph(crate::types::ParagraphExtent {
+                    lines: Vec::new(),
+                    total_height: 0.0,
+                }),
+            })
+            .collect();
+        let unplaced = serde_json::to_value(&measured).unwrap();
+        let spacing = PlacementSpacing::record(measured.iter().map(|entry| &entry.block));
+        apply_contextual_spacing_measured(&mut measured);
+        let spacing_of = |index: usize| match &measured[index].block {
+            LayoutBlock::Paragraph(paragraph) => {
+                (get_spacing_before(paragraph), get_spacing_after(paragraph))
+            }
+            _ => unreachable!(),
+        };
+        assert_eq!(spacing_of(0), (3.0, 0.0));
+        assert_eq!(spacing_of(1), (0.0, 0.0));
+        assert_eq!(spacing_of(2), (0.0, 3.0));
+        let mut twice = measured.clone();
+        apply_contextual_spacing_measured(&mut twice);
+        assert_eq!(
+            serde_json::to_value(&twice).unwrap(),
+            serde_json::to_value(&measured).unwrap()
+        );
+        spacing.restore(measured.iter_mut().map(|entry| &mut entry.block));
+        assert_eq!(serde_json::to_value(&measured).unwrap(), unplaced);
+
+        // A boxed group at the small symmetric default offset keeps its
+        // interior room; zero or large frame offsets share one frame.
+        let boxed = |top_space: f64, bottom_space: f64| {
+            let mut measured: Vec<MeasuredBlock> = ["x", "y"]
+                .into_iter()
+                .map(|id| {
+                    let mut block = bordered(id);
+                    block["attrs"]["borders"]["top"]["space"] = json!(top_space);
+                    block["attrs"]["borders"]["bottom"]["space"] = json!(bottom_space);
+                    block["attrs"]["borders"]["left"] =
+                        json!({"style": "single", "width": 2, "space": 4});
+                    block["attrs"]["borders"]["right"] =
+                        json!({"style": "single", "width": 2, "space": 4});
+                    MeasuredBlock {
+                        block: serde_json::from_value(block).unwrap(),
+                        measure: crate::types::BlockExtent::Paragraph(
+                            crate::types::ParagraphExtent {
+                                lines: Vec::new(),
+                                total_height: 0.0,
+                            },
+                        ),
+                    }
+                })
+                .collect();
+            apply_contextual_spacing_measured(&mut measured);
+            measured
+                .iter()
+                .map(|entry| match &entry.block {
+                    LayoutBlock::Paragraph(paragraph) => {
+                        (get_spacing_before(paragraph), get_spacing_after(paragraph))
+                    }
+                    _ => unreachable!(),
+                })
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(boxed(1.0, 1.0), [(3.0, 3.0), (3.0, 3.0)]);
+        assert_eq!(boxed(0.0, 0.0), [(2.0, 0.0), (0.0, 2.0)]);
+        assert_eq!(boxed(1.0, 41.0), [(3.0, 0.0), (0.0, 43.0)]);
     }
 
     #[test]

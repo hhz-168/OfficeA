@@ -45,6 +45,14 @@ export interface DocumentSettings {
   };
   footnotePr?: FootnoteProperties;
   endnotePr?: EndnoteProperties;
+  /** w:autoHyphenation; absent is off. */
+  autoHyphenation?: boolean;
+  /** w:hyphenationZone in twips; absent defaults to 360. */
+  hyphenationZone?: number;
+  /** w:consecutiveHyphenLimit; absent or zero is unlimited. */
+  consecutiveHyphenLimit?: number;
+  /** w:doNotHyphenateCaps. */
+  doNotHyphenateCaps?: boolean;
 }
 
 export const DEFAULT_TAB_STOP_TWIPS = 720;

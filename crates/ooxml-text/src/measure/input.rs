@@ -318,6 +318,10 @@ pub struct DefaultsIn {
 #[derive(Debug, Clone, Copy, Default, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CompatIn {
+    /// `w:compatSetting compatibilityMode`; absent reads as 12. At 15 and
+    /// above Word ignores `w:hyphenationZone`.
+    #[serde(default)]
+    pub compatibility_mode: Option<u8>,
     #[serde(default)]
     pub no_leading: bool,
     #[serde(default)]
@@ -557,6 +561,27 @@ pub struct AttrsIn {
     /// refinement. `None` is the OOXML default (on).
     #[serde(default)]
     pub kinsoku: Option<bool>,
+    /// Effective `w:suppressAutoHyphens` for the paragraph, resolved through
+    /// docDefaults, the paragraph style and direct formatting. `Some(true)`
+    /// opts the paragraph out of automatic hyphenation.
+    #[serde(default)]
+    pub suppress_auto_hyphens: Option<bool>,
+    /// Document `w:autoHyphenation` (§17.6.1). Absent or `Some(false)` is off.
+    #[serde(default)]
+    pub auto_hyphenation: Option<bool>,
+    /// Document `w:hyphenationZone` in twips (§17.6.2), default 360. The
+    /// blank room a line may end with before Word hyphenates the next word;
+    /// ignored at compatibility mode 15 and above.
+    #[serde(default)]
+    pub hyphenation_zone_twips: Option<f32>,
+    /// Document `w:consecutiveHyphenLimit` (§17.6.3). Absent or zero is
+    /// unlimited.
+    #[serde(default)]
+    pub consecutive_hyphen_limit: Option<u32>,
+    /// Document `w:doNotHyphenateCaps` (§17.6.4): all-caps words are not
+    /// hyphenated.
+    #[serde(default)]
+    pub do_not_hyphenate_caps: Option<bool>,
 }
 
 /// `ParagraphSpacing`: before/after in px; `line` in px or as a multiplier

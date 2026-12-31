@@ -2794,6 +2794,77 @@ fn list_marker_suffix_footprints() {
     assert_eq!(marker_lines(tab_attrs, 48.0 + TEXT_00_00 - 1.0), 2);
 }
 
+// 19b. `w:lvlJc` center/right anchors the label at the first-line indent:
+// the shaped glyphs shift back over the anchor and the tab is measured
+// from the label's end, so a right-aligned label wider than its hanging
+// slot still tabs to the left indent instead of the next grid stop.
+#[test]
+fn list_marker_justification_anchors_the_label() {
+    // A hanging paragraph lowered in inline form: left 144px, first line
+    // -12px, tab stop at the left indent (2160tw).
+    let lowered = |suffix: &str| {
+        json!({
+            "listMarker": "00.",
+            "listMarkerSuffix": suffix,
+            "indent": { "left": 144.0, "firstLine": -12.0 },
+            "tabs": [{ "val": "start", "pos": 2160.0 }]
+        })
+    };
+    let marker = |attrs: Value| {
+        measure_with(
+            json!({
+                "kind": "paragraph",
+                "runs": [{ "kind": "text", "text": "00 00" }],
+                "attrs": attrs
+            }),
+            400.0,
+        )
+        .unwrap()["lines"][0]["inlineListMarker"]
+            .clone()
+    };
+    let width = 2.0 * W0 + SP;
+    for (suffix, shift) in [("tab:right", width), ("tab:center", width / 2.0)] {
+        let marker = marker(lowered(suffix));
+        approx(marker["width"].as_f64().unwrap(), width, "label width");
+        approx(
+            marker["advance"].as_f64().unwrap(),
+            12.0,
+            "tab to left indent",
+        );
+        let glyphs = marker["shape"]["runs"][0]["glyphs"].as_array().unwrap();
+        assert_eq!(glyphs.len(), 3);
+        for glyph in glyphs {
+            approx(
+                glyph["x_offset"].as_f64().unwrap(),
+                -shift,
+                "glyphs shift back over the anchor",
+            );
+        }
+    }
+    // Left-aligned, the same label overruns the tab stop and the text
+    // tabs to the next grid stop past its end.
+    let marker = marker(lowered("tab"));
+    assert!(marker["advance"].as_f64().unwrap() > width);
+
+    // In hanging form, a right-aligned label never overruns its slot.
+    let hanging = json!({
+        "listMarker": "00.",
+        "listMarkerSuffix": "tab:right",
+        "indent": { "left": 144.0, "hanging": 12.0 },
+        "tabs": [{ "val": "start", "pos": 2160.0 }]
+    });
+    let measured = measure_with(
+        json!({
+            "kind": "paragraph",
+            "runs": [{ "kind": "text", "text": "00 00" }],
+            "attrs": hanging
+        }),
+        400.0,
+    )
+    .unwrap();
+    assert!(measured["lines"][0].get("markerTabOffset").is_none());
+}
+
 // 20. tab-suffix stop resolution: a closer custom stop beats the grid, the
 // document defaultTabStopTwips drives the grid, and no grid at all falls
 // back to natural + half an em

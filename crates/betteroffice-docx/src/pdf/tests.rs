@@ -913,6 +913,40 @@ fn agreement_page_text(document: &Document, options: &PdfOptions) -> String {
 }
 
 #[test]
+fn pdf_paints_the_header_watermark_and_a_deleted_page_border() {
+    let header = r##"<w:hdr xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:v="urn:schemas-microsoft-com:vml" xmlns:o="urn:schemas-microsoft-com:office:office"><w:p><w:pPr><w:pStyle w:val="Header"/><w:rPr><w:del w:id="3" w:author="A" w:date="2026-01-01T00:00:00Z"/></w:rPr></w:pPr><w:ins w:id="4" w:author="A" w:date="2026-01-01T00:00:00Z"><w:r><w:pict><v:shape id="PowerPlusWaterMarkObject1" type="#_x0000_t136" style="position:absolute;width:471.3pt;height:188.5pt;rotation:315;mso-position-horizontal:center;mso-position-horizontal-relative:margin;mso-position-vertical:center;mso-position-vertical-relative:margin" fillcolor="silver" stroked="f"><v:fill opacity=".5"/><v:textpath style="font-family:&quot;Times New Roman&quot;;font-size:1pt" string="DRAFT"/></v:shape></w:pict></w:r></w:ins></w:p></w:hdr>"##;
+    let sect = r#"<w:headerReference w:type="default" r:id="head"/><w:sectPrChange w:id="5" w:author="A" w:date="2026-01-01T00:00:00Z"><w:sectPr><w:pgBorders><w:top w:val="single" w:sz="18" w:space="24" w:color="C00000"/><w:left w:val="single" w:sz="18" w:space="24" w:color="C00000"/><w:bottom w:val="single" w:sz="18" w:space="24" w:color="C00000"/><w:right w:val="single" w:sz="18" w:space="24" w:color="C00000"/></w:pgBorders></w:sectPr></w:sectPrChange>"#;
+    let parts = [
+        ("[Content_Types].xml", r#"<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/header1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.header+xml"/></Types>"#.to_owned()),
+        ("_rels/.rels", r#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="doc" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>"#.to_owned()),
+        ("word/_rels/document.xml.rels", r#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="head" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/header" Target="header1.xml"/></Relationships>"#.to_owned()),
+        ("word/document.xml", format!(r#"<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><w:body><w:p><w:r><w:t>Body</w:t></w:r></w:p><w:sectPr>{sect}<w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440" w:header="720" w:footer="720" w:gutter="0"/></w:sectPr></w:body></w:document>"#)),
+        ("word/header1.xml", header.to_owned()),
+    ];
+    let parts: Vec<_> = parts
+        .into_iter()
+        .map(|(name, xml)| (name.to_owned(), xml.into_bytes()))
+        .collect();
+    let bytes = ooxml_opc::rezip_parts(&parts).unwrap();
+    let document = Document::open(&bytes).unwrap();
+    assert!(document.renders_from_model());
+    document
+        .with_pdf_display_list(&PdfOptions::default(), |list, _, _| {
+            let page = &list.pages[0];
+            let border = &page.page_borders[0];
+            assert_eq!(border.top.as_ref().unwrap().color, "#C00000");
+            let watermark = page.primitives.iter().any(|primitive| match primitive {
+                Primitive::Text(run) => run.text == "DRAFT",
+                Primitive::GlyphRun(run) => run.text == "DRAFT",
+                _ => false,
+            });
+            assert!(watermark, "no DRAFT watermark primitive");
+            Ok(())
+        })
+        .unwrap();
+}
+
+#[test]
 fn print_markup_prints_comment_balloons_only_when_opted_in() {
     let document = commented_document(false, true);
     let plain = agreement_page_text(&document, &PdfOptions::default());

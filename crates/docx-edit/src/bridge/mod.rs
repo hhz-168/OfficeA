@@ -105,6 +105,18 @@ pub struct RenderEnv {
     /// Interval between implicit tab stops, passed through to each paragraph.
     /// `None` leaves the layout engine's own default in effect.
     pub default_tab_stop_twips: Option<f64>,
+    /// Document `w:autoHyphenation`, passed through to each paragraph.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub auto_hyphenation: Option<bool>,
+    /// Document `w:hyphenationZone` in twips, passed through to each paragraph.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub hyphenation_zone_twips: Option<f64>,
+    /// Document `w:consecutiveHyphenLimit`, passed through to each paragraph.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub consecutive_hyphen_limit: Option<u32>,
+    /// Document `w:doNotHyphenateCaps`, passed through to each paragraph.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub do_not_hyphenate_caps: Option<bool>,
     /// Usable page height in px. Images taller than this are scaled down to
     /// fit; `None` or a non-positive value clamps nothing.
     pub page_content_height: Option<f64>,
@@ -5177,6 +5189,15 @@ fn inline_drawing_run(drawing: DrawingMarker, show_hidden_text: bool) -> RawRun 
     }
 }
 
+fn inline_convertible(drawing: &DrawingMarker) -> bool {
+    !drawing.anchored
+        && match &drawing.block {
+            LayoutBlock::Chart(chart) => !chart_drawing_anchored(&chart.chart),
+            LayoutBlock::Shape(_) => drawing.inline_text_box,
+            _ => false,
+        }
+}
+
 /// Flows the in-flow chart and text box drawings of one paragraph as
 /// inline runs of its line when they share that line with another in-flow
 /// drawing or with visible inline content, as Word draws inline pictures.
@@ -5192,14 +5213,7 @@ fn inline_shared_drawings(
     show_hidden_text: bool,
     leading_box: bool,
 ) {
-    let convertible = |drawing: &DrawingMarker| {
-        !drawing.anchored
-            && match &drawing.block {
-                LayoutBlock::Chart(chart) => !chart_drawing_anchored(&chart.chart),
-                LayoutBlock::Shape(_) => drawing.inline_text_box,
-                _ => false,
-            }
-    };
+    let convertible = inline_convertible;
     let count = drawings
         .iter()
         .filter(|drawing| convertible(drawing))
@@ -5341,6 +5355,14 @@ fn flush_paragraph_parts<T: ReadTxn>(
     let (anchored, drawings): (Vec<_>, Vec<_>) =
         drawings.into_iter().partition(|drawing| drawing.anchored);
     let mut blocks: Vec<LayoutBlock> = anchored.into_iter().map(|drawing| drawing.block).collect();
+    let mark_hidden = hides_mark
+        || (!env.show_hidden_text
+            && mark_bool(pilcrow_attributes, "hidden").or_else(|| {
+                values
+                    .get("defaultTextFormatting")
+                    .and_then(any_map)
+                    .and_then(|defaults| map_bool(defaults, "hidden"))
+            }) == Some(true));
 
     if drawings.is_empty() {
         let mut paragraph = flush_paragraph(
@@ -5361,43 +5383,94 @@ fn flush_paragraph_parts<T: ReadTxn>(
                 .get_or_insert_with(Default::default)
                 .has_source_content = Some(true);
         }
-        if paragraph.runs.is_empty()
-            && !leading_box
-            && (hides_mark
-                || (!env.show_hidden_text
-                    && mark_bool(pilcrow_attributes, "hidden").or_else(|| {
-                        values
-                            .get("defaultTextFormatting")
-                            .and_then(any_map)
-                            .and_then(|defaults| map_bool(defaults, "hidden"))
-                    }) == Some(true)))
-        {
+        if paragraph.runs.is_empty() && !leading_box && mark_hidden {
             return blocks;
         }
         blocks.push(LayoutBlock::Paragraph(paragraph));
         return blocks;
     }
 
-    let mut segment_start = 0_u32;
-    let mut first_part = true;
-    for drawing in drawings {
-        let split_at = raw_runs.partition_point(|run| run.pm_end <= drawing.pm_offset);
-        let remaining = raw_runs.split_off(split_at);
-        let mut segment = std::mem::replace(&mut raw_runs, remaining);
-        if !segment.is_empty() {
-            for run in &mut segment {
+    // A lone inline text box or chart keeps the block lowering, so no text
+    // segment survives to carry the host paragraph's spacing and keepNext.
+    // Zero-height host segments either side of it charge that spacing where
+    // Word does: before above the box, after below it, each collapsing
+    // against its neighbour as placement collapses paragraph spacing.
+    if drawings.len() == 1
+        && raw_runs.is_empty()
+        && carried.is_empty()
+        && !leading_box
+        && !mark_hidden
+        && inline_convertible(&drawings[0])
+    {
+        let drawing = drawings.into_iter().next().unwrap();
+        let host = flush_paragraph(
+            Vec::new(),
+            values,
+            pilcrow_attributes,
+            story_id,
+            env,
+            paragraph_pm_start,
+            drawing.pm_offset,
+            list_state,
+            (map, source),
+            Vec::new(),
+        );
+        let (before, after) = split_host_paragraph(
+            host,
+            drawing.pm_offset,
+            paragraph_pm_start,
+            paragraph_pm_units,
+        );
+        blocks.push(LayoutBlock::Paragraph(before));
+        blocks.push(drawing.block);
+        blocks.push(LayoutBlock::Paragraph(after));
+    } else {
+        let mut segment_start = 0_u32;
+        let mut first_part = true;
+        for drawing in drawings {
+            let split_at = raw_runs.partition_point(|run| run.pm_end <= drawing.pm_offset);
+            let remaining = raw_runs.split_off(split_at);
+            let mut segment = std::mem::replace(&mut raw_runs, remaining);
+            if !segment.is_empty() {
+                for run in &mut segment {
+                    run.pm_start -= segment_start;
+                    run.pm_end -= segment_start;
+                }
+                blocks.push(LayoutBlock::Paragraph(split_part(
+                    flush_paragraph(
+                        segment,
+                        values,
+                        pilcrow_attributes,
+                        story_id,
+                        env,
+                        paragraph_pm_start + u64::from(segment_start),
+                        drawing.pm_offset - segment_start,
+                        list_state,
+                        (map, source),
+                        Vec::new(),
+                    ),
+                    segment_start,
+                    &mut first_part,
+                )));
+            }
+            blocks.push(drawing.block);
+            segment_start = drawing.pm_offset + 1;
+        }
+
+        if !raw_runs.is_empty() {
+            for run in &mut raw_runs {
                 run.pm_start -= segment_start;
                 run.pm_end -= segment_start;
             }
             blocks.push(LayoutBlock::Paragraph(split_part(
                 flush_paragraph(
-                    segment,
+                    raw_runs,
                     values,
                     pilcrow_attributes,
                     story_id,
                     env,
                     paragraph_pm_start + u64::from(segment_start),
-                    drawing.pm_offset - segment_start,
+                    paragraph_pm_units - segment_start,
                     list_state,
                     (map, source),
                     Vec::new(),
@@ -5406,31 +5479,6 @@ fn flush_paragraph_parts<T: ReadTxn>(
                 &mut first_part,
             )));
         }
-        blocks.push(drawing.block);
-        segment_start = drawing.pm_offset + 1;
-    }
-
-    if !raw_runs.is_empty() {
-        for run in &mut raw_runs {
-            run.pm_start -= segment_start;
-            run.pm_end -= segment_start;
-        }
-        blocks.push(LayoutBlock::Paragraph(split_part(
-            flush_paragraph(
-                raw_runs,
-                values,
-                pilcrow_attributes,
-                story_id,
-                env,
-                paragraph_pm_start + u64::from(segment_start),
-                paragraph_pm_units - segment_start,
-                list_state,
-                (map, source),
-                Vec::new(),
-            ),
-            segment_start,
-            &mut first_part,
-        )));
     }
     if let Some(revealed) = revealable
         && !blocks
@@ -5475,6 +5523,70 @@ fn split_part(
         id.push_str(&format!(":part{segment_start}"));
     }
     paragraph
+}
+
+/// The zero-height host segments around a lone inline drawing: the first
+/// carries the host paragraph's spacing-before, page break and keepNext
+/// (binding it to the drawing), the second its spacing-after and keepNext
+/// (binding it to what follows). Chrome that would paint at zero height —
+/// borders, shading, a list marker, a frame — is dropped; the style and
+/// contextual-spacing flags stay, so spacing suppression against the
+/// neighbouring paragraphs still sees the host paragraph.
+fn split_host_paragraph(
+    mut host: ParagraphBlock,
+    drawing_offset: u32,
+    paragraph_pm_start: u64,
+    paragraph_pm_units: u32,
+) -> (ParagraphBlock, ParagraphBlock) {
+    let attrs = host.attrs.get_or_insert_with(Default::default);
+    attrs.suppress_empty_paragraph_height = Some(true);
+    attrs.frame = None;
+    attrs.leading_inline_box = None;
+    attrs.horizontal_rules.clear();
+    attrs.borders = None;
+    attrs.shading = None;
+    attrs.list_marker = None;
+    attrs.list_is_bullet = None;
+    attrs.list_marker_hidden = None;
+    attrs.list_marker_font_family = None;
+    attrs.list_marker_font_size = None;
+    attrs.list_marker_bold = None;
+    attrs.list_marker_italic = None;
+    attrs.list_marker_color = None;
+    attrs.list_marker_suffix = None;
+    attrs.list_marker_revision = None;
+    attrs.p_pr_ins = None;
+    attrs.p_pr_del = None;
+    attrs.p_pr_change = None;
+
+    let mut after = host.clone();
+    after.pm_start = Some((paragraph_pm_start + u64::from(drawing_offset) + 1) as f64);
+    after.pm_end = Some((paragraph_pm_start + u64::from(paragraph_pm_units) + 2) as f64);
+    let after = split_part(after, drawing_offset + 1, &mut false);
+
+    let before_attrs = host.attrs.as_mut().unwrap();
+    if let Some(spacing) = before_attrs.spacing.as_mut() {
+        spacing.after = None;
+        spacing.after_lines = None;
+        spacing.after_auto = None;
+    }
+    if let Some(explicit) = before_attrs.spacing_explicit.as_mut() {
+        explicit.after = None;
+    }
+
+    let mut after = after;
+    let after_attrs = after.attrs.as_mut().unwrap();
+    after_attrs.page_break_before = None;
+    after_attrs.page_break_before_run = None;
+    if let Some(spacing) = after_attrs.spacing.as_mut() {
+        spacing.before = None;
+        spacing.before_lines = None;
+        spacing.before_auto = None;
+    }
+    if let Some(explicit) = after_attrs.spacing_explicit.as_mut() {
+        explicit.before = None;
+    }
+    (host, after)
 }
 
 #[cfg(test)]
@@ -6455,6 +6567,11 @@ fn lower_paragraph_attrs(
     result.auto_space_de = false_property(values, "autoSpaceDE");
     result.auto_space_dn = false_property(values, "autoSpaceDN");
     result.kinsoku = false_property(values, "kinsoku");
+    result.suppress_auto_hyphens = true_property(values, "suppressAutoHyphens");
+    result.auto_hyphenation = env.auto_hyphenation;
+    result.hyphenation_zone_twips = env.hyphenation_zone_twips;
+    result.consecutive_hyphen_limit = env.consecutive_hyphen_limit;
+    result.do_not_hyphenate_caps = env.do_not_hyphenate_caps;
     result.borders = lower_paragraph_borders(values, env);
     result.shading = values
         .get("shading")
@@ -6517,6 +6634,33 @@ fn lower_paragraph_attrs(
         Some(indent) => Some(format!("legacy:{indent}")),
         None => value_string(values.get("listMarkerSuffix")),
     };
+    // `w:lvlJc` center/right anchors the label at the first-line indent
+    // instead of starting there; measure reads it off the suffix, as it
+    // does the legacy indent above. A hanging paragraph is lowered in the
+    // inline-marker form (negative first line, no hanging) so the shaped
+    // label can be shifted back over its anchor; the tab then lands the
+    // text at the left indent exactly as the hanging form did.
+    let marker_justification = list_state
+        .level_justification(values)
+        .or_else(|| value_string(values.get("listMarkerJustification")))
+        .filter(|value| matches!(value.as_str(), "center" | "right"));
+    if let Some(justification) = marker_justification
+        && result.bidi != Some(true)
+        && result
+            .list_marker
+            .as_deref()
+            .is_some_and(|marker| !marker.is_empty())
+        && result.list_marker_hidden != Some(true)
+        && matches!(result.list_marker_suffix.as_deref(), None | Some("tab"))
+    {
+        result.list_marker_suffix = Some(format!("tab:{justification}"));
+        if let Some(indent) = result.indent.as_mut()
+            && let Some(hanging) = indent.hanging.filter(|hanging| *hanging > 0.0)
+        {
+            indent.hanging = None;
+            indent.first_line = Some(-hanging);
+        }
+    }
     result.default_tab_stop_twips = env.default_tab_stop_twips;
     lower_paragraph_defaults(values, &mut result, env);
 
@@ -8081,6 +8225,32 @@ mod tests {
     }
 
     #[test]
+    fn right_aligned_list_marker_lowers_in_inline_form() {
+        let numbering = format!(
+            r#"<w:numbering {}><w:abstractNum w:abstractNumId="0"><w:lvl w:ilvl="2"><w:start w:val="1"/><w:numFmt w:val="lowerRoman"/><w:lvlText w:val="%3."/><w:lvlJc w:val="right"/><w:pPr><w:tabs><w:tab w:val="num" w:pos="2160"/></w:tabs><w:ind w:left="2160" w:hanging="180"/></w:pPr></w:lvl></w:abstractNum><w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num></w:numbering>"#,
+            crate::seed::fixture::NS
+        );
+        let bytes = crate::seed::fixture::Package::new(
+            r#"<w:p><w:pPr><w:numPr><w:ilvl w:val="2"/><w:numId w:val="1"/></w:numPr><w:ind w:left="2160" w:hanging="180"/></w:pPr><w:r><w:t>Item</w:t></w:r></w:p>"#,
+        )
+        .numbering(&numbering)
+        .bytes();
+        let doc = EditingDoc::new(75306);
+        crate::seed::seed_from_docx(&doc, &bytes).unwrap();
+        let blocks = yrs_doc_to_layout_blocks(&doc, "body", &RenderEnv::default()).unwrap();
+        let LayoutBlock::Paragraph(paragraph) = &blocks[0] else {
+            panic!("missing paragraph");
+        };
+        let attrs = paragraph.attrs.as_ref().unwrap();
+        assert_eq!(attrs.list_marker.as_deref(), Some("i."));
+        assert_eq!(attrs.list_marker_suffix.as_deref(), Some("tab:right"));
+        let indent = attrs.indent.as_ref().unwrap();
+        assert_eq!(indent.left, Some(144.0));
+        assert_eq!(indent.hanging, None);
+        assert_eq!(indent.first_line, Some(-12.0));
+    }
+
+    #[test]
     fn edited_marker_font_wins_over_the_numbering_theme_font() {
         let fonts = r#"<w:rFonts w:ascii="Cambria" w:hAnsi="Cambria" w:asciiTheme="majorHAnsi" w:hAnsiTheme="majorHAnsi"/>"#;
         let numbering = format!(
@@ -9331,6 +9501,40 @@ mod tests {
     }
 
     #[test]
+    fn lone_inline_text_box_keeps_its_host_paragraph_spacing() {
+        let text_box = r#"<w:r><w:drawing><wp:inline><wp:extent cx="914400" cy="457200"/><wp:docPr id="1" name="Text box"/><a:graphic><a:graphicData uri="http://schemas.microsoft.com/office/word/2010/wordprocessingShape"><wps:wsp><wps:cNvSpPr txBox="1"/><wps:spPr><a:prstGeom prst="rect"/></wps:spPr><wps:txbx><w:txbxContent><w:p><w:r><w:t>Boxed</w:t></w:r></w:p></w:txbxContent></wps:txbx><wps:bodyPr/></wps:wsp></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>"#;
+        let body = format!(
+            r#"<w:p><w:pPr><w:keepNext/><w:spacing w:before="360" w:after="120"/></w:pPr>{text_box}</w:p><w:p><w:r><w:t>After</w:t></w:r></w:p>"#
+        );
+        let bytes = crate::seed::fixture::Package::new(&body).bytes();
+        let doc = EditingDoc::new(75307);
+        crate::seed::seed_from_docx(&doc, &bytes).unwrap();
+        let blocks = yrs_doc_to_layout_blocks(&doc, "body", &RenderEnv::default()).unwrap();
+        assert_eq!(blocks.len(), 4, "{blocks:?}");
+        let LayoutBlock::Paragraph(before) = &blocks[0] else {
+            panic!("expected host segment before the box");
+        };
+        assert!(before.runs.is_empty());
+        let attrs = before.attrs.as_ref().unwrap();
+        assert_eq!(attrs.suppress_empty_paragraph_height, Some(true));
+        assert_eq!(attrs.keep_next, Some(true));
+        let spacing = attrs.spacing.as_ref().unwrap();
+        assert_eq!(spacing.before, Some(24.0));
+        assert_eq!(spacing.after, None);
+        assert!(matches!(blocks[1], LayoutBlock::Shape(_)));
+        let LayoutBlock::Paragraph(after) = &blocks[2] else {
+            panic!("expected host segment after the box");
+        };
+        assert!(after.runs.is_empty());
+        let attrs = after.attrs.as_ref().unwrap();
+        assert_eq!(attrs.suppress_empty_paragraph_height, Some(true));
+        assert_eq!(attrs.keep_next, Some(true));
+        let spacing = attrs.spacing.as_ref().unwrap();
+        assert_eq!(spacing.before, None);
+        assert_eq!(spacing.after, Some(8.0));
+    }
+
+    #[test]
     fn anchored_shape_leaves_its_paragraph_whole() {
         let blocks = shape_embed_blocks(
             64,
@@ -9580,11 +9784,13 @@ mod tests {
         )
         .unwrap();
 
-        assert_eq!(value[0]["kind"], "shape");
-        assert_eq!(value[0]["shapeType"], "textBox");
-        assert_eq!(value[0]["geometryPath"].as_array().unwrap().len(), 5);
-        assert_eq!(value[0]["width"], 200.0);
-        assert_eq!(value[0]["height"], 100.0);
+        assert_eq!(value[0]["kind"], "paragraph");
+        assert_eq!(value[1]["kind"], "shape");
+        assert_eq!(value[1]["shapeType"], "textBox");
+        assert_eq!(value[1]["geometryPath"].as_array().unwrap().len(), 5);
+        assert_eq!(value[1]["width"], 200.0);
+        assert_eq!(value[1]["height"], 100.0);
+        assert_eq!(value[2]["kind"], "paragraph");
     }
 
     #[test]

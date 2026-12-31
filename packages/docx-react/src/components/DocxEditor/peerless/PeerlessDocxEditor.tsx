@@ -704,7 +704,12 @@ export const PeerlessDocxEditor = forwardRef<DocxEditorRef, DocxEditorProps>(fun
         const environment = { themeColors, showHiddenText: settings.current.showHiddenText, showTableGridlines: settings.current.showTableGridlines,
           ...(appearance ? { trackedChangeAppearance: appearance } : {}) };
         const layout = buildResidentRegionLayoutRequest(metadata, 24, { ...environment,
-          defaultTabStopTwips: metadata.package.settings?.defaultTabStop ?? null, mediaTokens: settings.current.mediaTokens === true });
+          defaultTabStopTwips: metadata.package.settings?.defaultTabStop ?? null,
+          autoHyphenation: metadata.package.settings?.autoHyphenation ?? null,
+          hyphenationZoneTwips: metadata.package.settings?.hyphenationZone ?? null,
+          consecutiveHyphenLimit: metadata.package.settings?.consecutiveHyphenLimit ?? null,
+          doNotHyphenateCaps: metadata.package.settings?.doNotHyphenateCaps ?? null,
+          mediaTokens: settings.current.mediaTokens === true });
         const requirements = JSON.parse(await client.fontRequirements(JSON.stringify(layout))) as ResidentFontRequirement[];
         signal.throwIfAborted();
         if (!measurement) initialFill = settings.current.preloadFontScripts;

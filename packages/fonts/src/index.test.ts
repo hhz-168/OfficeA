@@ -276,8 +276,8 @@ describe('resolution', () => {
   });
 
   test('a family with no clone takes the bundled face closest in width', () => {
-    expect(resolveLastResortFace('Verdana', false, false).file).toBe('Montserrat-Regular.ttf.zst');
-    expect(resolveLastResortFace('Verdana', true, false).file).toBe('Montserrat-Bold.ttf.zst');
+    expect(resolveLastResortFace('Verdana', false, false).file).toBe('LiberationSans-Regular.ttf.zst');
+    expect(resolveLastResortFace('Verdana', true, false).file).toBe('LiberationSans-Bold.ttf.zst');
     expect(resolveLastResortFace('Trebuchet MS', false, false).file).toBe('Carlito-Regular.ttf.zst');
     expect(resolveLastResortFace('Gill Sans MT', false, false).file).toBe('Carlito-Regular.ttf.zst');
     expect(resolveLastResortFace('Aptos Narrow', true, false, 'word').file).toBe('Carlito-Bold.ttf.zst');

@@ -243,6 +243,13 @@ pub struct TypesetRowOut {
     /// `Some` only under `authoritativeShaping`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub glyph_runs: Option<String>,
+    /// Advance of the synthetic hyphen an automatic-hyphenation break paints
+    /// at the line's end, already included in `width`. The hyphen has no
+    /// source character: `tail_char` is where the word resumes. Under
+    /// `authoritativeShaping` its glyph also rides at the end of
+    /// `glyph_runs`, clustered at `tail_char`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub hyphen_advance: Option<f32>,
 }
 
 /// Advance of one run's slice of a line. A run split by direction yields one
@@ -531,6 +538,19 @@ pub fn measure_paragraph_typed(
         zones,
         paragraph_y_offset,
         authoritative_shaping: request.authoritative_shaping,
+        hyphenation: line_filler::HyphenationParams {
+            zone_px: if request.compat.compatibility_mode.unwrap_or(12) >= 15 {
+                0.0
+            } else {
+                attrs
+                    .and_then(|a| a.hyphenation_zone_twips)
+                    .filter(|zone| zone.is_finite())
+                    .unwrap_or(360.0)
+                    .clamp(0.0, 31_680.0)
+                    / 15.0
+            },
+            consecutive_limit: attrs.and_then(|a| a.consecutive_hyphen_limit).unwrap_or(0),
+        },
     })?;
     if let Some(line) = extent.lines.first_mut() {
         if insets.marker_tab_overrun > 0.0 {
@@ -654,6 +674,7 @@ fn zero_row() -> TypesetRowOut {
         cluster_advances: None,
         bidi_slices: None,
         glyph_runs: None,
+        hyphen_advance: None,
     }
 }
 
@@ -984,5 +1005,183 @@ mod min_content_tests {
             ]})),
             0.0
         );
+    }
+}
+
+#[cfg(test)]
+mod hyphenation_tests {
+    use super::*;
+
+    const FIXTURE: &[u8] = include_bytes!("../../tests/fonts/LiberationSans-Regular.ttf");
+    const TEXT: &str = "desenvolvimento bibliográfico conhecimento universidade \
+        referência publicação investigação departamento";
+
+    fn measure(attrs: serde_json::Value, language: Option<&str>) -> ParagraphExtentOut {
+        measure_at(attrs, language, TEXT, 170.0, None)
+    }
+
+    fn measure_at(
+        attrs: serde_json::Value,
+        language: Option<&str>,
+        text: &str,
+        max_width: f64,
+        compatibility_mode: Option<u64>,
+    ) -> ParagraphExtentOut {
+        let mut store = FontStore::new();
+        store.register(FIXTURE.to_vec()).unwrap();
+        let mut run = serde_json::json!({ "kind": "text", "text": text });
+        if let Some(language) = language {
+            run["language"] = serde_json::json!({ "latin": language });
+        }
+        let mut input = serde_json::json!({
+            "block": { "kind": "paragraph", "runs": [run], "attrs": attrs },
+            "maxWidth": max_width,
+            "fontChains": { "liberation sans|0|0": [0] },
+            "defaults": { "fontSize": 12.0, "fontFamily": "Liberation Sans" },
+            "authoritativeShaping": true
+        });
+        if let Some(mode) = compatibility_mode {
+            input["compat"] = serde_json::json!({ "compatibilityMode": mode });
+        }
+        let input: MeasureInput = serde_json::from_value(input).unwrap();
+        measure_paragraph(&store, &input).unwrap()
+    }
+
+    fn hyphenated(extent: &ParagraphExtentOut) -> Vec<usize> {
+        extent
+            .lines
+            .iter()
+            .enumerate()
+            .filter(|(_, line)| line.hyphen_advance.is_some())
+            .map(|(index, _)| index)
+            .collect()
+    }
+
+    #[test]
+    fn portuguese_words_hyphenate_at_syllables_with_a_synthetic_glyph() {
+        let extent = measure(
+            serde_json::json!({ "alignment": "justify", "autoHyphenation": true }),
+            Some("pt-BR"),
+        );
+        let lines = hyphenated(&extent);
+        assert!(!lines.is_empty(), "lines: {:?}", extent.lines);
+        for index in lines {
+            let line = &extent.lines[index];
+            let advance = line.hyphen_advance.unwrap();
+            assert!(advance > 0.0);
+            assert_eq!(extent.lines[index + 1].head_char, line.tail_char);
+            let runs = unpack_glyph_runs(line.glyph_runs.as_deref().unwrap()).unwrap();
+            let last = runs.last().unwrap();
+            assert_eq!(last.glyphs.last().unwrap().cluster, line.tail_char);
+            let cluster_sum: f32 = line
+                .cluster_advances
+                .as_ref()
+                .unwrap()
+                .iter()
+                .map(|cluster| cluster.advance)
+                .sum();
+            assert!((cluster_sum + advance - line.width).abs() < 0.01);
+        }
+    }
+
+    #[test]
+    fn hyphenation_stays_off_without_the_setting_suppression_or_language() {
+        for (attrs, language) in [
+            (serde_json::json!({ "alignment": "justify" }), Some("pt-BR")),
+            (
+                serde_json::json!({ "alignment": "justify", "autoHyphenation": false }),
+                Some("pt-BR"),
+            ),
+            (
+                serde_json::json!({
+                    "alignment": "justify",
+                    "autoHyphenation": true,
+                    "suppressAutoHyphens": true
+                }),
+                Some("pt-BR"),
+            ),
+            (
+                serde_json::json!({ "alignment": "justify", "autoHyphenation": true }),
+                Some("en-US"),
+            ),
+            (
+                serde_json::json!({ "alignment": "justify", "autoHyphenation": true }),
+                None,
+            ),
+        ] {
+            assert!(hyphenated(&measure(attrs, language)).is_empty());
+        }
+    }
+
+    #[test]
+    fn danish_hyphenates_and_caps_skip_when_asked() {
+        let danish = measure_at(
+            serde_json::json!({ "alignment": "justify", "autoHyphenation": true }),
+            Some("da-DK"),
+            "udviklingsarbejde biblioteksvaesen universitetshospital forskningsresultater",
+            170.0,
+            None,
+        );
+        assert!(!hyphenated(&danish).is_empty());
+
+        let caps = "DESENVOLVIMENTO BIBLIOGRÁFICO CONHECIMENTO UNIVERSIDADE";
+        let skipped = measure_at(
+            serde_json::json!({
+                "alignment": "justify",
+                "autoHyphenation": true,
+                "doNotHyphenateCaps": true
+            }),
+            Some("pt-BR"),
+            caps,
+            170.0,
+            None,
+        );
+        assert!(hyphenated(&skipped).is_empty());
+        let allowed = measure_at(
+            serde_json::json!({ "alignment": "justify", "autoHyphenation": true }),
+            Some("pt-BR"),
+            caps,
+            170.0,
+            None,
+        );
+        assert!(!hyphenated(&allowed).is_empty());
+    }
+
+    #[test]
+    fn zone_and_consecutive_limit_bound_hyphenation() {
+        let wide_zone = measure(
+            serde_json::json!({
+                "alignment": "justify",
+                "autoHyphenation": true,
+                "hyphenationZoneTwips": 31680.0
+            }),
+            Some("pt-BR"),
+        );
+        assert!(hyphenated(&wide_zone).is_empty());
+
+        let modern = measure_at(
+            serde_json::json!({
+                "alignment": "justify",
+                "autoHyphenation": true,
+                "hyphenationZoneTwips": 31680.0
+            }),
+            Some("pt-BR"),
+            TEXT,
+            170.0,
+            Some(15),
+        );
+        assert!(!hyphenated(&modern).is_empty());
+
+        let limited = measure(
+            serde_json::json!({
+                "alignment": "justify",
+                "autoHyphenation": true,
+                "consecutiveHyphenLimit": 1
+            }),
+            Some("pt-BR"),
+        );
+        let lines = hyphenated(&limited);
+        assert!(!lines.is_empty());
+        assert!(lines.windows(2).all(|pair| pair[1] > pair[0] + 1));
     }
 }
