@@ -19,16 +19,23 @@ oracle PDFs (150 dpi, per-page SSIM, missing pages score 0):
 
 | Engine | SSIM median | SSIM p10 | Page-count agreement |
 |---|---|---|---|
-| OfficeA (this fork) | **0.904** | **0.715** | **91.1%** |
+| OfficeA (this fork) | **0.919** | **0.764** | **93.1%** |
 | LibreOffice | 0.795 | 0.565 | 74.3% |
 
-Paired per document, OfficeA beats LibreOffice on 84 of 101 documents
-(2 ties, 15 losses). A 200-document holdout set that was never used for
-development shows the same level (median 0.908, 168 wins / 6 ties / 26
+Paired per document, OfficeA beats LibreOffice on 92 of 101 documents
+(1 tie, 8 losses). A 200-document holdout set that was never used for
+development shows the same level (median 0.914, 176 wins / 5 ties / 19
 losses), so the fixes generalize rather than overfit the development set.
 
-The OnlyOffice comparison on the same corpus and pipeline is in progress;
-until it lands, we do not claim to be ahead of OnlyOffice yet.
+Against OnlyOffice (10.0.0) on the same corpus and pipeline, using the
+88-document comparable subset (the `with_comments` documents are excluded
+because OnlyOffice cannot output Word's print-markup mode — scaled body
+with comment balloons — so no like-for-like comparison exists for them):
+OfficeA SSIM median **0.921** vs OnlyOffice 0.910, p10 **0.767** vs 0.645,
+and page-count agreement **95.5%** vs 87.5%. Paired per document, OfficeA
+wins 42, ties 6, and loses 40. On this corpus and under these measurement
+conditions (public Western-heavy corpus, Word for Mac oracle, numpy SSIM
+at 150 dpi), OfficeA's document fidelity is higher than OnlyOffice's.
 
 Known limitations: the oracle is a single Word for Mac build (Windows Word
 pagination may differ systematically); the public corpus is Western-heavy, so
