@@ -58,6 +58,29 @@ OnlyOffice. (OnlyOffice's conversion API merely replays cached values, so
 its engine was measured through Document Builder forced recalculation.)
 Unedited parts are written back byte-identical (100% on this corpus).
 
+Print fidelity, measured on the 82 of those 100 workbooks that have a
+Microsoft 365 on Windows oracle PDF (18 have none and are excluded, a
+selection effect; SSIM at 150 dpi, missing pages score 0; the printed
+values are the files' cached values). The claim basis is the
+69-workbook uniform subset whose print settings OnlyOffice's conversion
+API can express exactly (`ignorePrintArea=false` with each file's
+scale/fit); 13 multi-sheet workbooks with differing per-sheet scale/fit
+cannot be expressed through that API's single parameter set and are
+reported separately (OfficeA median 0.790, paired 11/0/2 there):
+
+| Engine | SSIM median | SSIM p10 | Page-count agreement |
+|---|---|---|---|
+| OfficeA (this fork) | **0.9207** | **0.6608** | **59/69** |
+| OnlyOffice | 0.8917 | 0.6350 | 54/69 |
+| LibreOffice | 0.8335 | 0.4652 | 48/69 |
+
+Paired per workbook on the uniform subset, OfficeA wins 44, ties 6, and
+loses 19 against OnlyOffice; on all 82 workbooks the median is 0.886
+against OnlyOffice's 0.847 (paired 55/6/21). Caveat: the oracle is a
+single Microsoft 365 on Windows build, and for 34 A4 workbooks its PDF
+pages are Letter (paper substitution at generation time), so fit and
+pagination comparisons carry that systematic difference.
+
 ### PowerPoint (PPTX)
 
 Measured on 100 public presentations against Microsoft 365 PowerPoint on
@@ -78,8 +101,9 @@ is unknown, so the pairing carries that asymmetry.
 
 Known limitations: the Word oracle is a single Word for Mac build
 (Windows Word pagination may differ systematically); the public corpora
-are Western-heavy, so CJK coverage is still thin; vertical text,
-punctuation hanging, and punctuation compression are not yet supported.
+are Western-heavy, so CJK coverage is still thin; vertical text and
+punctuation compression are not yet supported (East Asian punctuation
+hanging is supported when the document enables `w:overflowPunct`).
 
 ## Principles
 
