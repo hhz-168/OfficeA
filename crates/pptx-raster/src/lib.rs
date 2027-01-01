@@ -1968,8 +1968,28 @@ impl ImageBudget {
         decoded_image(data, size, intrinsic, effects)
     }
 
-    /// Straight-alpha RGBA from any format `image` identifies.
+    /// Straight-alpha RGBA from any format `image` identifies. A PNG the
+    /// strict decoder refuses is salvaged tolerantly, as PowerPoint
+    /// renders damaged pictures instead of dropping them; the salvage is
+    /// charged on top of whatever the strict attempt already cost.
     fn decode_raster(&mut self, bytes: &[u8]) -> Option<(Vec<u8>, IntSize)> {
+        if let Some(decoded) = self.decode_raster_strict(bytes) {
+            return Some(decoded);
+        }
+        let (width, height) = ooxml_raster::png_declared_size(bytes)?;
+        let declared = u64::from(width) * u64::from(height);
+        if declared > MAX_IMAGE_PIXELS {
+            return None;
+        }
+        self.charge(
+            declared,
+            declared.saturating_mul(8).saturating_add(u64::from(height)),
+        )?;
+        let (data, width, height) = ooxml_raster::decode_png_salvage(bytes, MAX_IMAGE_PIXELS)?;
+        Some((data, IntSize::from_wh(width, height)?))
+    }
+
+    fn decode_raster_strict(&mut self, bytes: &[u8]) -> Option<(Vec<u8>, IntSize)> {
         use image::ImageDecoder as _;
 
         let bytes = ooxml_raster::png_with_end(bytes);

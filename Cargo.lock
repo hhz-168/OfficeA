@@ -395,6 +395,7 @@ version = "0.7.1"
 dependencies = [
  "betteroffice-drawingml",
  "betteroffice-ooxml-text",
+ "flate2",
  "image",
  "jpeg-decoder",
  "png",

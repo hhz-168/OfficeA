@@ -3,6 +3,7 @@
 mod dash;
 mod far_path;
 mod glyph;
+mod png_salvage;
 #[cfg(all(feature = "svg", not(target_arch = "wasm32")))]
 pub mod svg;
 #[cfg(all(feature = "svg", target_arch = "wasm32"))]
@@ -17,6 +18,7 @@ pub use dash::{clip_dashed_polyline, clipped_dash_outline, stroke_path_length};
 #[doc(hidden)]
 pub use far_path::{fill_geometry, fill_path, stroke_path};
 pub use glyph::{CachedGlyph, GlyphCache, fill_glyph};
+pub use png_salvage::{decode_png_salvage, png_declared_size};
 
 use ooxml_drawingml::GeometryPathCommand;
 use ooxml_text::PathCmd;
