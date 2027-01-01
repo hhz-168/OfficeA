@@ -431,6 +431,9 @@ export declare function pure_get_comment_semantic_id_num(commentId: number): str
 export declare function pure_truncate_text_utf16(text: string, hasMaxLength: boolean, maxLength: number): Uint16Array
 export declare function pure_get_style_preview_props_json(styleId: string, hasFontSize: boolean, fontSize: number, boldState: number, italicState: number, hasColor: boolean, color: string): string
 export declare function pure_resolve_paragraph_style_options_json(stylesJson: string, absent: boolean): string
+export declare function pure_select_renderable_fonts_json(namesJson: string, embeddedJson: string, excludeJson: string, probeResultsJson: string): string
+export declare function pure_exclude_fonts_by_name_json(namesJson: string, existingJson: string): string
+export declare function pure_normalize_font_families_json(inputJson: string, isDev: boolean): string
 
 export declare function parse_docx_relationships(data: Uint8Array): string
 

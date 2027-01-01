@@ -5225,6 +5225,31 @@ pub fn pure_resolve_paragraph_style_options_json(styles_json: String, absent: bo
     docx_parse::style_preview::resolve_style_options_json(&styles_json, absent)
 }
 
+#[napi(catch_unwind, js_name = "pure_select_renderable_fonts_json")]
+pub fn pure_select_renderable_fonts_json(
+    names_json: String,
+    embedded_json: String,
+    exclude_json: String,
+    probe_results_json: String,
+) -> String {
+    docx_parse::font_picker::select_renderable_fonts_json(
+        &names_json,
+        &embedded_json,
+        &exclude_json,
+        &probe_results_json,
+    )
+}
+
+#[napi(catch_unwind, js_name = "pure_exclude_fonts_by_name_json")]
+pub fn pure_exclude_fonts_by_name_json(names_json: String, existing_json: String) -> String {
+    docx_parse::font_picker::exclude_fonts_by_name_json(&names_json, &existing_json)
+}
+
+#[napi(catch_unwind, js_name = "pure_normalize_font_families_json")]
+pub fn pure_normalize_font_families_json(input_json: String, is_dev: bool) -> String {
+    docx_parse::font_picker::normalize_font_families_json(&input_json, is_dev)
+}
+
 #[napi(catch_unwind, js_name = "sanitizeOoxml")]
 pub fn sanitize_ooxml(env: Env, data: Uint8Array, expected_format: String) -> Result<Uint8Array> {
     let _call = EngineCall::function(env);

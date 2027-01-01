@@ -185,6 +185,8 @@ export function pure_emu_to_twips(emu: number): number;
 
 export function pure_ensure_hex_prefix(hex: string): string;
 
+export function pure_exclude_fonts_by_name_json(names_json: string, existing_json: string): string;
+
 export function pure_format_px(px: number): string;
 
 export function pure_generate_theme_tint_shade_matrix(scheme_json: string): string;
@@ -245,6 +247,8 @@ export function pure_merge_style_run_formatting(target_json: string, source_json
 
 export function pure_merge_text_formatting(target_json: string, source_json: string): string | undefined;
 
+export function pure_normalize_font_families_json(input_json: string, is_dev: boolean): string;
+
 export function pure_parse_color_string(color_string?: string | null): string | undefined;
 
 export function pure_pixels_to_emu(px: number): number;
@@ -280,6 +284,8 @@ export function pure_round_pixels(px: number, decimal_places: number): number;
  * href string unchanged when allowed.
  */
 export function pure_sanitize_href_allowed(href: string): boolean;
+
+export function pure_select_renderable_fonts_json(names_json: string, embedded_json: string, exclude_json: string, probe_results_json: string): string;
 
 export function pure_sum_column_widths(widths: Float64Array, start: number, span: number): number;
 
@@ -452,6 +458,7 @@ export interface InitOutput {
     readonly pure_emu_to_pixels: (a: number, b: number) => number;
     readonly pure_emu_to_twips: (a: number) => number;
     readonly pure_ensure_hex_prefix: (a: number, b: number) => [number, number];
+    readonly pure_exclude_fonts_by_name_json: (a: number, b: number, c: number, d: number) => [number, number];
     readonly pure_format_px: (a: number) => [number, number];
     readonly pure_generate_theme_tint_shade_matrix: (a: number, b: number) => [number, number];
     readonly pure_get_avatar_color: (a: number, b: number) => [number, number];
@@ -482,6 +489,7 @@ export interface InitOutput {
     readonly pure_merge_paragraph_formatting: (a: number, b: number, c: number, d: number) => [number, number];
     readonly pure_merge_style_run_formatting: (a: number, b: number, c: number, d: number) => [number, number];
     readonly pure_merge_text_formatting: (a: number, b: number, c: number, d: number) => [number, number];
+    readonly pure_normalize_font_families_json: (a: number, b: number, c: number) => [number, number];
     readonly pure_parse_color_string: (a: number, b: number) => [number, number];
     readonly pure_pixels_to_emu: (a: number) => number;
     readonly pure_pixels_to_twips: (a: number) => number;
@@ -498,6 +506,7 @@ export interface InitOutput {
     readonly pure_rgb_to_hex: (a: number, b: number, c: number) => [number, number];
     readonly pure_round_pixels: (a: number, b: number) => number;
     readonly pure_sanitize_href_allowed: (a: number, b: number) => number;
+    readonly pure_select_renderable_fonts_json: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => [number, number];
     readonly pure_sum_column_widths: (a: number, b: number, c: number, d: number) => number;
     readonly pure_toggle_list_type: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number];
     readonly pure_truncate_text_utf16: (a: number, b: number, c: number, d: number) => [number, number];

@@ -96,6 +96,9 @@ type Engine = Pick<
   | 'pure_truncate_text_utf16'
   | 'pure_get_style_preview_props_json'
   | 'pure_resolve_paragraph_style_options_json'
+  | 'pure_select_renderable_fonts_json'
+  | 'pure_exclude_fonts_by_name_json'
+  | 'pure_normalize_font_families_json'
   | 'parse_docx_relationships'
   | 'parse_docx_s2'
   | 'parse_docx_s3'
@@ -217,6 +220,9 @@ export const pure_get_comment_semantic_id_num = binding.pure_get_comment_semanti
 export const pure_truncate_text_utf16 = binding.pure_truncate_text_utf16;
 export const pure_get_style_preview_props_json = binding.pure_get_style_preview_props_json;
 export const pure_resolve_paragraph_style_options_json = binding.pure_resolve_paragraph_style_options_json;
+export const pure_select_renderable_fonts_json = binding.pure_select_renderable_fonts_json;
+export const pure_exclude_fonts_by_name_json = binding.pure_exclude_fonts_by_name_json;
+export const pure_normalize_font_families_json = binding.pure_normalize_font_families_json;
 export const parse_docx_relationships = binding.parse_docx_relationships;
 export const parse_docx_s2 = binding.parse_docx_s2;
 export const parse_docx_s3 = binding.parse_docx_s3;

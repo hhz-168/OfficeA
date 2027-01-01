@@ -1,9 +1,9 @@
 // Frozen golden (stage 2-3 D7 follow-up): the TS originals for
-// comments/commentBodyText/stylePreview are now re-export shims, with
+// comments/commentBodyText/stylePreview and the font-picker helpers
+// (documentPickerFonts/fontOptions) are now re-export shims, with
 // implementations in Rust behind the resident WASM facade. Every
 // section is carried over verbatim from the existing golden and must not
-// be regenerated from Rust or the facade output (the font-picker
-// sections carry over too, ahead of their own facade batch):
+// be regenerated from Rust or the facade output:
 //   bun crates/docx-parse/tests/fixtures/generate-comment-style-fontpicker-golden.ts
 // Numbers that may be NaN/Infinity/-0 are f64 bit patterns (hex);
 // strings JS may slice into lone surrogates are UTF-16 code-unit arrays.

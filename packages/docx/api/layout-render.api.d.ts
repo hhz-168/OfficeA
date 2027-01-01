@@ -94,7 +94,6 @@ files/utils/embeddedFonts.api.d.ts
 files/utils/findReplace.api.d.ts
 files/utils/fontDeobfuscation.api.d.ts
 files/utils/fontLoader.api.d.ts
-files/utils/fontOptions.api.d.ts
 files/utils/headingCollector.api.d.ts
 files/utils/index.api.d.ts
 files/utils/paragraphFlash.api.d.ts
@@ -114,6 +113,8 @@ files/wasm/pureColor.api.d.ts
 files/wasm/pureComment.api.d.ts
 files/wasm/pureCommentDisplay.api.d.ts
 files/wasm/pureFontDeobfuscation.api.d.ts
+files/wasm/pureFontOptions.api.d.ts
+files/wasm/pureFontPicker.api.d.ts
 files/wasm/pureHeadingCollector.api.d.ts
 files/wasm/pureStylePreview.api.d.ts
 files/wasm/pureTableSplit.api.d.ts
