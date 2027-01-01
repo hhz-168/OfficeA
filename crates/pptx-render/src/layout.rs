@@ -4589,6 +4589,13 @@ impl<'a> BodyCascade<'a> {
         .unwrap_or(false)
     }
 
+    fn compat_line_spacing(&self) -> bool {
+        cascade_value(self.primary, self.layout, self.master, |body| {
+            body.compat_line_spacing
+        })
+        .unwrap_or(false)
+    }
+
     /// `a:bodyPr/@wrap="none"`: every paragraph is one line, however far it
     /// runs past the shape.
     fn wraps(&self) -> bool {
@@ -5594,6 +5601,8 @@ struct ResolvedParagraph {
     space_before: Option<LineSpacing>,
     space_after: Option<LineSpacing>,
     line_space_reduction: f32,
+    compat_line_spacing: bool,
+    placeholder: bool,
     indent_px: f32,
     /// `a:tabLst` stops in pixels from the text area's left edge, ascending.
     tab_stops: Vec<f32>,
@@ -5859,6 +5868,8 @@ fn resolve_content(
             space_before: properties.space_before,
             space_after: properties.space_after,
             line_space_reduction,
+            compat_line_spacing: cascade.compat_line_spacing(),
+            placeholder: cascade.placeholder.is_some(),
             indent_px: emu_to_px(properties.indent.unwrap_or_default()),
             tab_stops: resolve_tab_stops(
                 properties.tab_stops.as_deref(),
@@ -6516,6 +6527,8 @@ fn text_layout_key(
             space_before,
             space_after,
             line_space_reduction,
+            compat_line_spacing,
+            placeholder,
             indent_px,
             tab_stops,
             default_tab_px,
@@ -6538,6 +6551,8 @@ fn text_layout_key(
         key_f32(&mut key, *margin_right_px);
         key_f32(&mut key, *indent_px);
         key_f32(&mut key, *line_space_reduction);
+        key.push(u8::from(*compat_line_spacing));
+        key.push(u8::from(*placeholder));
         key_spacing(&mut key, line_spacing);
         key_spacing(&mut key, space_before);
         key_spacing(&mut key, space_after);
@@ -7165,6 +7180,8 @@ fn shape_marker(
         space_before: None,
         space_after: None,
         line_space_reduction: 0.0,
+        compat_line_spacing: false,
+        placeholder: false,
         indent_px: 0.0,
         tab_stops: Vec::new(),
         default_tab_px: resolve_default_tab(None),
@@ -7905,7 +7922,23 @@ fn spaced_line_box(
     // scale puts it; measured against the oracle it lands partway between
     // the scaled ascent and keeping the descent whole.
     let scaled = content.ascent * target / content.height();
-    let ascent = scaled + ((target - content.descent).max(0.0) - scaled) * 0.4;
+    // Placeholder text (and any body with `a:bodyPr/@compatLnSpc`, which
+    // decides line spacing "in a simplistic manner using the font size")
+    // keeps the descent at its natural size and lets the ascent absorb
+    // the whole reduction: measured on the corpus, such bodies sit about
+    // a pixel higher per line than the blended model puts them. Faces
+    // with a deep descent (Calibri 0.27em, Comic Sans 0.29em) or a
+    // natural height well past the 1.2em pitch keep the blended model;
+    // preserving their descent whole lifts every line too far.
+    let coef = if (paragraph.compat_line_spacing || paragraph.placeholder)
+        && content.height() <= 1.25 * size_px
+        && content.descent <= 0.23 * size_px
+    {
+        1.0
+    } else {
+        0.4
+    };
+    let ascent = scaled + ((target - content.descent).max(0.0) - scaled) * coef;
     ooxml_text::LineBox {
         ascent,
         descent: (target - ascent).max(0.0),
@@ -11522,6 +11555,8 @@ mod tests {
             space_before: None,
             space_after: None,
             line_space_reduction: 0.0,
+            compat_line_spacing: false,
+            placeholder: false,
             indent_px: 0.0,
             tab_stops: Vec::new(),
             default_tab_px: resolve_default_tab(None),
@@ -11819,6 +11854,8 @@ mod tests {
                 space_before: None,
                 space_after: None,
                 line_space_reduction: 0.0,
+                compat_line_spacing: false,
+                placeholder: false,
                 indent_px: 0.0,
                 tab_stops: Vec::new(),
                 default_tab_px: resolve_default_tab(None),
@@ -11907,6 +11944,8 @@ mod tests {
                 space_before: None,
                 space_after: None,
                 line_space_reduction: 0.0,
+                compat_line_spacing: false,
+                placeholder: false,
                 indent_px: 0.0,
                 tab_stops: Vec::new(),
                 default_tab_px: resolve_default_tab(None),
@@ -11989,6 +12028,8 @@ mod tests {
                 space_after: None,
                 line_spacing: None,
                 line_space_reduction: 0.0,
+                compat_line_spacing: false,
+                placeholder: false,
                 indent_px: 0.0,
                 tab_stops: Vec::new(),
                 default_tab_px: resolve_default_tab(None),
@@ -14871,6 +14912,9 @@ mod tests {
         // Below the face's height the reduction comes mostly out of the
         // ascent, so tighter spacing puts the baseline higher in its box.
         assert!(share(&tighter) < share(&tight));
+        // compatLnSpc keeps the descent whole, so its baseline sits no
+        // lower in the box than the blended model's.
+        assert!(share(&tight) <= share(&no_compat) + 0.001);
     }
 
     #[test]
