@@ -22,10 +22,11 @@ export function useWorkerComments(options: {
     try {
       const next = await controller.beginComment();
       const anchor = selectionAnchor();
-      if (!next || !anchor) return;
+      if (!next || !anchor) return false;
       setOpen(true);
       setDraft({ draft: next, y: anchor.y });
-    } catch (error) { onError(error instanceof Error ? error : new Error(String(error))); }
+      return true;
+    } catch (error) { onError(error instanceof Error ? error : new Error(String(error))); return false; }
   }, [controller, onError, selectionAnchor, setOpen]);
   const callbacks = useMemo<CommentCallbacks>(() => {
     const run = async (action: WorkerCommentAction) => {

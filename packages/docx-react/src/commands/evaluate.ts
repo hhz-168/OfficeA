@@ -663,6 +663,8 @@ function evaluate<K extends DocxCommandId>(
         gate: documentGate(env) ?? (env.sidebarControl === 'fixed' ? 'controlled-sidebar' : null),
         active: env.sidebarOpen,
       };
+    case 'addComment':
+      return { gate: textGate(env) };
     case 'tableGridlines':
       return {
         gate: documentGate(env) ?? (env.tableGridlines === undefined ? 'unsupported-command' : null),

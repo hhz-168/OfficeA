@@ -258,6 +258,7 @@ export const PeerlessDocxEditor = forwardRef<DocxEditorRef, DocxEditorProps>(fun
       throw error;
     } finally { if (capture) printCaptures.current.delete(capture); }
   }, [props.onPrint, reportRecoverableError]);
+  const beginAddComment = useRef<() => Promise<boolean>>(async () => false);
   const prepareFontFamily = useRef<(family: string) => Promise<DocxFontEnvironment>>(async () => { throw new Error('Worker fonts are unavailable'); });
   const pickedFonts = useRef(new WeakMap<DocxFontEnvironment, { source: object; requirements: ResidentFontRequirement[];
     signature: string; provider: DocxEditorProps['measurementFontProvider']; whole: boolean;
@@ -266,6 +267,7 @@ export const PeerlessDocxEditor = forwardRef<DocxEditorRef, DocxEditorProps>(fun
   const [expandedSidebarItem, setExpandedSidebarItem] = useState<string | null>(null);
   const controllerOptions = { ...recoverableProps, zoom, focus, blur, read, readAt, save, loadBuffer, loadDocument, print, onZoom: setZoom, isDark,
     comments: () => sourceComments.current, hostComments: props.comments,
+    addComment: () => beginAddComment.current(),
     commentsSidebar: { open: commentsOpen, control: props.commentsSidebarOpen === undefined ? 'internal' as const : props.onCommentsSidebarOpenChange ? 'host' as const : 'fixed' as const,
       toggle: () => { setCommentsOpen(open => !open); setExpandedSidebarItem(null); } },
     tableGridlines, onTableGridlines: setTableGridlines,
@@ -1280,6 +1282,7 @@ export const PeerlessDocxEditor = forwardRef<DocxEditorRef, DocxEditorProps>(fun
   }, [controller, pluginGeometry, zoom]);
   const workerComments = useWorkerComments({ controller, documentKey: shellState.view?.identity.session, readOnly: effectiveReadOnly, setOpen: setCommentsOpen,
     setExpanded: setExpandedSidebarItem, selectionAnchor, focus, onError: reportRecoverableError });
+  beginAddComment.current = workerComments.beginAddComment;
   const composerVisible = commentsOpen && workerComments.adding && !workerComments.composerHidden;
   useLayoutEffect(() => controller.commentComposer(composerVisible), [controller, composerVisible]);
   const pictureMoves = useMemo(() => ({
@@ -1303,7 +1306,7 @@ export const PeerlessDocxEditor = forwardRef<DocxEditorRef, DocxEditorProps>(fun
     shared: !!props.collaboration,
     environment: controller.environment, commands: controller.commands.store, clipboard: onClipboard,
     submit: controller.submit, onWrapImage: (handle, wrap) => propertyDialogs.applyImageWrap(wrap, handle),
-    onPaste: props.onPaste, onPasteRefused: notifyPasteRefused, recordPaste: (...paste) => pasteRecorder.current?.(...paste), onError: reportRecoverableError, beginAddComment: workerComments.beginAddComment, focusEditor: focus,
+    onPaste: props.onPaste, onPasteRefused: notifyPasteRefused, recordPaste: (...paste) => pasteRecorder.current?.(...paste), onError: reportRecoverableError, beginAddComment: async () => { await workerComments.beginAddComment(); }, focusEditor: focus,
     read: controller.read, updatePageNumbers: controller.ref.refreshPageNumbers });
   inputCommand.current = contextMenu.input;
   useLayoutEffect(() => {

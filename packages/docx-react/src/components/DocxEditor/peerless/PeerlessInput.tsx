@@ -288,7 +288,7 @@ export function PeerlessInput(props: PeerlessInputProps): ReactElement | null {
       const geometry = state.geometry;
       const cellFocus = !geometry?.caret && !geometry?.selectionFocus ? geometry?.selectionRects.at(-1) : undefined;
       const focus = geometry?.caret ?? geometry?.selectionFocus ?? cellFocus;
-      if (composing.current || !geometry || !focus || geometry.coversThroughSeq < state.throughSeq) return;
+      if (!geometry || !focus || geometry.coversThroughSeq < state.throughSeq) return;
       const parent = element.parentElement;
       const host = props.caretHostRef?.current ?? (parent?.hasAttribute('data-docx-caret-host') ? parent : null);
       const bounds = host?.getBoundingClientRect();
@@ -319,7 +319,7 @@ export function PeerlessInput(props: PeerlessInputProps): ReactElement | null {
       const hold = revealHold.current;
       const held = !!hold && (hold.seq === undefined || geometry.coversThroughSeq <= hold.seq);
       if (hold?.seq !== undefined && geometry.coversThroughSeq >= hold.seq) revealHold.current = null;
-      if (!changed || held || !scroller || document.activeElement !== element) return;
+      if (composing.current || !changed || held || !scroller || document.activeElement !== element) return;
       const delta = scrollIntoViewDelta(scrollViewport(scroller), top, top + height, 24);
       if (delta) scroller.scrollTop += delta;
     };

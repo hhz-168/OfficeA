@@ -1511,7 +1511,8 @@ test('worker input enables spelling and follows acknowledged caret geometry', ()
     caret: { x: 90, y: 120, width: 1, height: 18 } }); });
   input.refresh();
   expect(input.textarea.value).toBe('かな');
-  expect(input.textarea.style.left).toBe('32px');
+  expect(input.textarea.style.left).toBe('90px');
+  expect(input.textarea.style.top).toBe('120px');
 });
 
 test('reads wait for active composition to settle before flushing accepted input', async () => {

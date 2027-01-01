@@ -155,6 +155,7 @@ export interface DocxCommandArgs {
   reviewPrevious: null;
   reviewNext: null;
   commentsSidebar: null;
+  addComment: null;
   tableGridlines: null;
   open: null;
   save: null;
@@ -238,6 +239,7 @@ export interface DocxCommandValues {
   reviewPrevious: null;
   reviewNext: null;
   commentsSidebar: null;
+  addComment: null;
   tableGridlines: null;
   open: null;
   save: null;

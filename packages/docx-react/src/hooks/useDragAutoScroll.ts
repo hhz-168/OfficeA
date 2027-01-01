@@ -7,7 +7,7 @@
  */
 
 import { useCallback, useRef } from 'react';
-import { findVerticalScrollParent } from '@betteroffice/docx/utils/findVerticalScrollParent';
+import { findVerticalScrollParentOrRoot } from '@betteroffice/docx/utils/findVerticalScrollParent';
 import {
   AUTO_SCROLL_EDGE_ZONE as EDGE_ZONE,
   computeAutoScrollDelta,
@@ -33,9 +33,16 @@ export function useDragAutoScroll({
     if (scrollParentRef.current) return scrollParentRef.current;
     const pages = pagesContainerRef.current;
     if (!pages) return null;
-    scrollParentRef.current = findVerticalScrollParent(pages);
+    scrollParentRef.current = findVerticalScrollParentOrRoot(pages);
     return scrollParentRef.current;
   }, [pagesContainerRef]);
+
+  const viewportRect = useCallback((container: HTMLElement) => {
+    if (container === document.documentElement || container === document.scrollingElement) {
+      return { top: 0, bottom: window.innerHeight };
+    }
+    return container.getBoundingClientRect();
+  }, []);
 
   const stopAutoScroll = useCallback(() => {
     activeRef.current = false;
@@ -51,7 +58,7 @@ export function useDragAutoScroll({
     const container = getScrollParent();
     if (!container) return;
 
-    const rect = container.getBoundingClientRect();
+    const rect = viewportRect(container);
     const { x: mx, y: my } = lastMouseRef.current;
 
     const scrollDelta = computeAutoScrollDelta(rect, my);
@@ -63,7 +70,7 @@ export function useDragAutoScroll({
     }
 
     rafIdRef.current = requestAnimationFrame(tick);
-  }, [getScrollParent, onScrollExtendSelection]);
+  }, [getScrollParent, onScrollExtendSelection, viewportRect]);
 
   const startAutoScroll = useCallback(() => {
     if (activeRef.current) return;
@@ -81,13 +88,13 @@ export function useDragAutoScroll({
       if (!activeRef.current) {
         const container = getScrollParent();
         if (!container) return;
-        const rect = container.getBoundingClientRect();
+        const rect = viewportRect(container);
         if (clientY < rect.top + EDGE_ZONE || clientY > rect.bottom - EDGE_ZONE) {
           startAutoScroll();
         }
       }
     },
-    [getScrollParent, startAutoScroll]
+    [getScrollParent, startAutoScroll, viewportRect]
   );
 
   return { updateMousePosition, stopAutoScroll };

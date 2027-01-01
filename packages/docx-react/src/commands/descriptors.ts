@@ -104,6 +104,10 @@ export const DOCX_COMMAND_DESCRIPTORS: DescriptorTable = Object.freeze({
   reviewPrevious: descriptor('reviewPrevious', 'commands.reviewPrevious', false),
   reviewNext: descriptor('reviewNext', 'commands.reviewNext', false),
   commentsSidebar: descriptor('commentsSidebar', 'editor.toggleCommentsSidebar', false),
+  addComment: descriptor('addComment', 'editor.addComment', true, [
+    { chord: 'Mod+Alt+M', args: null, platform: 'other' },
+    { chord: 'Mod+Alt+A', args: null, platform: 'mac' },
+  ]),
   tableGridlines: descriptor('tableGridlines', 'table.viewGridlines', false),
   open: descriptor('open', 'toolbar.open', false, [plain('Mod+O')]),
   save: descriptor('save', 'toolbar.save', false, [plain('Mod+S')]),

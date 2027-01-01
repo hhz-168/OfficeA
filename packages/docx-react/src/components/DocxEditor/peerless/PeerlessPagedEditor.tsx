@@ -28,6 +28,7 @@ import { DEFAULT_BLINK_INTERVAL } from '../overlays/SelectionOverlay';
 import { createPresentedPageQueries } from './presentedPageQueries';
 import { peerlessCaretPaint } from './caretColor';
 import { useTranslation } from '../../../i18n';
+import { useDragAutoScroll } from '../../../hooks/useDragAutoScroll';
 import { workerPageAtViewport } from './pageNavigation';
 import { UnbuiltMirrorSection, useUnbuiltPageMirrors, type ReadPageTexts } from './UnbuiltPageMirrors';
 
@@ -239,6 +240,39 @@ function PeerlessSelectionLayer({ viewStore, rects, visible }: {
   const provisional = useShownProvisionalCaret(viewStore);
   if (!visible || provisional || !rects) return null;
   return <>{rects.map((rect, index) => <div key={index} aria-hidden style={{ position: 'absolute', left: rect.x, top: rect.y, width: rect.width, height: rect.height, background: 'rgba(59, 130, 246, 0.25)', pointerEvents: 'none' }} />)}</>;
+}
+
+/** Underline under the text an input method is composing, from where the composition started to the caret. */
+function PeerlessCompositionUnderline({ composition, caret, pages }: {
+  composition: PeerlessCompositionState | null;
+  caret: DocxEchoRect | null;
+  pages: readonly PageGeometry[];
+}): ReactElement | null {
+  const start = useRef<{ id: number; rect: DocxEchoRect } | null>(null);
+  if (composition?.phase !== 'active') {
+    start.current = null;
+    return null;
+  }
+  if (!caret) return null;
+  if (start.current?.id !== composition.id) start.current = { id: composition.id, rect: caret };
+  if (!composition.text) return null;
+  const from = start.current.rect;
+  const sameLine = Math.abs(caret.y - from.y) <= Math.max(from.height, caret.height) / 2;
+  const segments: { x: number; y: number; width: number; height: number }[] = [];
+  if (sameLine) {
+    const x = Math.min(from.x, caret.x);
+    segments.push({ x, y: caret.y, width: Math.abs(caret.x - from.x), height: caret.height });
+  } else {
+    const pageOf = (rect: DocxEchoRect) => pages.find(({ bounds }) => rect.x >= bounds.x && rect.x <= bounds.x + bounds.width &&
+      rect.y >= bounds.y && rect.y <= bounds.y + bounds.height);
+    const fromPage = pageOf(from);
+    const caretPage = pageOf(caret);
+    if (fromPage) segments.push({ x: from.x, y: from.y, width: Math.max(0, fromPage.bounds.x + fromPage.bounds.width - from.x), height: from.height });
+    if (caretPage) segments.push({ x: caretPage.bounds.x, y: caret.y, width: Math.max(0, caret.x - caretPage.bounds.x), height: caret.height });
+  }
+  return <>{segments.filter(({ width }) => width > 0).map((segment, index) => <div key={index} aria-hidden data-docx-composition-underline
+    style={{ position: 'absolute', left: segment.x, top: segment.y + segment.height - 2, width: segment.width, height: 0,
+      borderBottom: '1.5px solid rgba(30, 30, 30, 0.85)', pointerEvents: 'none', zIndex: 17 }} />)}</>;
 }
 
 /**
@@ -832,14 +866,34 @@ function PeerlessReady({ binding, canvasForPage, zoom, fitToWidth, autoFocus, in
     };
     void result.ticket.ack.then(settle, settle);
   };
+  const dragHost = useRef<{ host: HTMLDivElement; shiftKey: boolean; altKey: boolean; ctrlKey: boolean; metaKey: boolean } | null>(null);
+  const autoScrollExtend = useRef<(clientX: number, clientY: number) => void>(() => {});
+  autoScrollExtend.current = (clientX, clientY) => {
+    const drag = dragHost.current;
+    if (!drag || !dragExtend.current.active) return;
+    const event = {
+      clientX, clientY, shiftKey: drag.shiftKey, altKey: drag.altKey, ctrlKey: drag.ctrlKey, metaKey: drag.metaKey,
+      pointerType: 'mouse', button: 0, buttons: 1, detail: 0, type: 'pointermove', timeStamp: performance.now(),
+      preventDefault() {},
+    } as unknown as PointerEvent<HTMLDivElement>;
+    sendExtend(event, drag.host);
+  };
+  const { updateMousePosition: updateDragScroll, stopAutoScroll: stopDragAutoScroll } = useDragAutoScroll({
+    pagesContainerRef: column,
+    onScrollExtendSelection: useCallback((clientX: number, clientY: number) => autoScrollExtend.current(clientX, clientY), []),
+  });
   const extendDrag = (event: PointerEvent<HTMLDivElement>) => {
     if (!dragExtend.current.active) {
       dragExtend.current.active = true;
       onDragSelectionChange?.(true);
     }
+    dragHost.current = { host: event.currentTarget, shiftKey: event.shiftKey, altKey: event.altKey, ctrlKey: event.ctrlKey, metaKey: event.metaKey };
+    updateDragScroll(event.clientX, event.clientY);
     sendExtend(event, event.currentTarget);
   };
   const endDrag = () => {
+    stopDragAutoScroll();
+    dragHost.current = null;
     flushQueued();
     if (!dragExtend.current.active) return;
     dragExtend.current.active = false;
@@ -848,6 +902,7 @@ function PeerlessReady({ binding, canvasForPage, zoom, fitToWidth, autoFocus, in
   const dragEnded = useRef(onDragSelectionChange);
   dragEnded.current = onDragSelectionChange;
   useEffect(() => () => {
+    stopDragAutoScroll();
     const state = dragExtend.current;
     state.next = null;
     holdPointerExtension(binding.admission, null);
@@ -998,6 +1053,7 @@ function PeerlessReady({ binding, canvasForPage, zoom, fitToWidth, autoFocus, in
         {highlights?.map((rect, index) => <div key={`find-${index}`} aria-hidden style={{ position: 'absolute', left: rect.x, top: rect.y, width: rect.width, height: rect.height, background: rect.current ? 'rgba(255, 150, 0, 0.4)' : 'rgba(255, 220, 0, 0.3)', pointerEvents: 'none' }} />)}
         <PeerlessSelectionLayer viewStore={binding.viewStore} rects={geometry?.selectionRects}
           visible={composition?.phase !== 'active' && geometryMatchesDocument(snapshot)} />
+        <PeerlessCompositionUnderline composition={composition} caret={geometry?.caret ?? geometry?.selectionFocus ?? null} pages={pages} />
         <PeerlessCaretLayer viewStore={binding.viewStore} geometryCaret={geometry?.caret ?? partCaret(snapshot, pages)} pages={pages}
           matches={geometryMatchesDocument(snapshot)} composition={composition} coversThroughSeq={geometry?.coversThroughSeq}
           multiCell={snapshot.editState?.tableContext?.hasMultiCellSelection === true} input={input} />

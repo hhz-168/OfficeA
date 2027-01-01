@@ -1705,6 +1705,17 @@ const LegacyDocxEditor = forwardRef<DocxEditorRef, DocxEditorBaseProps>(function
     sidebarControlled: commentsSidebarOpen !== undefined,
     sidebarHasSetter: onCommentsSidebarOpenChange !== undefined,
     setShowCommentsSidebar,
+    startAddComment: () => {
+      const selection = pagedEditorRef.current?.getSelectionRange();
+      if (!selection || selection.from === selection.to) return false;
+      setCommentSelectionRange(selection);
+      pagedEditorRef.current?.setSelection(selection.to);
+      setAddCommentYPosition(null);
+      setShowCommentsSidebar(true);
+      setIsAddingComment(true);
+      setFloatingCommentBtn(null);
+      return true;
+    },
     setExpandedSidebarItem,
     zoom: state.zoom,
     setZoom: handleZoomChange,

@@ -91,6 +91,7 @@ export interface DocxCommandInputs {
   sidebarControlled: boolean;
   sidebarHasSetter: boolean;
   setShowCommentsSidebar: React.Dispatch<React.SetStateAction<boolean>>;
+  startAddComment?: () => boolean;
   setExpandedSidebarItem: React.Dispatch<React.SetStateAction<string | null>>;
   zoom: number;
   setZoom: (zoom: number) => void;
@@ -808,6 +809,8 @@ export function useDocxCommandBinding(inputs: DocxCommandInputs, showTableGridli
             )
           );
         }
+        case 'addComment':
+          return executed(current.startAddComment?.() ?? false);
         case 'commentsSidebar':
           current.setShowCommentsSidebar((open) => !open);
           current.setExpandedSidebarItem(null);

@@ -13,6 +13,11 @@ describe('resolveDocxShortcuts', () => {
     expect(owners.get('Mod+a')).toBe('selectAll');
   });
 
+  test('binds addComment per platform', () => {
+    expect(resolveDocxShortcuts(undefined, { mac: false }).owners.get('Mod+Alt+m')).toBe('addComment');
+    expect(resolveDocxShortcuts(undefined, { mac: true }).owners.get('Mod+Alt+a')).toBe('addComment');
+  });
+
   test('alignment variants move independently', () => {
     const { owners } = resolveDocxShortcuts({ 'alignment.center': 'Mod+Alt+E' }, { mac: false });
     expect(owners.get('Mod+Alt+e')).toBe('alignment.center');
