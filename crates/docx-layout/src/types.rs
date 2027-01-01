@@ -772,6 +772,10 @@ pub struct ParagraphAttrs {
     /// refinement. Absent is the OOXML default (on).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub kinsoku: Option<bool>,
+    /// Effective `w:overflowPunct` — punctuation may hang past the right
+    /// margin. Only `Some(true)` enables hanging (see bridge).
+    #[serde(rename = "overflowPunct", skip_serializing_if = "Option::is_none")]
+    pub overflow_punct: Option<bool>,
     /// Effective `w:suppressAutoHyphens`, resolved through docDefaults, the
     /// paragraph style and direct formatting. `Some(true)` opts out of
     /// automatic hyphenation.

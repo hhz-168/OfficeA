@@ -495,6 +495,7 @@ pub fn serialize_paragraph_formatting(
         on_off(&mut body, "w:autoSpaceDE", formatting.auto_space_de);
         on_off(&mut body, "w:autoSpaceDN", formatting.auto_space_dn);
         on_off(&mut body, "w:kinsoku", formatting.kinsoku);
+        on_off(&mut body, "w:overflowPunct", formatting.overflow_punct);
         on_off(&mut body, "w:bidi", formatting.bidi);
         on_off(&mut body, "w:adjustRightInd", formatting.adjust_right_ind);
         on_off(&mut body, "w:snapToGrid", formatting.snap_to_grid);

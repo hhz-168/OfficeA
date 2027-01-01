@@ -650,6 +650,10 @@ pub struct ParagraphFormatting {
     /// line-break refinement. `None` is the OOXML default (on).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub kinsoku: Option<bool>,
+    /// Direct `w:overflowPunct` on pPr (§17.3.1.33) — allow East Asian
+    /// punctuation to hang past the right margin instead of wrapping.
+    #[serde(rename = "overflowPunct", skip_serializing_if = "Option::is_none")]
+    pub overflow_punct: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub adjust_right_ind: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -755,6 +759,7 @@ pub fn parse_paragraph_properties(
     value.auto_space_de = boolean_child(p_pr, "autoSpaceDE");
     value.auto_space_dn = boolean_child(p_pr, "autoSpaceDN");
     value.kinsoku = boolean_child(p_pr, "kinsoku");
+    value.overflow_punct = boolean_child(p_pr, "overflowPunct");
     value.adjust_right_ind = boolean_child(p_pr, "adjustRightInd");
     value.cnf_style = parse_paragraph_cnf_style(p_pr.child("w", "cnfStyle"));
     let run_properties_element = p_pr.child("w", "rPr");

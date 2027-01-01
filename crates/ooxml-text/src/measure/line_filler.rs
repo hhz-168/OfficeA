@@ -69,6 +69,9 @@ const DEFAULT_SINGLE_LINE_RATIO: f32 = 1.15;
 /// Everything the filler needs that is fixed for the whole paragraph.
 pub(super) struct FillParams<'a> {
     pub justify: bool,
+    /// `w:overflowPunct`: trailing East Asian punctuation may hang past
+    /// the right margin instead of wrapping with its preceding character.
+    pub overflow_punct: bool,
     pub space_shrink_limit: f32,
     pub store: &'a crate::font_store::FontStore,
     pub prepared: &'a [PreparedRun],
@@ -807,7 +810,25 @@ impl Filler<'_> {
                 continue;
             }
 
-            let moves_down = self.cur.width > 0.0
+            // `w:overflowPunct`: when only trailing East Asian punctuation
+            // would spill past the right margin, it hangs there instead of
+            // dragging its preceding character to the next line (the
+            // kinsoku-forced wrap Word avoids with hanging punctuation).
+            let hangs = self.p.overflow_punct && {
+                let mut core = fitting_width;
+                for cluster in word.iter().rev() {
+                    if cluster.content.hanging_punct && !cluster.is_space {
+                        core -= cluster.advance_with_spacing(t.letter_spacing);
+                    } else {
+                        break;
+                    }
+                }
+                core < fitting_width
+                    && core > 0.0
+                    && self.cur.width + core <= self.cur.available + WRAP_SLACK_PX
+            };
+            let moves_down = !hangs
+                && self.cur.width > 0.0
                 && ((t.letter_spacing < 0.0
                     && self.cur.width > self.cur.available + WRAP_SLACK_PX)
                     || (fitting_width > 0.0 && !self.keeps_word(wrap_width, carried_room)));
@@ -2048,9 +2069,18 @@ mod tests {
     }
 
     fn fill_at(width: f32, prepared: &[PreparedRun]) -> Vec<TypesetRowOut> {
+        fill_at_hang(width, prepared, false)
+    }
+
+    fn fill_at_hang(
+        width: f32,
+        prepared: &[PreparedRun],
+        overflow_punct: bool,
+    ) -> Vec<TypesetRowOut> {
         let compat = CompatIn::default();
         fill(FillParams {
             justify: false,
+            overflow_punct,
             space_shrink_limit: 0.25,
             store: &{
                 let mut s = FontStore::new();
@@ -2135,6 +2165,31 @@ mod tests {
             metrics_font: font,
             baseline_shift_px: 0.0,
         })
+    }
+
+    #[test]
+    fn overflow_punct_hangs_trailing_punctuation_past_the_margin() {
+        let mut store = FontStore::new();
+        let font = store.register(FIXTURE.to_vec()).unwrap();
+        // Segments 甲|乙|丙。|丁 at 10px each; a 35px line holds 甲乙 plus
+        // 丙 only if 。 may hang past the right margin.
+        let run = spaced_run(
+            &[
+                ("甲", 10.0),
+                ("乙", 10.0),
+                ("丙", 10.0),
+                ("。", 10.0),
+                ("丁", 10.0),
+            ],
+            0.0,
+            font,
+        );
+        let hung = fill_at_hang(35.0, std::slice::from_ref(&run), true);
+        assert_eq!(hung.len(), 2);
+        assert_eq!(hung[0].tail_char, 4, "。 stays on the first line");
+        let wrapped = fill_at_hang(35.0, std::slice::from_ref(&run), false);
+        assert_eq!(wrapped.len(), 2);
+        assert_eq!(wrapped[0].tail_char, 2, "丙。 wraps without hanging");
     }
 
     #[test]

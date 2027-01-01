@@ -90,6 +90,7 @@ fn eligible_painted_descent(
             auto_space_de: _,
             auto_space_dn: _,
             kinsoku: _,
+            overflow_punct: _,
             suppress_auto_hyphens: _,
             auto_hyphenation: _,
             hyphenation_zone_twips: _,

@@ -1674,6 +1674,7 @@ fn presentation_only(key: &str) -> bool {
             | "autoSpaceDE"
             | "autoSpaceDN"
             | "kinsoku"
+            | "overflowPunct"
     )
 }
 

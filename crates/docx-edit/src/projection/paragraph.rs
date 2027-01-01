@@ -28,6 +28,7 @@ const PRESENT_PROPERTIES: &[&str] = &[
     "autoSpaceDE",
     "autoSpaceDN",
     "kinsoku",
+    "overflowPunct",
     "suppressAutoHyphens",
     "beforeAutospacing",
     "outlineLevel",
@@ -43,6 +44,7 @@ const AUTHORED_OVERRIDES: &[&str] = &[
     "autoSpaceDE",
     "autoSpaceDN",
     "kinsoku",
+    "overflowPunct",
     "suppressAutoHyphens",
     "bidi",
     "pageBreakBefore",
@@ -118,6 +120,7 @@ pub(super) fn written(
                     "autoSpaceDE",
                     "autoSpaceDN",
                     "kinsoku",
+                    "overflowPunct",
                     "suppressAutoHyphens",
                     "adjustRightInd",
                 ]

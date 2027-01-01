@@ -61,6 +61,9 @@ pub(super) struct TextContent {
     pub(super) has_nbsp: bool,
     pub(super) has_other_whitespace: bool,
     pub(super) has_visible_text: bool,
+    /// Every character is East Asian punctuation that may hang past the
+    /// right margin under `w:overflowPunct` (prohibited line-start set).
+    pub(super) hanging_punct: bool,
 }
 
 impl TextContent {
@@ -70,9 +73,53 @@ impl TextContent {
             has_nbsp: false,
             has_other_whitespace: false,
             has_visible_text: false,
+            hanging_punct: true,
         };
         for ch in chars {
             content.only_plain_spaces &= ch == ' ';
+            content.hanging_punct &= matches!(
+                ch,
+                '、' | '。'
+                    | '，'
+                    | '．'
+                    | '：'
+                    | '；'
+                    | '？'
+                    | '！'
+                    | '）'
+                    | '」'
+                    | '』'
+                    | '】'
+                    | '》'
+                    | '〉'
+                    | '〕'
+                    | '〗'
+                    | '％'
+                    | '・'
+                    | 'ー'
+                    | '々'
+                    | '〻'
+                    | 'ぁ'
+                    | 'ぃ'
+                    | 'ぅ'
+                    | 'ぇ'
+                    | 'ぉ'
+                    | 'っ'
+                    | 'ゃ'
+                    | 'ゅ'
+                    | 'ょ'
+                    | 'ゎ'
+                    | 'ァ'
+                    | 'ィ'
+                    | 'ゥ'
+                    | 'ェ'
+                    | 'ォ'
+                    | 'ッ'
+                    | 'ャ'
+                    | 'ュ'
+                    | 'ョ'
+                    | 'ヮ'
+            );
             match ch {
                 ' ' => {}
                 '\u{a0}' | '\u{2007}' | '\u{202f}' => content.has_nbsp = true,

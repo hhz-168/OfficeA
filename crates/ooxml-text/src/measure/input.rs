@@ -561,6 +561,11 @@ pub struct AttrsIn {
     /// refinement. `None` is the OOXML default (on).
     #[serde(default)]
     pub kinsoku: Option<bool>,
+    /// `w:overflowPunct` — East Asian punctuation may hang past the right
+    /// margin instead of forcing the preceding character down a line.
+    /// Only `Some(true)` enables hanging.
+    #[serde(default, rename = "overflowPunct")]
+    pub overflow_punct: Option<bool>,
     /// Effective `w:suppressAutoHyphens` for the paragraph, resolved through
     /// docDefaults, the paragraph style and direct formatting. `Some(true)`
     /// opts the paragraph out of automatic hyphenation.

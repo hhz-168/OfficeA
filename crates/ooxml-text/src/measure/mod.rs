@@ -517,6 +517,7 @@ pub fn measure_paragraph_typed(
     let mut extent = line_filler::fill(line_filler::FillParams {
         space_shrink_limit,
         justify: attrs.and_then(|attrs| attrs.alignment.as_deref()) == Some("justify"),
+        overflow_punct: attrs.and_then(|attrs| attrs.overflow_punct) == Some(true),
         store,
         prepared: &prepared,
         context: &context,

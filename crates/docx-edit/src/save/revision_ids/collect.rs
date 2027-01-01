@@ -1759,7 +1759,7 @@ record!(docx_parse::formatting::ParagraphFormatting {
     indent_first_line_chars, hanging_indent_chars, keep_next, keep_lines, widow_control,
     page_break_before, contextual_spacing, outline_level,
     suppress_line_numbers, suppress_auto_hyphens, snap_to_grid, auto_space_de,
-    auto_space_dn, kinsoku, adjust_right_ind,
+    auto_space_dn, kinsoku, overflow_punct, adjust_right_ind,
 });
 
 record!(docx_parse::formatting::ParagraphFrame {

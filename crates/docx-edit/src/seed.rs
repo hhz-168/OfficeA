@@ -591,7 +591,7 @@ pub(crate) struct StyledParagraph {
 }
 
 /// Pilcrow keys seeded from direct formatting with a paragraph-style fallback.
-const STYLE_FALLBACK_KEYS: [&str; 26] = [
+const STYLE_FALLBACK_KEYS: [&str; 27] = [
     "alignment",
     "spaceBefore",
     "spaceAfter",
@@ -614,6 +614,7 @@ const STYLE_FALLBACK_KEYS: [&str; 26] = [
     "autoSpaceDE",
     "autoSpaceDN",
     "kinsoku",
+    "overflowPunct",
     "suppressAutoHyphens",
     "adjustRightInd",
     "outlineLevel",
@@ -5344,6 +5345,7 @@ fn paragraph_attrs(
             "autoSpaceDE",
             "autoSpaceDN",
             "kinsoku",
+            "overflowPunct",
             "suppressAutoHyphens",
             "adjustRightInd",
             "outlineLevel",
@@ -14377,6 +14379,7 @@ mod tests {
             "autoSpaceDE": null,
             "autoSpaceDN": null,
             "kinsoku": null,
+            "overflowPunct": null,
             "suppressAutoHyphens": null,
             "adjustRightInd": null,
             "outlineLevel": null,

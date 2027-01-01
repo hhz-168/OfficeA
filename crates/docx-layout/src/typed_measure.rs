@@ -242,6 +242,7 @@ pub(crate) fn attrs_in(attrs: &ParagraphAttrs) -> Option<AttrsIn> {
         auto_space_de: attrs.auto_space_de,
         auto_space_dn: attrs.auto_space_dn,
         kinsoku: attrs.kinsoku,
+        overflow_punct: attrs.overflow_punct,
         suppress_auto_hyphens: attrs.suppress_auto_hyphens,
         auto_hyphenation: attrs.auto_hyphenation,
         hyphenation_zone_twips: attrs.hyphenation_zone_twips.and_then(finite),

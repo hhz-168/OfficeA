@@ -6691,6 +6691,9 @@ fn lower_paragraph_attrs(
     result.auto_space_de = false_property(values, "autoSpaceDE");
     result.auto_space_dn = false_property(values, "autoSpaceDN");
     result.kinsoku = false_property(values, "kinsoku");
+    // Punctuation hanging is opt-in here: only an authored true enables
+    // it until a Word oracle settles the East Asian default.
+    result.overflow_punct = true_property(values, "overflowPunct");
     result.suppress_auto_hyphens = true_property(values, "suppressAutoHyphens");
     result.auto_hyphenation = env.auto_hyphenation;
     result.hyphenation_zone_twips = env.hyphenation_zone_twips;
