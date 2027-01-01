@@ -709,6 +709,8 @@
     "topAndBottom": "上下型环绕",
     "behindText": "衬于文字下方",
     "inFrontOfText": "浮于文字上方",
+    "tight": "紧密",
+    "through": "穿越",
     "tooltipPrefix": "环绕方式：{label}",
     "menu": {
       "inLineWithText": "嵌入型",
@@ -716,6 +718,9 @@
       "squareRight": "四周型靠右",
       "behindText": "衬于文字下方",
       "inFrontOfText": "浮于文字上方",
+      "tight": "紧密",
+      "through": "穿越",
+      "topAndBottom": "上下",
       "ariaLabel": "图像布局选项",
       "imageProperties": "图片属性…"
     },
@@ -724,7 +729,10 @@
       "squareLeft": "图像靠左，文字环绕右侧",
       "squareRight": "图像靠右，文字环绕左侧",
       "behindText": "图像绘制在正文下方",
-      "inFrontOfText": "图像绘制在正文上方"
+      "inFrontOfText": "图像绘制在正文上方",
+      "tight": "文字紧贴图片轮廓环绕",
+      "through": "文字穿越图片轮廓环绕",
+      "topAndBottom": "文字在图片上方与下方"
     }
   },
   "commentMarkers": {

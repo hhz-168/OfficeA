@@ -709,6 +709,8 @@
     "topAndBottom": "מעל ומתחת",
     "behindText": "מאחורי הטקסט",
     "inFrontOfText": "לפני הטקסט",
+    "tight": "Tight",
+    "through": "Through",
     "tooltipPrefix": "גלישה: {label}",
     "menu": {
       "inLineWithText": "בתוך שורת הטקסט",
@@ -716,6 +718,9 @@
       "squareRight": "ריבוע מימין",
       "behindText": "מאחורי הטקסט",
       "inFrontOfText": "לפני הטקסט",
+      "tight": "Tight",
+      "through": "Through",
+      "topAndBottom": "Top and Bottom",
       "ariaLabel": "אפשרויות פריסת תמונה",
       "imageProperties": "מאפייני תמונה…"
     },
@@ -724,7 +729,10 @@
       "squareLeft": "תמונה משמאל, טקסט גולש מימין",
       "squareRight": "תמונה מימין, טקסט גולש משמאל",
       "behindText": "התמונה מאחורי הטקסט",
-      "inFrontOfText": "התמונה לפני הטקסט"
+      "inFrontOfText": "התמונה לפני הטקסט",
+      "tight": "Text wraps tightly around the image",
+      "through": "Text wraps through the image contour",
+      "topAndBottom": "Text above and below the image"
     }
   },
   "commentMarkers": {

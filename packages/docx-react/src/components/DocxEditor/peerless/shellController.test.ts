@@ -830,7 +830,8 @@ test('table selection dispatches selectTableCells as fenced selection input', as
     'addRowAbove', 'addRowBelow', 'addColumnLeft', 'addColumnRight', 'deleteRow', 'deleteColumn', 'deleteTable',
     'mergeCells', 'splitCell', 'cellFillColor', 'borderAll', 'borderOutside', 'borderInside', 'borderNone',
     'borderTop', 'borderBottom', 'borderLeft', 'borderRight', 'borderColor', 'borderWidth', 'cellBorder', 'applyTableStyle',
-    'tableProperties', 'openTableProperties']));
+    'tableProperties', 'openTableProperties', 'cellVerticalAlign', 'toggleHeaderRow', 'distributeColumns',
+    'autoFitContents', 'toggleNoWrap']));
   expect(await controller.commands.store.execute('tableAction', 'selectTable')).toMatchObject({ ok: true, status: 'noop' });
   expect(await controller.commands.store.execute('tableAction', 'selectRow')).toMatchObject({ ok: true });
   expect(await controller.commands.store.execute('tableAction', 'selectColumn')).toMatchObject({ ok: true });
@@ -862,7 +863,8 @@ test('table structure actions submit the worker table commands without a selecti
     'addRowAbove', 'addRowBelow', 'addColumnLeft', 'addColumnRight', 'deleteRow', 'deleteColumn', 'deleteTable',
     'mergeCells', 'splitCell', 'cellFillColor', 'borderAll', 'borderOutside', 'borderInside', 'borderNone',
     'borderTop', 'borderBottom', 'borderLeft', 'borderRight', 'borderColor', 'borderWidth', 'cellBorder', 'applyTableStyle',
-    'tableProperties', 'openTableProperties']));
+    'tableProperties', 'openTableProperties', 'cellVerticalAlign', 'toggleHeaderRow', 'distributeColumns',
+    'autoFitContents', 'toggleNoWrap']));
   const cases: Array<[unknown, unknown]> = [
     ['addRowAbove', { kind: 'insertTableRow', payload: { side: 'above' } }],
     ['addRowBelow', { kind: 'insertTableRow', payload: { side: 'below' } }],
@@ -937,13 +939,12 @@ test('table border actions submit hybrid presets and pen state', async () => {
     payload: { borders: { top: { style: 'single', size: 12, color: { rgb: 'FF0000' } } } } });
 });
 
-test('worker route refuses the eight hybrid-unsupported table actions', async () => {
+test('worker route refuses the hybrid-unsupported table actions', async () => {
   const { controller, submit } = tableFixture();
   const actions = [
-    { type: 'cellVerticalAlign', align: 'center' }, { type: 'cellMargins', margins: { top: 100 } },
-    { type: 'cellTextDirection', direction: 'btLr' }, { type: 'toggleNoWrap' },
-    { type: 'rowHeight', height: 400, rule: 'exact' }, { type: 'toggleHeaderRow' },
-    { type: 'distributeColumns' }, { type: 'autoFitContents' },
+    { type: 'cellMargins', margins: { top: 100 } },
+    { type: 'cellTextDirection', direction: 'btLr' },
+    { type: 'rowHeight', height: 400, rule: 'exact' },
   ] as const;
   for (const action of actions) {
     expect(controller.commands.store.getState('tableAction', action as never))
@@ -951,6 +952,22 @@ test('worker route refuses the eight hybrid-unsupported table actions', async ()
     expect(await controller.commands.store.execute('tableAction', action as never)).toMatchObject({ ok: false });
   }
   expect(submit).not.toHaveBeenCalled();
+});
+
+test('worker route dispatches cell format, header row, distribute and autofit table actions', async () => {
+  const { controller, submit } = tableFixture();
+  const cases = [
+    [{ type: 'cellVerticalAlign', align: 'center' }, { kind: 'setTableCellFormat', payload: { patch: { verticalAlign: 'center' } } }],
+    [{ type: 'toggleNoWrap' }, { kind: 'toggleTableCellNoWrap', payload: {} }],
+    [{ type: 'toggleHeaderRow' }, { kind: 'toggleTableHeaderRow', payload: {} }],
+    [{ type: 'distributeColumns' }, { kind: 'distributeTableColumns', payload: {} }],
+    [{ type: 'autoFitContents' }, { kind: 'setTableProperties', payload: { op: 'patch', patch: { tableLayout: 'autofit' } } }],
+  ] as const;
+  for (const [action, intent] of cases) {
+    expect(controller.commands.store.getState('tableAction', action as never)).toMatchObject({ enabled: true });
+    expect(await controller.commands.store.execute('tableAction', action as never)).toMatchObject({ ok: true });
+    expect((submit.mock.calls.at(-1) as unknown[])[0]).toEqual(intent);
+  }
 });
 
 test('table structure gates follow last row and column, merge selection and suggesting mode', async () => {

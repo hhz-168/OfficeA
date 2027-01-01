@@ -6,15 +6,16 @@ import { IconGridDropdown, type IconGridOption } from './IconGridDropdown';
 import { useTranslation } from '../../i18n';
 import type { TranslationKey } from '@betteroffice/docx-i18n';
 
-// Mirrors Word's simplified Picture > Wrap Text dropdown — five options.
-// Top-and-bottom and tight/through live in the right-click image menu where
-// Word also surfaces the full set.
+// Mirrors Word's Picture > Wrap Text dropdown.
 const WRAP_OPTIONS: (Omit<IconGridOption, 'label'> & { labelKey: TranslationKey })[] = [
   { value: 'inline', labelKey: 'imageWrap.inline', iconName: 'wrap_text' },
   // Square Left = image anchored on the left, text wraps on the right.
   { value: 'wrapRight', labelKey: 'imageWrap.floatLeft', iconName: 'format_image_left' },
   // Square Right = image anchored on the right, text wraps on the left.
   { value: 'wrapLeft', labelKey: 'imageWrap.floatRight', iconName: 'format_image_right' },
+  { value: 'tight', labelKey: 'imageWrap.tight', iconName: 'format_image_left' },
+  { value: 'through', labelKey: 'imageWrap.through', iconName: 'format_image_right' },
+  { value: 'topAndBottom', labelKey: 'imageWrap.topAndBottom', iconName: 'wrap_text' },
   { value: 'behind', labelKey: 'imageWrap.behindText', iconName: 'flip_to_back' },
   { value: 'inFront', labelKey: 'imageWrap.inFrontOfText', iconName: 'flip_to_front' },
 ];
@@ -32,6 +33,9 @@ export interface ImageWrapDropdownProps {
 }
 
 function getActiveWrapValue(ctx: ImageWrapDropdownProps['imageContext']): string {
+  if (ctx.wrapType === 'tight' || ctx.wrapType === 'through' || ctx.wrapType === 'topAndBottom') {
+    return ctx.wrapType;
+  }
   if (ctx.displayMode === 'float' && ctx.cssFloat === 'left') return 'wrapRight';
   if (ctx.displayMode === 'float' && ctx.cssFloat === 'right') return 'wrapLeft';
   return ctx.wrapType;

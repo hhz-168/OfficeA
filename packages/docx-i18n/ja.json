@@ -709,6 +709,8 @@
     "topAndBottom": "上下",
     "behindText": "背面",
     "inFrontOfText": "前面",
+    "tight": "外周",
+    "through": "内部",
     "tooltipPrefix": "折り返し：{label}",
     "menu": {
       "inLineWithText": "行内",
@@ -716,6 +718,9 @@
       "squareRight": "四角（右）",
       "behindText": "背面",
       "inFrontOfText": "前面",
+      "tight": "外周",
+      "through": "内部",
+      "topAndBottom": "上下",
       "ariaLabel": "画像のレイアウト オプション",
       "imageProperties": "画像のプロパティ…"
     },
@@ -724,7 +729,10 @@
       "squareLeft": "画像が左に配置され、テキストが右側に折り返されます",
       "squareRight": "画像が右に配置され、テキストが左側に折り返されます",
       "behindText": "画像が本文テキストの背面に配置されます",
-      "inFrontOfText": "画像が本文テキストの前面に配置されます"
+      "inFrontOfText": "画像が本文テキストの前面に配置されます",
+      "tight": "テキストが画像の輪郭に沿って回り込みます",
+      "through": "テキストが画像の輪郭を通って回り込みます",
+      "topAndBottom": "テキストが画像の上下に配置されます"
     }
   },
   "commentMarkers": {

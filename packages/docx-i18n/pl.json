@@ -709,6 +709,8 @@
     "topAndBottom": "Góra i dół",
     "behindText": "Za tekstem",
     "inFrontOfText": "Przed tekstem",
+    "tight": "Tight",
+    "through": "Through",
     "tooltipPrefix": "Zawijanie: {label}",
     "menu": {
       "inLineWithText": "Równo z tekstem",
@@ -716,6 +718,9 @@
       "squareRight": "Kwadrat z prawej",
       "behindText": "Za tekstem",
       "inFrontOfText": "Przed tekstem",
+      "tight": "Tight",
+      "through": "Through",
+      "topAndBottom": "Top and Bottom",
       "ariaLabel": "Opcje układu obrazu",
       "imageProperties": "Właściwości obrazu…"
     },
@@ -724,7 +729,10 @@
       "squareLeft": "Obraz po lewej, tekst zawija się po prawej",
       "squareRight": "Obraz po prawej, tekst zawija się po lewej",
       "behindText": "Obraz za tekstem",
-      "inFrontOfText": "Obraz przed tekstem"
+      "inFrontOfText": "Obraz przed tekstem",
+      "tight": "Text wraps tightly around the image",
+      "through": "Text wraps through the image contour",
+      "topAndBottom": "Text above and below the image"
     }
   },
   "commentMarkers": {

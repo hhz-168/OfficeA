@@ -40,7 +40,7 @@ import {
 } from '@betteroffice/docx/layout/render';
 import type { ResidentFrameApplyResult } from './hooks/useDisplayList';
 import type { ResolveDisplayListQueries } from './hooks/displayListQueryEpochGate';
-import { findWordBoundaries } from '@betteroffice/docx/utils';
+import { findWordBoundaries, wordBoundaryOffset } from '@betteroffice/docx/utils';
 import { findVerticalScrollParentOrRoot } from '@betteroffice/docx/utils/findVerticalScrollParent';
 import {
   linkedPageNumber,
@@ -279,17 +279,11 @@ function nextCodePointOffset(text: string, offset: number): number {
 }
 
 function previousWordOffset(text: string, offset: number): number {
-  let next = Math.max(0, Math.min(offset, text.length));
-  while (next > 0 && /\s/u.test(text[next - 1])) next -= 1;
-  while (next > 0 && !/\s/u.test(text[next - 1])) next -= 1;
-  return next;
+  return wordBoundaryOffset(text, offset, 'backward');
 }
 
 function nextWordOffset(text: string, offset: number): number {
-  let next = Math.max(0, Math.min(offset, text.length));
-  while (next < text.length && !/\s/u.test(text[next])) next += 1;
-  while (next < text.length && /\s/u.test(text[next])) next += 1;
-  return next;
+  return wordBoundaryOffset(text, offset, 'forward');
 }
 
 /** A paragraph's text for offsets in it, with one character for each unit that is not text. */

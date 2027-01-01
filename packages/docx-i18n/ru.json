@@ -709,6 +709,8 @@
     "topAndBottom": "Сверху и снизу",
     "behindText": "За текстом",
     "inFrontOfText": "Перед текстом",
+    "tight": "Tight",
+    "through": "Through",
     "tooltipPrefix": "Обтекание: {label}",
     "menu": {
       "inLineWithText": "В тексте",
@@ -716,6 +718,9 @@
       "squareRight": "Вокруг рамки, справа",
       "behindText": "За текстом",
       "inFrontOfText": "Перед текстом",
+      "tight": "Tight",
+      "through": "Through",
+      "topAndBottom": "Top and Bottom",
       "ariaLabel": "Параметры расположения рисунка",
       "imageProperties": "Свойства рисунка…"
     },
@@ -724,7 +729,10 @@
       "squareLeft": "Рисунок слева, текст обтекает его справа",
       "squareRight": "Рисунок справа, текст обтекает его слева",
       "behindText": "Рисунок отображается за основным текстом",
-      "inFrontOfText": "Рисунок отображается поверх основного текста"
+      "inFrontOfText": "Рисунок отображается поверх основного текста",
+      "tight": "Text wraps tightly around the image",
+      "through": "Text wraps through the image contour",
+      "topAndBottom": "Text above and below the image"
     }
   },
   "commentMarkers": {

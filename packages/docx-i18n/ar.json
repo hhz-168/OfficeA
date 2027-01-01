@@ -709,6 +709,8 @@
     "topAndBottom": "أعلى وأسفل",
     "behindText": "خلف النص",
     "inFrontOfText": "أمام النص",
+    "tight": "Tight",
+    "through": "Through",
     "tooltipPrefix": "الالتفاف: {label}",
     "menu": {
       "inLineWithText": "سطري مع النص",
@@ -716,6 +718,9 @@
       "squareRight": "مربع إلى اليمين",
       "behindText": "خلف النص",
       "inFrontOfText": "أمام النص",
+      "tight": "Tight",
+      "through": "Through",
+      "topAndBottom": "Top and Bottom",
       "ariaLabel": "خيارات تخطيط الصورة",
       "imageProperties": "خصائص الصورة…"
     },
@@ -724,7 +729,10 @@
       "squareLeft": "تعويم الصورة إلى اليسار، والتفاف النص على اليمين",
       "squareRight": "تعويم الصورة إلى اليمين، والتفاف النص على اليسار",
       "behindText": "تظهر الصورة خلف نص المستند",
-      "inFrontOfText": "تظهر الصورة فوق نص المستند"
+      "inFrontOfText": "تظهر الصورة فوق نص المستند",
+      "tight": "Text wraps tightly around the image",
+      "through": "Text wraps through the image contour",
+      "topAndBottom": "Text above and below the image"
     }
   },
   "commentMarkers": {

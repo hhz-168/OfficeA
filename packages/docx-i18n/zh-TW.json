@@ -709,6 +709,8 @@
     "topAndBottom": "上下",
     "behindText": "文字在後",
     "inFrontOfText": "文字在前",
+    "tight": "緊密",
+    "through": "穿透",
     "tooltipPrefix": "文繞圖：{label}",
     "menu": {
       "inLineWithText": "與文字排列",
@@ -716,6 +718,9 @@
       "squareRight": "方形靠右",
       "behindText": "文字在後",
       "inFrontOfText": "文字在前",
+      "tight": "緊密",
+      "through": "穿透",
+      "topAndBottom": "上下",
       "ariaLabel": "圖片版面配置選項",
       "imageProperties": "圖片內容…"
     },
@@ -724,7 +729,10 @@
       "squareLeft": "圖片靠左浮動，文字在右側換行",
       "squareRight": "圖片靠右浮動，文字在左側換行",
       "behindText": "圖片會繪製於內文後方",
-      "inFrontOfText": "圖片會繪製於內文上方"
+      "inFrontOfText": "圖片會繪製於內文上方",
+      "tight": "文字緊貼圖片輪廓環繞",
+      "through": "文字穿透圖片輪廓環繞",
+      "topAndBottom": "文字在圖片上方與下方"
     }
   },
   "commentMarkers": {

@@ -1782,6 +1782,14 @@ impl EditSession {
             .map_err(JsValue::from)
     }
 
+    /// Sets whether the row holding the cell `at_json` names repeats as a
+    /// header row (`w:tblHeader`). Always a plain local edit.
+    pub fn set_row_header(&self, at_json: &str, header: bool) -> Result<String, JsValue> {
+        self.core
+            .set_row_header(at_json, header)
+            .map_err(JsValue::from)
+    }
+
     /// Sets the preferred width, in twips, of the table `table_json`
     /// ([`TableLocator`]) names. Always a plain local edit. Errors unless
     /// `width_twips` is finite and positive.

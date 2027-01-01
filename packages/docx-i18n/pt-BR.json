@@ -709,6 +709,8 @@
     "topAndBottom": "Acima e abaixo",
     "behindText": "Atrás do texto",
     "inFrontOfText": "Na frente do texto",
+    "tight": "Justo",
+    "through": "Através",
     "tooltipPrefix": "Quebra: {label}",
     "menu": {
       "inLineWithText": "Em linha com o texto",
@@ -716,6 +718,9 @@
       "squareRight": "Quadrado à direita",
       "behindText": "Atrás do texto",
       "inFrontOfText": "Na frente do texto",
+      "tight": "Justo",
+      "through": "Através",
+      "topAndBottom": "Superior e inferior",
       "ariaLabel": "Opções de layout de imagem",
       "imageProperties": "Propriedades da imagem…"
     },
@@ -724,7 +729,10 @@
       "squareLeft": "Imagem à esquerda, texto envolve à direita",
       "squareRight": "Imagem à direita, texto envolve à esquerda",
       "behindText": "A imagem fica atrás do texto",
-      "inFrontOfText": "A imagem fica na frente do texto"
+      "inFrontOfText": "A imagem fica na frente do texto",
+      "tight": "O texto contorna a imagem de perto",
+      "through": "O texto atravessa o contorno da imagem",
+      "topAndBottom": "Texto acima e abaixo da imagem"
     }
   },
   "commentMarkers": {

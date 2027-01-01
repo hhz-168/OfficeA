@@ -709,6 +709,8 @@
     "topAndBottom": "Trên và dưới",
     "behindText": "Sau văn bản",
     "inFrontOfText": "Trước văn bản",
+    "tight": "Tight",
+    "through": "Through",
     "tooltipPrefix": "Bao quanh: {label}",
     "menu": {
       "inLineWithText": "Cùng dòng với văn bản",
@@ -716,6 +718,9 @@
       "squareRight": "Vuông phải",
       "behindText": "Sau văn bản",
       "inFrontOfText": "Trước văn bản",
+      "tight": "Tight",
+      "through": "Through",
+      "topAndBottom": "Top and Bottom",
       "ariaLabel": "Tùy chọn bố cục hình ảnh",
       "imageProperties": "Thuộc tính hình ảnh…"
     },
@@ -724,7 +729,10 @@
       "squareLeft": "Hình ảnh nổi bên trái, văn bản bao quanh bên phải",
       "squareRight": "Hình ảnh nổi bên phải, văn bản bao quanh bên trái",
       "behindText": "Hình ảnh nằm sau văn bản nội dung",
-      "inFrontOfText": "Hình ảnh nằm trên văn bản nội dung"
+      "inFrontOfText": "Hình ảnh nằm trên văn bản nội dung",
+      "tight": "Text wraps tightly around the image",
+      "through": "Text wraps through the image contour",
+      "topAndBottom": "Text above and below the image"
     }
   },
   "commentMarkers": {

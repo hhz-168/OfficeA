@@ -709,6 +709,8 @@
     "topAndBottom": "ऊपर और नीचे",
     "behindText": "टेक्स्ट के पीछे",
     "inFrontOfText": "टेक्स्ट के सामने",
+    "tight": "Tight",
+    "through": "Through",
     "tooltipPrefix": "रैप: {label}",
     "menu": {
       "inLineWithText": "टेक्स्ट के साथ इनलाइन",
@@ -716,6 +718,9 @@
       "squareRight": "वर्ग दाएं",
       "behindText": "टेक्स्ट के पीछे",
       "inFrontOfText": "टेक्स्ट के सामने",
+      "tight": "Tight",
+      "through": "Through",
+      "topAndBottom": "Top and Bottom",
       "ariaLabel": "चित्र लेआउट विकल्प",
       "imageProperties": "चित्र की विशेषताएँ…"
     },
@@ -724,7 +729,10 @@
       "squareLeft": "चित्र बाईं ओर रहता है, टेक्स्ट दाईं ओर रैप होता है",
       "squareRight": "चित्र दाईं ओर रहता है, टेक्स्ट बाईं ओर रैप होता है",
       "behindText": "चित्र मुख्य टेक्स्ट के पीछे दिखता है",
-      "inFrontOfText": "चित्र मुख्य टेक्स्ट के ऊपर दिखता है"
+      "inFrontOfText": "चित्र मुख्य टेक्स्ट के ऊपर दिखता है",
+      "tight": "Text wraps tightly around the image",
+      "through": "Text wraps through the image contour",
+      "topAndBottom": "Text above and below the image"
     }
   },
   "commentMarkers": {

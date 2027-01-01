@@ -1451,6 +1451,8 @@ export interface YrsSession extends CollaborationReplica {
   /** Sets the table-wide preferred width in twips. */
   /** Sets the height and `w:hRule` of the row holding `at`. */
   setRowHeight(at: YrsCellLoc, heightTwips: number, rule: 'atLeast' | 'exact'): YrsTableReceipt;
+  /** Sets whether the row holding `at` repeats as a header row (`w:tblHeader`). */
+  setRowHeader(at: YrsCellLoc, header: boolean): YrsTableReceipt;
   setTableWidth(table: YrsTableLoc, widthTwips: number): YrsTableReceipt;
   setTableProperties(table: YrsTableLoc, patch: YrsTablePropertiesPatch): YrsTableReceipt;
   /** Inserts paragraph-break-free text. Suggesting mode mints a revision. */

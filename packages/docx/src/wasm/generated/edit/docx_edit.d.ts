@@ -1343,6 +1343,11 @@ export class EditSession {
      */
     set_partial_document(partial: boolean): void;
     /**
+     * Sets whether the row holding the cell `at_json` names repeats as a
+     * header row (`w:tblHeader`). Always a plain local edit.
+     */
+    set_row_header(at_json: string, header: boolean): string;
+    /**
      * Sets the height, in twips, and the `w:hRule` of the row holding the cell
      * `at_json` ([`CellLoc`]) names. Always a plain local edit. Errors unless
      * `height_twips` is finite and positive and `rule` is `atLeast` or `exact`.
@@ -2267,6 +2272,7 @@ export interface InitOutput {
     readonly editsession_set_paragraph_attrs: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number, n: number, o: number) => [number, number];
     readonly editsession_set_part_metadata: (a: number, b: number, c: number, d: number, e: number) => [number, number, number];
     readonly editsession_set_partial_document: (a: number, b: number) => void;
+    readonly editsession_set_row_header: (a: number, b: number, c: number, d: number) => [number, number, number, number];
     readonly editsession_set_row_height: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number, number, number];
     readonly editsession_set_section_margins: (a: number, b: number, c: number, d: number, e: number) => [number, number, number];
     readonly editsession_set_selection: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => [number, number];

@@ -31,6 +31,9 @@ const ICON_BY_HINT: Record<ImageLayoutIconHint, string> = {
   inline: 'wrap_text',
   squareLeft: 'format_image_left',
   squareRight: 'format_image_right',
+  tight: 'format_image_left',
+  through: 'format_image_right',
+  topAndBottom: 'wrap_text',
   behind: 'flip_to_back',
   inFront: 'flip_to_front',
 };

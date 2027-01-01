@@ -239,6 +239,7 @@ function validTablePatch(value: unknown): boolean {
     width: nullable((entry) => number(entry) && (entry as number) >= 0 && Number.isInteger(entry as number)),
     widthType: nullable(oneOf('auto', 'dxa', 'pct', 'nil')),
     justification: nullable(oneOf('left', 'center', 'right')),
+    tableLayout: nullable(oneOf('fixed', 'autofit')),
   });
 }
 
@@ -337,6 +338,8 @@ const DOCX_COMMAND_POLICIES = {
   deleteTableRow: { keys: [] }, deleteTableColumn: { keys: [] }, deleteTable: { keys: [] },
   mergeTableCells: { keys: [] }, splitTableCell: { keys: ['rows', 'columns'] }, setTableCellShading: { keys: ['color'] },
   setTableBorders: { keys: ['borders'] }, setTableProperties: { keys: ['op', 'patch', 'expectVersion'] },
+  setTableCellFormat: { keys: ['patch'] }, toggleTableCellNoWrap: { keys: [] },
+  toggleTableHeaderRow: { keys: [] }, distributeTableColumns: { keys: [] },
   resizeObject: { keys: ['handle', 'widthEmu', 'heightEmu', 'widthTwips', 'columnEdge', 'deltaTwips', 'paintedRowTwips', 'rowDeltaTwips', 'hOffsetEmu', 'vOffsetEmu', 'expectVersion'], exact: true },
   moveObject: { keys: ['handle', 'hOffsetEmu', 'vOffsetEmu', 'expectVersion'], exact: true },
   moveEmbed: { keys: ['handle', 'expectVersion', 'drop', 'suggesting'], exact: true },
@@ -528,6 +531,11 @@ function validCommandIntent(
       break;
     case 'setTableBorders':
       if (!validBorders(payload.borders)) return refuse('invalid-payload');
+      break;
+    case 'setTableCellFormat':
+      if (!object(payload.patch) || !fields(payload.patch, {
+        verticalAlign: nullable(oneOf('top', 'center', 'bottom')),
+      })) return refuse('invalid-payload');
       break;
     case 'setTableProperties':
       if (payload.op !== 'patch' || !validTablePatch(payload.patch) ||
@@ -1790,7 +1798,8 @@ function applyPreparedDocxCommand(
       break;
     }
     case 'insertTableRow': case 'insertTableColumn': case 'deleteTableRow': case 'deleteTableColumn':
-    case 'deleteTable': case 'mergeTableCells': case 'splitTableCell': case 'setTableCellShading': case 'setTableBorders': case 'setTableProperties': {
+    case 'deleteTable': case 'mergeTableCells': case 'splitTableCell': case 'setTableCellShading': case 'setTableBorders': case 'setTableProperties':
+    case 'setTableCellFormat': case 'toggleTableCellNoWrap': case 'toggleTableHeaderRow': case 'distributeTableColumns': {
       if (!prepared.table) throw new Error('Prepared command lacks table target');
       const focus = selection.focus;
       applyTableCommand(engine, state, prepared.command as TableCommandIntent, prepared.table,

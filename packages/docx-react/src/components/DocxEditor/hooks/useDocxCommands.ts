@@ -216,8 +216,8 @@ function finiteNumber(value: unknown): number | null {
 /** Word's wrap target for projected image attributes. */
 export function imageWrapTarget(attrs: Readonly<Record<string, unknown>>): ImageLayoutTarget | null {
   const wrapType = typeof attrs.wrapType === 'string' ? attrs.wrapType : 'inline';
-  if (attrs.displayMode === 'float' && attrs.cssFloat === 'left') return 'squareLeft';
-  if (attrs.displayMode === 'float' && attrs.cssFloat === 'right') return 'squareRight';
+  if (wrapType === 'square' && attrs.displayMode === 'float' && attrs.cssFloat === 'left') return 'squareLeft';
+  if (wrapType === 'square' && attrs.displayMode === 'float' && attrs.cssFloat === 'right') return 'squareRight';
   switch (wrapType) {
     case 'inline':
     case 'square':

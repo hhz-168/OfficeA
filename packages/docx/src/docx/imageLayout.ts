@@ -161,13 +161,17 @@ export function deriveLayoutChoice(
   if (wrapType === 'inline') return 'inline';
   if (wrapType === 'behind') return 'behind';
   if (wrapType === 'inFront') return 'inFront';
-  if (wrapType === 'square' || wrapType === 'tight' || wrapType === 'through') {
+  if (wrapType === 'tight') return 'tight';
+  if (wrapType === 'through') return 'through';
+  if (wrapType === 'topAndBottom') return 'topAndBottom';
+  if (wrapType === 'square') {
     return cssFloat === 'right' ? 'squareRight' : 'squareLeft';
   }
   return null;
 }
 
-export type ImageLayoutIconHint = 'inline' | 'squareLeft' | 'squareRight' | 'behind' | 'inFront';
+export type ImageLayoutIconHint =
+  | 'inline' | 'squareLeft' | 'squareRight' | 'tight' | 'through' | 'topAndBottom' | 'behind' | 'inFront';
 
 export interface ImageLayoutOptionDef {
   choice: ImageLayoutTarget;
@@ -176,7 +180,7 @@ export interface ImageLayoutOptionDef {
   iconHint: ImageLayoutIconHint;
 }
 
-/** Word's five directional Wrap Text menu entries. */
+/** Word's Wrap Text menu entries. */
 export const IMAGE_LAYOUT_OPTIONS: readonly ImageLayoutOptionDef[] = [
   {
     choice: 'inline',
@@ -195,6 +199,24 @@ export const IMAGE_LAYOUT_OPTIONS: readonly ImageLayoutOptionDef[] = [
     i18nLabelKey: 'squareRight',
     i18nDescKey: 'squareRight',
     iconHint: 'squareRight',
+  },
+  {
+    choice: 'tight',
+    i18nLabelKey: 'tight',
+    i18nDescKey: 'tight',
+    iconHint: 'tight',
+  },
+  {
+    choice: 'through',
+    i18nLabelKey: 'through',
+    i18nDescKey: 'through',
+    iconHint: 'through',
+  },
+  {
+    choice: 'topAndBottom',
+    i18nLabelKey: 'topAndBottom',
+    i18nDescKey: 'topAndBottom',
+    iconHint: 'topAndBottom',
   },
   {
     choice: 'behind',
@@ -223,9 +245,11 @@ export function toolbarValueToLayoutTarget(value: string): ImageLayoutTarget | u
     case 'inline':
       return 'inline';
     case 'square':
-    case 'tight':
-    case 'through':
       return 'squareLeft';
+    case 'tight':
+      return 'tight';
+    case 'through':
+      return 'through';
     case 'topAndBottom':
       return 'topAndBottom';
     case 'behind':

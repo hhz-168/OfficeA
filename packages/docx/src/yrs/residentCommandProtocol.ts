@@ -380,7 +380,11 @@ export interface DocxCommandPayloads {
   splitTableCell: DocxSelectionIntent & { rows: number; columns: number };
   setTableCellShading: DocxSelectionIntent & { color: string | null };
   setTableBorders: DocxSelectionIntent & { borders: YrsCellBorders };
-  setTableProperties: DocxSelectionIntent & { op: 'patch'; patch: { width?: number | null; widthType?: string | null; justification?: 'left' | 'center' | 'right' | null }; expectVersion?: string };
+  setTableProperties: DocxSelectionIntent & { op: 'patch'; patch: { width?: number | null; widthType?: string | null; justification?: 'left' | 'center' | 'right' | null; tableLayout?: 'fixed' | 'autofit' | null }; expectVersion?: string };
+  setTableCellFormat: DocxSelectionIntent & { patch: { verticalAlign?: 'top' | 'center' | 'bottom' | null } };
+  toggleTableCellNoWrap: DocxSelectionIntent;
+  toggleTableHeaderRow: DocxSelectionIntent;
+  distributeTableColumns: DocxSelectionIntent;
   pasteFragment: DocxSelectionIntent & { fragment: DocxClipboardFragment; merge?: true };
   replacePasteFragment: DocxSelectionIntent & { fragment: DocxClipboardFragment; plain?: true; merge?: true };
   insertPageBreak: DocxSelectionIntent;

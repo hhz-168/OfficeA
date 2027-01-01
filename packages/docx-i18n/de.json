@@ -709,6 +709,8 @@
     "topAndBottom": "Oben und unten",
     "behindText": "Hinter den Text",
     "inFrontOfText": "Vor den Text",
+    "tight": "Passend",
+    "through": "Durchgehend",
     "tooltipPrefix": "Textumbruch: {label}",
     "menu": {
       "inLineWithText": "Mit Text in Zeile",
@@ -716,6 +718,9 @@
       "squareRight": "Quadrat rechts",
       "behindText": "Hinter den Text",
       "inFrontOfText": "Vor den Text",
+      "tight": "Passend",
+      "through": "Durchgehend",
+      "topAndBottom": "Oben und unten",
       "ariaLabel": "Bildlayoutoptionen",
       "imageProperties": "Bildeigenschaften…"
     },
@@ -724,7 +729,10 @@
       "squareLeft": "Bild links, Text fließt rechts",
       "squareRight": "Bild rechts, Text fließt links",
       "behindText": "Bild liegt hinter dem Text",
-      "inFrontOfText": "Bild liegt über dem Text"
+      "inFrontOfText": "Bild liegt über dem Text",
+      "tight": "Text fließt eng um das Bild",
+      "through": "Text fließt durch die Bildkontur",
+      "topAndBottom": "Text über und unter dem Bild"
     }
   },
   "commentMarkers": {

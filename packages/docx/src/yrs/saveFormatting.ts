@@ -354,6 +354,7 @@ export interface TableCellSaveAttrs extends Record<string, unknown> {
   width?: number;
   widthType?: string;
   verticalAlign?: TableCellFormatting['verticalAlign'];
+  noWrap?: boolean;
   backgroundColor?: string;
   textDirection?: TableCellFormatting['textDirection'];
   borders?: TableCellFormatting['borders'];
@@ -396,6 +397,9 @@ export function tableCellAttrsToFormatting(
     if (attrs.verticalAlign !== (orig.verticalAlign || undefined)) {
       result.verticalAlign = attrs.verticalAlign || undefined;
     }
+    if (Boolean(attrs.noWrap) !== Boolean(orig.noWrap)) {
+      result.noWrap = attrs.noWrap || undefined;
+    }
     if ((attrs.backgroundColor ?? null) !== (attrs._originalResolvedFill ?? null)) {
       result.shading = attrs.backgroundColor ? { fill: { rgb: attrs.backgroundColor } } : undefined;
     }
@@ -414,6 +418,7 @@ export function tableCellAttrsToFormatting(
     attrs.rowspan > 1 ||
     attrs.width != null ||
     attrs.verticalAlign ||
+    attrs.noWrap ||
     fill ||
     borders ||
     margins ||
@@ -429,6 +434,7 @@ export function tableCellAttrsToFormatting(
           }
         : undefined,
     verticalAlign: attrs.verticalAlign || undefined,
+    noWrap: attrs.noWrap || undefined,
     textDirection: attrs.textDirection || undefined,
     shading: fill ? { fill: { rgb: fill } } : undefined,
     borders,

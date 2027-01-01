@@ -709,6 +709,8 @@
     "topAndBottom": "Üst ve alt",
     "behindText": "Metnin arkasında",
     "inFrontOfText": "Metnin önünde",
+    "tight": "Tight",
+    "through": "Through",
     "tooltipPrefix": "Sarma: {label}",
     "menu": {
       "inLineWithText": "Metinle aynı satırda",
@@ -716,6 +718,9 @@
       "squareRight": "Kare (Sağ)",
       "behindText": "Metnin arkasında",
       "inFrontOfText": "Metnin önünde",
+      "tight": "Tight",
+      "through": "Through",
+      "topAndBottom": "Top and Bottom",
       "ariaLabel": "Resim düzeni seçenekleri",
       "imageProperties": "Resim özellikleri…"
     },
@@ -724,7 +729,10 @@
       "squareLeft": "Resim sola yaslanır, metin sağa sarılır",
       "squareRight": "Resim sağa yaslanır, metin sola sarılır",
       "behindText": "Resim metnin arkasına yerleşir",
-      "inFrontOfText": "Resim metnin üzerine yerleşir"
+      "inFrontOfText": "Resim metnin üzerine yerleşir",
+      "tight": "Text wraps tightly around the image",
+      "through": "Text wraps through the image contour",
+      "topAndBottom": "Text above and below the image"
     }
   },
   "commentMarkers": {

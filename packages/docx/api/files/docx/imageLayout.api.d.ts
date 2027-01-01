@@ -47,14 +47,14 @@ export interface ImageLayoutAttrs extends Record<string, unknown> {
 export declare function resolveImageLayoutAttrs(target: ImageLayoutTarget, current: ImageLayoutCurrentAttrs, opts?: SetImageWrapTypeOptions): ImageLayoutAttrs;
 /** Map current OOXML image attrs to the shared menu choice vocabulary. */
 export declare function deriveLayoutChoice(wrapType: WrapType, cssFloat?: string | null): ImageLayoutTarget | null;
-export type ImageLayoutIconHint = 'inline' | 'squareLeft' | 'squareRight' | 'behind' | 'inFront';
+export type ImageLayoutIconHint = 'inline' | 'squareLeft' | 'squareRight' | 'tight' | 'through' | 'topAndBottom' | 'behind' | 'inFront';
 export interface ImageLayoutOptionDef {
     choice: ImageLayoutTarget;
     i18nLabelKey: string;
     i18nDescKey: string;
     iconHint: ImageLayoutIconHint;
 }
-/** Word's five directional Wrap Text menu entries. */
+/** Word's Wrap Text menu entries. */
 export declare const IMAGE_LAYOUT_OPTIONS: readonly ImageLayoutOptionDef[];
 export declare function isImageLayoutOptionEnabled(_option: ImageLayoutOptionDef, _currentWrapType: WrapType): boolean;
 /** Map legacy toolbar wrap values onto the shared image command target. */

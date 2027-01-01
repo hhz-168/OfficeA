@@ -12,7 +12,8 @@ import { isTableUnavailableRefusal, isUnavailableTablePayload } from './tableUna
 export type TableCommandKind =
   | 'insertTableRow' | 'insertTableColumn'
   | 'deleteTableRow' | 'deleteTableColumn' | 'deleteTable'
-  | 'mergeTableCells' | 'splitTableCell' | 'setTableCellShading' | 'setTableBorders' | 'setTableProperties';
+  | 'mergeTableCells' | 'splitTableCell' | 'setTableCellShading' | 'setTableBorders' | 'setTableProperties'
+  | 'setTableCellFormat' | 'toggleTableCellNoWrap' | 'toggleTableHeaderRow' | 'distributeTableColumns';
 
 export type TableCommandIntent = Extract<DocxCommandIntent, { kind: TableCommandKind }>;
 
@@ -26,6 +27,7 @@ export interface DocxTableCommandTarget {
 const TABLE_COMMANDS = {
   insertTableRow: true, insertTableColumn: true, deleteTableRow: true, deleteTableColumn: true,
   deleteTable: true, mergeTableCells: true, splitTableCell: true, setTableCellShading: true, setTableBorders: true, setTableProperties: true,
+  setTableCellFormat: true, toggleTableCellNoWrap: true, toggleTableHeaderRow: true, distributeTableColumns: true,
 } satisfies Record<TableCommandKind, true>;
 
 export function isTableCommandKind(kind: string): kind is TableCommandKind {
@@ -314,6 +316,40 @@ export function applyTableCommand(
     case 'setTableProperties':
       engine.setTableProperties(target.table, command.payload.patch);
       break;
+    case 'setTableCellFormat':
+      engine.setCellTextFormat(target.range, command.payload.patch);
+      break;
+    case 'toggleTableCellNoWrap': {
+      const payload = engine.tablePayload(target.table.story, target.table.tableIndex) as TablePayload | null;
+      const anchorStory = liveAnchor(engine, target.focused)?.story;
+      const cell = payload?.rows?.flatMap((row) => row.cells ?? []).find(
+        (entry) => entry.story === anchorStory);
+      const current = (cell?.tcPr as { noWrap?: unknown } | undefined)?.noWrap === true;
+      engine.setCellTextFormat(target.range, { noWrap: !current });
+      break;
+    }
+    case 'toggleTableHeaderRow': {
+      const payload = engine.tablePayload(target.table.story, target.table.tableIndex) as
+        { rows?: Array<{ trPr?: { isHeader?: unknown } }> } | null;
+      const current = payload?.rows?.[target.focused.row]?.trPr?.isHeader === true;
+      engine.setRowHeader(target.focused, !current);
+      break;
+    }
+    case 'distributeTableColumns': {
+      const payload = engine.tablePayload(target.table.story, target.table.tableIndex) as
+        { grid?: unknown } | null;
+      const grid = Array.isArray(payload?.grid) ? payload.grid : [];
+      if (grid.length > 1 && grid.every((width) => typeof width === 'number' && width > 0)) {
+        const total = (grid as number[]).reduce((sum, width) => sum + width, 0);
+        const share = Math.floor(total / grid.length);
+        grid.forEach((_width, column) => {
+          const width = column === grid.length - 1 ? total - share * (grid.length - 1) : share;
+          engine.setColumnWidth({ ...target.focused, column }, width);
+        });
+        engine.setTableProperties(target.table, { tableLayout: 'fixed' });
+      }
+      break;
+    }
   }
   if (engine.proposalEngine.version() !== version) state.storedMarks = null;
 }

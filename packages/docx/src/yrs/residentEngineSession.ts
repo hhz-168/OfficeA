@@ -113,6 +113,8 @@ export type ResidentEngineSession = Pick<
   | 'setImageGeometryAt'
   | 'setColumnWidth'
   | 'setRowHeight'
+  | 'setRowHeader'
+  | 'setCellTextFormat'
   | 'insertText'
   | 'insertLineBreak'
   | 'replaceRange'
@@ -976,6 +978,13 @@ function residentEngineSession(clientId: number): ResidentEngineSession {
       JSON.parse(session.set_column_width(JSON.stringify(at), width))),
     setRowHeight: (at, height, rule) => applyCommandMutation(at.story, () =>
       JSON.parse(session.set_row_height(JSON.stringify(at), height, rule))),
+    setRowHeader: (at, header) => applyCommandMutation(at.story, () =>
+      JSON.parse(session.set_row_header(JSON.stringify(at), header))),
+    setCellTextFormat: (range, patch) => applyCommandMutation(range.anchor.story, () => {
+      const receipt = JSON.parse(session.set_cell_text_format(JSON.stringify(range), JSON.stringify(patch)));
+      markProjectionStories([...receipt.changedStoryIds, ...receipt.createdStoryIds, ...receipt.deletedStoryIds]);
+      return receipt;
+    }),
     beginUndoCapture: ensureUndo,
     setUndoInputTime: (span) => {
       if (span) session.set_undo_input_time(span[0], span[1]);

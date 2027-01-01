@@ -709,6 +709,8 @@
     "topAndBottom": "Top and Bottom",
     "behindText": "Behind Text",
     "inFrontOfText": "In Front of Text",
+    "tight": "Tight",
+    "through": "Through",
     "tooltipPrefix": "Wrap: {label}",
     "menu": {
       "inLineWithText": "In Line with Text",
@@ -716,6 +718,9 @@
       "squareRight": "Square Right",
       "behindText": "Behind Text",
       "inFrontOfText": "In Front of Text",
+      "tight": "Tight",
+      "through": "Through",
+      "topAndBottom": "Top and Bottom",
       "ariaLabel": "Image layout options",
       "imageProperties": "Image properties…"
     },
@@ -724,7 +729,10 @@
       "squareLeft": "Image floats left, text wraps on the right",
       "squareRight": "Image floats right, text wraps on the left",
       "behindText": "Image paints behind body text",
-      "inFrontOfText": "Image paints over body text"
+      "inFrontOfText": "Image paints over body text",
+      "tight": "Text wraps tightly around the image",
+      "through": "Text wraps through the image contour",
+      "topAndBottom": "Text above and below the image"
     }
   },
   "commentMarkers": {

@@ -41,6 +41,11 @@ export interface WordSelectionResult {
  */
 export declare function findWordAt(text: string, position: number): WordSelectionResult;
 /**
+ * Offset of the next word start in `direction`, segmenting CJK text into
+ * dictionary words where the platform supports it.
+ */
+export declare function wordBoundaryOffset(text: string, offset: number, direction: 'forward' | 'backward'): number;
+/**
  * Select a word at the current cursor position using the browser's native APIs.
  * This works reliably across different browsers and handles contentEditable well.
  */
@@ -82,6 +87,7 @@ declare const _default: {
     findWordBoundaries: typeof findWordBoundaries;
     getWordAt: typeof getWordAt;
     findWordAt: typeof findWordAt;
+    wordBoundaryOffset: typeof wordBoundaryOffset;
     selectWordAtCursor: typeof selectWordAtCursor;
     selectWordInTextNode: typeof selectWordInTextNode;
     expandSelectionToWordBoundaries: typeof expandSelectionToWordBoundaries;

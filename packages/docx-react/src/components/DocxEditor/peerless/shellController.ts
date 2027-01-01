@@ -229,7 +229,8 @@ export function createPeerlessShellController(initial: Options) {
       tableActions: new Set(['selectTable', 'selectRow', 'selectColumn', 'addRowAbove', 'addRowBelow', 'addColumnLeft',
         'addColumnRight', 'deleteRow', 'deleteColumn', 'deleteTable', 'mergeCells', 'splitCell', 'cellFillColor',
         'borderAll', 'borderOutside', 'borderInside', 'borderNone', 'borderTop', 'borderBottom', 'borderLeft', 'borderRight',
-        'borderColor', 'borderWidth', 'cellBorder', 'applyTableStyle', 'tableProperties', 'openTableProperties']),
+        'borderColor', 'borderWidth', 'cellBorder', 'applyTableStyle', 'tableProperties', 'openTableProperties',
+        'cellVerticalAlign', 'toggleHeaderRow', 'distributeColumns', 'autoFitContents', 'toggleNoWrap']),
       canUndo: view?.editState?.canUndo ?? false, canRedo: view?.editState?.canRedo ?? false,
       selection: toolbar ? { context: toolbar, fontFamily: toolbar.fontFamily ?? null,
         fontSize: view?.editState?.effectiveFormatting?.fontSizePt ?? null } : null,
@@ -593,6 +594,16 @@ export function createPeerlessShellController(initial: Options) {
             const props = (args as { props: { width?: number | null; widthType?: string | null; justification?: 'left' | 'center' | 'right' | null } }).props;
             return submit({ kind: 'setTableProperties', payload: { op: 'patch', patch: props } });
           }
+          case 'cellVerticalAlign':
+            return submit({ kind: 'setTableCellFormat', payload: { patch: { verticalAlign: (args as { align: 'top' | 'center' | 'bottom' }).align } } });
+          case 'toggleNoWrap':
+            return submit({ kind: 'toggleTableCellNoWrap', payload: {} });
+          case 'toggleHeaderRow':
+            return submit({ kind: 'toggleTableHeaderRow', payload: {} });
+          case 'distributeColumns':
+            return submit({ kind: 'distributeTableColumns', payload: {} });
+          case 'autoFitContents':
+            return submit({ kind: 'setTableProperties', payload: { op: 'patch', patch: { tableLayout: 'autofit' } } });
           case 'openTableProperties': {
             if (!options.openTableProperties) break;
             const deferred = commands.defer('tableAction', args as DocxCommandArgs['tableAction'], 'selection');

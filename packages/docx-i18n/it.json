@@ -709,6 +709,8 @@
     "topAndBottom": "Sopra e sotto",
     "behindText": "Dietro al testo",
     "inFrontOfText": "Davanti al testo",
+    "tight": "Tight",
+    "through": "Through",
     "tooltipPrefix": "Testo a capo: {label}",
     "menu": {
       "inLineWithText": "In linea con il testo",
@@ -716,6 +718,9 @@
       "squareRight": "Incorniciato a destra",
       "behindText": "Dietro al testo",
       "inFrontOfText": "Davanti al testo",
+      "tight": "Tight",
+      "through": "Through",
+      "topAndBottom": "Top and Bottom",
       "ariaLabel": "Opzioni layout immagine",
       "imageProperties": "Proprietà immagine…"
     },
@@ -724,7 +729,10 @@
       "squareLeft": "L'immagine è mobile a sinistra, il testo scorre a destra",
       "squareRight": "L'immagine è mobile a destra, il testo scorre a sinistra",
       "behindText": "L'immagine viene disegnata dietro il testo del corpo",
-      "inFrontOfText": "L'immagine viene disegnata sopra il testo del corpo"
+      "inFrontOfText": "L'immagine viene disegnata sopra il testo del corpo",
+      "tight": "Text wraps tightly around the image",
+      "through": "Text wraps through the image contour",
+      "topAndBottom": "Text above and below the image"
     }
   },
   "commentMarkers": {

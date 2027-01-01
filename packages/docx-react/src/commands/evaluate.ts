@@ -190,6 +190,8 @@ const WRAP_OPTIONS: readonly { wrap: ImageLayoutTarget; labelKey: TranslationKey
   { wrap: 'inline', labelKey: 'imageWrap.inline' },
   { wrap: 'squareLeft', labelKey: 'imageWrap.floatLeft' },
   { wrap: 'squareRight', labelKey: 'imageWrap.floatRight' },
+  { wrap: 'tight', labelKey: 'imageWrap.tight' },
+  { wrap: 'through', labelKey: 'imageWrap.through' },
   { wrap: 'topAndBottom', labelKey: 'imageWrap.topAndBottom' },
   { wrap: 'behind', labelKey: 'imageWrap.behindText' },
   { wrap: 'inFront', labelKey: 'imageWrap.inFrontOfText' },
@@ -203,6 +205,11 @@ const SUPPORTED_TABLE_OBJECT_ACTIONS: ReadonlySet<string> = new Set([
   'tableProperties',
   'openTableProperties',
   'applyTableStyle',
+  'cellVerticalAlign',
+  'toggleHeaderRow',
+  'distributeColumns',
+  'autoFitContents',
+  'toggleNoWrap',
 ]);
 
 const SUGGESTING_TABLE_ACTIONS: ReadonlySet<string> = new Set([
@@ -401,6 +408,13 @@ function validTableAction(value: unknown): boolean {
       return isRecord(value.props);
     case 'applyTableStyle':
       return nonEmpty(value.styleId);
+    case 'cellVerticalAlign':
+      return ['top', 'center', 'bottom'].includes(String(value.align));
+    case 'toggleHeaderRow':
+    case 'distributeColumns':
+    case 'autoFitContents':
+    case 'toggleNoWrap':
+      return true;
     default:
       return true;
   }

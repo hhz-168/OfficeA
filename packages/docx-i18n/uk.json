@@ -709,6 +709,8 @@
     "topAndBottom": "Зверху та знизу",
     "behindText": "За текстом",
     "inFrontOfText": "Перед текстом",
+    "tight": "Tight",
+    "through": "Through",
     "tooltipPrefix": "Обтікання: {label}",
     "menu": {
       "inLineWithText": "У тексті",
@@ -716,6 +718,9 @@
       "squareRight": "Навколо рамки праворуч",
       "behindText": "За текстом",
       "inFrontOfText": "Перед текстом",
+      "tight": "Tight",
+      "through": "Through",
+      "topAndBottom": "Top and Bottom",
       "ariaLabel": "Параметри розташування зображення",
       "imageProperties": "Властивості зображення…"
     },
@@ -724,7 +729,10 @@
       "squareLeft": "Зображення ліворуч, текст обтікає його праворуч",
       "squareRight": "Зображення праворуч, текст обтікає його ліворуч",
       "behindText": "Зображення розташовано за основним текстом",
-      "inFrontOfText": "Зображення розташовано перед основним текстом"
+      "inFrontOfText": "Зображення розташовано перед основним текстом",
+      "tight": "Text wraps tightly around the image",
+      "through": "Text wraps through the image contour",
+      "topAndBottom": "Text above and below the image"
     }
   },
   "commentMarkers": {

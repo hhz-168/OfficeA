@@ -7,6 +7,8 @@
  * @public
  */
 
+import { segmentedWordStop, wordSegmentAt } from './wordSegmenter';
+
 // ============================================================================
 // WORD BOUNDARY DETECTION
 // ============================================================================
@@ -52,6 +54,11 @@ export function findWordBoundaries(text: string, position: number): [number, num
   position = Math.max(0, Math.min(position, text.length - 1));
 
   const charAtPosition = text[position];
+
+  const segment = wordSegmentAt(text, position);
+  if (segment?.isWordLike) {
+    return [segment.index, segment.index + segment.segment.length];
+  }
 
   // If on whitespace, select the whitespace run
   if (isWhitespace(charAtPosition)) {
@@ -123,6 +130,29 @@ export function findWordAt(text: string, position: number): WordSelectionResult 
     startIndex: start,
     endIndex: end,
   };
+}
+
+/**
+ * Offset of the next word start in `direction`, segmenting CJK text into
+ * dictionary words where the platform supports it.
+ */
+export function wordBoundaryOffset(
+  text: string,
+  offset: number,
+  direction: 'forward' | 'backward'
+): number {
+  const clamped = Math.max(0, Math.min(offset, text.length));
+  const stop = segmentedWordStop(text, clamped, direction);
+  if (stop !== null) return stop;
+  let next = clamped;
+  if (direction === 'backward') {
+    while (next > 0 && isWhitespace(text[next - 1]!)) next--;
+    while (next > 0 && !isWhitespace(text[next - 1]!)) next--;
+  } else {
+    while (next < text.length && !isWhitespace(text[next]!)) next++;
+    while (next < text.length && isWhitespace(text[next]!)) next++;
+  }
+  return next;
 }
 
 // ============================================================================
@@ -463,6 +493,7 @@ export default {
   findWordBoundaries,
   getWordAt,
   findWordAt,
+  wordBoundaryOffset,
   selectWordAtCursor,
   selectWordInTextNode,
   expandSelectionToWordBoundaries,

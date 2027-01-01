@@ -131,6 +131,7 @@ export {
   findWordBoundaries,
   getWordAt,
   findWordAt,
+  wordBoundaryOffset,
   selectWordAtCursor,
   selectWordInTextNode,
   expandSelectionToWordBoundaries,

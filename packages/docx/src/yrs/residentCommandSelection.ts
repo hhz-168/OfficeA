@@ -3,7 +3,7 @@ import { canvasPageStack } from '../layout/render/canvasPageMetrics';
 import type { DisplayList, DisplayPage } from '../layout/render/displayList';
 import { createDisplayListQueries, type DisplayListQueries, type DisplayListRect, type DisplayListVisualLine } from '../layout/render/displayListQueries';
 import { loadedRustDisplayListQueryEngine } from '../layout/render/rustDisplayList';
-import { findWordBoundaries } from '../utils/textSelection';
+import { findWordBoundaries, wordBoundaryOffset } from '../utils/textSelection';
 import { DisplayPositionIndex } from './displayPositionIndex';
 import { residentDisplayListQueries } from './residentDisplayListQueries';
 import { displayPositionToYrsLoc } from './inputPositionMap';
@@ -444,13 +444,7 @@ export function resolveDocxSelectionIntent(
         paragraph++;
         offset = 0;
       } else if (navigation.unit === 'word') {
-        if (backward) {
-          while (offset > 0 && /\s/u.test(text[offset - 1]!)) offset--;
-          while (offset > 0 && !/\s/u.test(text[offset - 1]!)) offset--;
-        } else {
-          while (offset < text.length && !/\s/u.test(text[offset]!)) offset++;
-          while (offset < text.length && /\s/u.test(text[offset]!)) offset++;
-        }
+        offset = wordBoundaryOffset(text, offset, backward ? 'backward' : 'forward');
       } else if (backward && offset > 0) {
         offset--;
         if (offset > 0 && /[\uDC00-\uDFFF]/u.test(text[offset]!) && /[\uD800-\uDBFF]/u.test(text[offset - 1]!)) offset--;

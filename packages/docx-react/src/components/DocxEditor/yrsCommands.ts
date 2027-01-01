@@ -64,12 +64,18 @@ export type YrsEditorCommand =
   | { type: 'tableMergeCells' }
   | { type: 'tableSplitCell'; rows?: number; columns?: number }
   | { type: 'tableCellShading'; color: string | null }
+  | { type: 'tableCellFormat'; patch: { verticalAlign?: 'top' | 'center' | 'bottom' } }
+  | { type: 'tableToggleNoWrap' }
+  | { type: 'tableToggleHeaderRow' }
+  | { type: 'tableDistributeColumns' }
+  | { type: 'tableAutoFit' }
   | {
       type: 'tableProperties';
       properties: {
         width?: number | null;
         widthType?: string | null;
         justification?: 'left' | 'center' | 'right' | null;
+        tableLayout?: 'fixed' | 'autofit' | null;
       };
     }
   | { type: 'tableSetBorders'; borders: YrsCellBorders }

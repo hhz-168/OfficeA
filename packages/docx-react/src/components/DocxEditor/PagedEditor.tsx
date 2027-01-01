@@ -81,6 +81,7 @@ import type {
 import type { WrapType } from '@betteroffice/docx/docx/wrapTypes';
 import {
   breakRefusedWhileSuggesting,
+  tableAnchors,
   yrsLocToProjectedDisplayPosition,
   type YrsInlineFormatDelta,
   type YrsLoc,
@@ -1518,6 +1519,48 @@ const PagedEditorComponent = forwardRef<PagedEditorRef, PagedEditorProps>(
               session.splitCell(target.focused, command.rows, command.columns);
             } else if (command.type === 'tableCellShading') {
               session.setCellShading(target.range, command.color);
+            } else if (command.type === 'tableCellFormat') {
+              session.setCellTextFormat(target.range, command.patch);
+            } else if (command.type === 'tableToggleNoWrap') {
+              const payload = session.tablePayload(table.story, table.tableIndex) as
+                | { rows?: Array<{ cells?: Array<{ story?: string; tcPr?: { noWrap?: unknown } }> }> }
+                | null;
+              const anchorStory = payload
+                ? tableAnchors(payload as never).anchors.find(
+                    (entry) =>
+                      entry.row <= target.focused.row &&
+                      target.focused.row < entry.row + entry.rowspan &&
+                      entry.column <= target.focused.column &&
+                      target.focused.column < entry.column + entry.colspan
+                  )?.story
+                : undefined;
+              const cell = payload?.rows
+                ?.flatMap((row) => row.cells ?? [])
+                .find((entry) => entry.story === anchorStory);
+              session.setCellTextFormat(target.range, { noWrap: cell?.tcPr?.noWrap !== true });
+            } else if (command.type === 'tableToggleHeaderRow') {
+              const payload = session.tablePayload(table.story, table.tableIndex) as
+                | { rows?: Array<{ trPr?: { isHeader?: unknown } }> }
+                | null;
+              const current = payload?.rows?.[target.focused.row]?.trPr?.isHeader === true;
+              session.setRowHeader(target.focused, !current);
+            } else if (command.type === 'tableDistributeColumns') {
+              const payload = session.tablePayload(table.story, table.tableIndex) as
+                | { grid?: unknown }
+                | null;
+              const grid = Array.isArray(payload?.grid) ? payload.grid : [];
+              if (grid.length <= 1 || !grid.every((w) => typeof w === 'number' && w > 0)) return false;
+              const total = (grid as number[]).reduce((sum, w) => sum + w, 0);
+              const share = Math.floor(total / grid.length);
+              grid.forEach((_w, column) => {
+                session.setColumnWidth(
+                  { ...target.focused, column },
+                  column === grid.length - 1 ? total - share * (grid.length - 1) : share
+                );
+              });
+              session.setTableProperties(table, { tableLayout: 'fixed' });
+            } else if (command.type === 'tableAutoFit') {
+              session.setTableProperties(table, { tableLayout: 'autofit' });
             } else {
               const range = yrsTableSelectionRange(session, target.focused, command.target);
               if (!range) return false;

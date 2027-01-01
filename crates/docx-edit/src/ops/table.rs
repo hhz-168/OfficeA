@@ -3406,6 +3406,26 @@ impl EditingDoc {
         receipt(locator, Some(&data), Vec::new(), Vec::new(), Vec::new())
     }
 
+    /// Sets whether the row holding `at` repeats as a header row (`w:tblHeader`).
+    pub fn set_row_header(
+        &self,
+        ctx: &EditCtx,
+        at: &CellLoc,
+        header: bool,
+    ) -> OpResult<TableReceipt> {
+        let locator = at.table();
+        let mut txn = self.transact_for(ctx);
+        let (_, table, _) = table_at(&txn, &locator)?;
+        let mut data = read_table(&table, &txn)?;
+        let row = data
+            .rows
+            .get_mut(at.row as usize)
+            .ok_or_else(|| invalid(format!("row {} is outside the table", at.row)))?;
+        row.tr_pr.insert("isHeader".to_owned(), Any::Bool(header));
+        write_table(&mut txn, &table, &data);
+        receipt(locator, Some(&data), Vec::new(), Vec::new(), Vec::new())
+    }
+
     /// Sets the table-wide preferred width in twips (`tblPr.widthType = dxa`).
     pub fn set_table_width(
         &self,
@@ -4461,6 +4481,19 @@ mod tests {
         .unwrap();
         let (tbl_pr, _, _) = table_value(&doc);
         assert_eq!(tbl_pr["tableLayout"], "fixed");
+    }
+
+    #[test]
+    fn set_row_header_toggles_one_row() {
+        let doc = seed_table();
+        doc.set_row_header(&direct(), &cell(0, 0), true).unwrap();
+        let (_, _, rows) = table_value(&doc);
+        assert_eq!(rows[0]["trPr"]["isHeader"], true);
+        assert!(rows[1]["trPr"].get("isHeader").is_none());
+        doc.set_row_header(&direct(), &cell(0, 1), false).unwrap();
+        let (_, _, rows) = table_value(&doc);
+        assert_eq!(rows[0]["trPr"]["isHeader"], false);
+        assert!(doc.set_row_header(&direct(), &cell(99, 0), true).is_err());
     }
 
     #[test]

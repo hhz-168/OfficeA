@@ -709,6 +709,8 @@
     "topAndBottom": "위쪽 및 아래쪽",
     "behindText": "텍스트 뒤",
     "inFrontOfText": "텍스트 앞",
+    "tight": "빽빽하게",
+    "through": "투과하여",
     "tooltipPrefix": "배치: {label}",
     "menu": {
       "inLineWithText": "텍스트 줄과 함께 배치",
@@ -716,6 +718,9 @@
       "squareRight": "사각형 오른쪽",
       "behindText": "텍스트 뒤",
       "inFrontOfText": "텍스트 앞",
+      "tight": "빽빽하게",
+      "through": "투과하여",
+      "topAndBottom": "위/아래",
       "ariaLabel": "이미지 레이아웃 옵션",
       "imageProperties": "이미지 속성…"
     },
@@ -724,7 +729,10 @@
       "squareLeft": "이미지가 왼쪽에 떠 있고 텍스트가 오른쪽에 배치됩니다",
       "squareRight": "이미지가 오른쪽에 떠 있고 텍스트가 왼쪽에 배치됩니다",
       "behindText": "이미지가 본문 텍스트 뒤에 그려집니다",
-      "inFrontOfText": "이미지가 본문 텍스트 위에 그려집니다"
+      "inFrontOfText": "이미지가 본문 텍스트 위에 그려집니다",
+      "tight": "텍스트가 이미지 윤곽을 따라 감쌉니다",
+      "through": "텍스트가 이미지 윤곽을 통과해 감쌉니다",
+      "topAndBottom": "텍스트가 이미지 위와 아래에 배치됩니다"
     }
   },
   "commentMarkers": {

@@ -709,6 +709,8 @@
     "topAndBottom": "Over og under",
     "behindText": "Bag teksten",
     "inFrontOfText": "Foran teksten",
+    "tight": "Tight",
+    "through": "Through",
     "tooltipPrefix": "Ombrydning: {label}",
     "menu": {
       "inLineWithText": "I linje med teksten",
@@ -716,6 +718,9 @@
       "squareRight": "Firkantet, højre",
       "behindText": "Bag teksten",
       "inFrontOfText": "Foran teksten",
+      "tight": "Tight",
+      "through": "Through",
+      "topAndBottom": "Top and Bottom",
       "ariaLabel": "Indstillinger for billedlayout",
       "imageProperties": "Billedegenskaber…"
     },
@@ -724,7 +729,10 @@
       "squareLeft": "Billedet placeres til venstre, og teksten ombrydes til højre",
       "squareRight": "Billedet placeres til højre, og teksten ombrydes til venstre",
       "behindText": "Billedet tegnes bag brødteksten",
-      "inFrontOfText": "Billedet tegnes oven på brødteksten"
+      "inFrontOfText": "Billedet tegnes oven på brødteksten",
+      "tight": "Text wraps tightly around the image",
+      "through": "Text wraps through the image contour",
+      "topAndBottom": "Text above and below the image"
     }
   },
   "commentMarkers": {

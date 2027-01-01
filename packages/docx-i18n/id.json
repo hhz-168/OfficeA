@@ -709,6 +709,8 @@
     "topAndBottom": "Atas dan Bawah",
     "behindText": "Di Belakang Teks",
     "inFrontOfText": "Di Depan Teks",
+    "tight": "Tight",
+    "through": "Through",
     "tooltipPrefix": "Tata Letak: {label}",
     "menu": {
       "inLineWithText": "Sejajar dengan Teks",
@@ -716,6 +718,9 @@
       "squareRight": "Teks Mengelilingi (Kanan)",
       "behindText": "Di Belakang Teks",
       "inFrontOfText": "Di Depan Teks",
+      "tight": "Tight",
+      "through": "Through",
+      "topAndBottom": "Top and Bottom",
       "ariaLabel": "Opsi tata letak gambar",
       "imageProperties": "Properti Gambar..."
     },
@@ -724,7 +729,10 @@
       "squareLeft": "Gambar berada di kiri, teks mengelilingi di sisi kanan.",
       "squareRight": "Gambar berada di kanan, teks mengelilingi di sisi kiri.",
       "behindText": "Gambar ditampilkan di belakang teks dokumen.",
-      "inFrontOfText": "Gambar ditampilkan di depan teks dokumen."
+      "inFrontOfText": "Gambar ditampilkan di depan teks dokumen.",
+      "tight": "Text wraps tightly around the image",
+      "through": "Text wraps through the image contour",
+      "topAndBottom": "Text above and below the image"
     }
   },
   "commentMarkers": {

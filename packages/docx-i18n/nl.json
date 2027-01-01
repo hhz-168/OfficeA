@@ -709,6 +709,8 @@
     "topAndBottom": "Boven en onder",
     "behindText": "Achter tekst",
     "inFrontOfText": "Voor tekst",
+    "tight": "Tight",
+    "through": "Through",
     "tooltipPrefix": "Terugloop: {label}",
     "menu": {
       "inLineWithText": "In lijn met tekst",
@@ -716,6 +718,9 @@
       "squareRight": "Vierkant rechts",
       "behindText": "Achter tekst",
       "inFrontOfText": "Voor tekst",
+      "tight": "Tight",
+      "through": "Through",
+      "topAndBottom": "Top and Bottom",
       "ariaLabel": "Opties voor afbeeldingsindeling",
       "imageProperties": "Afbeeldingseigenschappen…"
     },
@@ -724,7 +729,10 @@
       "squareLeft": "Afbeelding zweeft links, tekst loopt rechts terug",
       "squareRight": "Afbeelding zweeft rechts, tekst loopt links terug",
       "behindText": "Afbeelding wordt achter de hoofdtekst getekend",
-      "inFrontOfText": "Afbeelding wordt over de hoofdtekst getekend"
+      "inFrontOfText": "Afbeelding wordt over de hoofdtekst getekend",
+      "tight": "Text wraps tightly around the image",
+      "through": "Text wraps through the image contour",
+      "topAndBottom": "Text above and below the image"
     }
   },
   "commentMarkers": {

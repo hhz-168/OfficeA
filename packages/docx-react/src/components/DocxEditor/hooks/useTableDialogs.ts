@@ -121,6 +121,16 @@ export function useTableDialogs({
           }
           case 'tableProperties':
             return apply({ type: 'tableProperties', properties: action.props });
+          case 'cellVerticalAlign':
+            return apply({ type: 'tableCellFormat', patch: { verticalAlign: action.align } });
+          case 'toggleNoWrap':
+            return apply({ type: 'tableToggleNoWrap' });
+          case 'toggleHeaderRow':
+            return apply({ type: 'tableToggleHeaderRow' });
+          case 'distributeColumns':
+            return apply({ type: 'tableDistributeColumns' });
+          case 'autoFitContents':
+            return apply({ type: 'tableAutoFit' });
           case 'openTableProperties':
             setTablePropsOpen(true);
             return 'opened';

@@ -27,7 +27,7 @@ export { DEFAULT_PARAGRAPH_FLASH_COLOR, DEFAULT_PARAGRAPH_FLASH_DURATION_MS, PAR
 export type { ParagraphHighlightOptions, ScrollToParaIdOptions } from './paragraphFlash';
 export { sumColumnWidths, redistributeColumnWidths, computeSplitLayout, buildAnchorMaps, computeSplitDialogDefaults, } from './tableSplitAlgorithm';
 export type { CellAnchor, SplitTarget, SplitLayoutResult } from './tableSplitAlgorithm';
-export { findWordBoundaries, getWordAt, findWordAt, selectWordAtCursor, selectWordInTextNode, expandSelectionToWordBoundaries, selectParagraphAtCursor, handleClickForMultiClick, createDoubleClickWordSelector, createTripleClickParagraphSelector, } from './textSelection';
+export { findWordBoundaries, getWordAt, findWordAt, wordBoundaryOffset, selectWordAtCursor, selectWordInTextNode, expandSelectionToWordBoundaries, selectParagraphAtCursor, handleClickForMultiClick, createDoubleClickWordSelector, createTripleClickParagraphSelector, } from './textSelection';
 export type { WordSelectionResult } from './textSelection';
 export { SIDEBAR_WIDTH, SIDEBAR_PAGE_GAP, SIDEBAR_DOCUMENT_SHIFT, MIN_CARD_GAP, } from './sidebarConstants';
 export { readDocxFileFromInput } from './readDocxFile';
