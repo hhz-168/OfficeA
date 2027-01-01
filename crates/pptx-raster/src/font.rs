@@ -82,6 +82,16 @@ fn paint_run(
     paint.anti_alias = true;
 
     let font = FontId::from_u32(run.font_id);
+    // A bold run whose face has no bold of its own (CJK, Naskh, ...) is
+    // emboldened synthetically, as the docx/xlsx rasterizers do.
+    // Arabic joins break under outline widening, so a bold Arabic run on a
+    // regular-only face stays regular rather than emboldened.
+    let arabic = run
+        .text
+        .chars()
+        .any(|ch| matches!(ch as u32, 0x0600..=0x06ff | 0x0750..=0x077f | 0x08a0..=0x08ff | 0xfb50..=0xfdff | 0xfe70..=0xfeff));
+    let synthetic_bold =
+        run.bold && !arabic && !resources.fonts.face_is_bold(font).unwrap_or(false);
     let features: &[ShapeFeature] = if run.kerning { &[] } else { &[UNKERNED] };
     let fitted = fitted_pieces(run, baseline - run.baseline_offset_px, |text| {
         shape(resources.fonts, font, text, run.font_size_px, features).ok()
@@ -111,6 +121,7 @@ fn paint_run(
             run.font_size_px,
             glyph.x,
             glyph.y,
+            synthetic_bold,
             &paint,
             transform.pre_concat(Transform::from_row(
                 glyph.stretch,
@@ -403,7 +414,7 @@ fn fitted_pieces(
                     placed.push(FittedGlyph {
                         glyph_id: glyph.glyph_id,
                         x: pen + glyph.x_offset * stretch,
-                        y: baseline + glyph.y_offset,
+                        y: baseline - glyph.y_offset,
                         stretch,
                     });
                     pen += glyph.x_advance * stretch;
@@ -486,7 +497,8 @@ pub(crate) fn paint_centered_label(
             glyph.glyph_id,
             size_px,
             pen + glyph.x_offset,
-            baseline + glyph.y_offset,
+            baseline - glyph.y_offset,
+            false,
             &paint,
             transform,
             clip,
@@ -506,12 +518,18 @@ fn paint_glyph(
     size_px: f32,
     x: f32,
     y: f32,
+    synthetic_bold: bool,
     paint: &Paint<'_>,
     transform: Transform,
     clip: Option<&Mask>,
 ) -> Result<(), String> {
-    let cached = cached_glyph(cache, fonts, font, glyph_id)?;
-    let Some(path) = &cached.path else {
+    let cached = cached_glyph(cache, fonts, font, glyph_id, synthetic_bold)?;
+    let path = if synthetic_bold {
+        cached.bold_path.as_ref().or(cached.path.as_ref())
+    } else {
+        cached.path.as_ref()
+    };
+    let Some(path) = path else {
         return Ok(());
     };
     let scale = size_px / cached.upem;
@@ -524,17 +542,21 @@ fn cached_glyph<'a>(
     fonts: &FontStore,
     font: FontId,
     glyph_id: u32,
+    synthetic_bold: bool,
 ) -> Result<&'a ooxml_raster::CachedGlyph, String> {
-    cache.inner.lookup(
-        fonts,
-        font,
-        glyph_id,
-        || {
-            u16::try_from(glyph_id)
-                .map_err(|_| format!("glyph id {glyph_id} exceeds the font outline range"))
-        },
-        outline_path,
-    )
+    let outline_id = || {
+        u16::try_from(glyph_id)
+            .map_err(|_| format!("glyph id {glyph_id} exceeds the font outline range"))
+    };
+    if synthetic_bold {
+        cache
+            .inner
+            .lookup_emboldened(fonts, font, glyph_id, outline_id, outline_path)
+    } else {
+        cache
+            .inner
+            .lookup(fonts, font, glyph_id, outline_id, outline_path)
+    }
 }
 
 fn outline_path(commands: &[PathCmd]) -> Result<Option<Path>, String> {
@@ -1083,7 +1105,7 @@ mod tests {
         .unwrap();
         assert_eq!(placed.len(), 3, "{placed:?}");
         assert_eq!(placed[1].glyph_id, 900, "{placed:?}");
-        assert_eq!(placed[1].y, 66.0, "{placed:?}");
+        assert_eq!(placed[1].y, 70.0, "{placed:?}");
         let fit = placed[1].stretch;
         assert!((fit - 20.0 / 14.0).abs() < 1e-4 || fit == 1.0, "{placed:?}");
         assert!(
@@ -1329,11 +1351,11 @@ mod tests {
         let font = first.register(CARLITO.to_vec()).expect("register");
         let mut cache = GlyphCache::default();
         let glyph = first.glyph_id(font, 'A').expect("lookup").expect("covered");
-        cached_glyph(&mut cache, &first, font, u32::from(glyph)).expect("fill");
+        cached_glyph(&mut cache, &first, font, u32::from(glyph), false).expect("fill");
 
         let mut second = FontStore::new();
         let other = second.register(CARLITO.to_vec()).expect("register");
-        let error = cached_glyph(&mut cache, &second, other, u32::from(glyph))
+        let error = cached_glyph(&mut cache, &second, other, u32::from(glyph), false)
             .expect_err("refuse a foreign store");
         assert!(error.contains("bound to another font store"), "{error}");
     }

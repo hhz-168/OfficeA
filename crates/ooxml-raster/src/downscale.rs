@@ -19,8 +19,11 @@ pub static REDUCED_DECODE_COUNT: AtomicU64 = AtomicU64::new(0);
 pub const REDUCED_MAX_SIDE: u32 = 4096;
 
 /// How many times `max_pixels` a source may declare and still be reduced.
-/// Reducing reads the whole source, so a larger one is refused as before.
-pub const MAX_SOURCE_FACTOR: u64 = 2;
+/// The reduced decode never allocates the source (IDCT scaling for JPEG,
+/// row streaming for PNG) and its cost is charged before it runs, so a
+/// 90-megapixel master background reduces instead of vanishing; a larger
+/// source is still refused as before.
+pub const MAX_SOURCE_FACTOR: u64 = 4;
 
 /// The longest side a reduced source may declare, JPEG's own limit. A PNG
 /// row buffer grows with its width, so a wider source is refused.

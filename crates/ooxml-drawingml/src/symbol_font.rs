@@ -249,7 +249,7 @@ fn symbol_slot(character: char) -> Option<u8> {
     }
 }
 
-const WINGDINGS: [(u8, char); 20] = [
+const WINGDINGS: [(u8, char); 22] = [
     (0x6C, '●'), // circle6
     (0x6D, '○'), // circleshadowdwn
     (0x6E, '■'), // square6
@@ -270,6 +270,8 @@ const WINGDINGS: [(u8, char); 20] = [
     (0xD7, '◄'), // head2left
     (0xD8, '►'), // head2right
     (0xD9, '▲'), // head2up
+    (0xFB, '✗'), // ballot X
+    (0xFC, '✓'), // checkmark
 ];
 
 const WINGDINGS_2: [(u8, char); 21] = [
@@ -432,8 +434,8 @@ mod tests {
         let wingdings = SymbolFont::Wingdings
             .display_text("l\u{f0e0}\u{f0fc}")
             .expect("slots");
-        assert_eq!(wingdings.text, "●\u{f0e0}\u{f0fc}");
-        assert_eq!(wingdings.unmapped, 2);
+        assert_eq!(wingdings.text, "●\u{f0e0}✓");
+        assert_eq!(wingdings.unmapped, 1);
     }
 
     #[test]
@@ -555,7 +557,8 @@ mod tests {
 
     #[test]
     fn an_unmapped_slot_still_reads_as_a_bullet_and_a_non_slot_is_left_alone() {
-        assert_eq!(SymbolFont::Wingdings.substitute('\u{f0fc}'), Some('•'));
+        assert_eq!(SymbolFont::Wingdings.substitute('\u{f0fc}'), Some('✓'));
+        assert_eq!(SymbolFont::Wingdings.substitute('\u{f0e0}'), Some('•'));
         assert_eq!(SymbolFont::Wingdings.substitute('\u{f020}'), None);
         assert_eq!(SymbolFont::Wingdings.substitute(' '), None);
         assert_eq!(SymbolFont::Wingdings.substitute('•'), None);

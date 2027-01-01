@@ -2014,7 +2014,7 @@
   "monoPattern": "(^|[\\s-])mono([\\s-]|$)",
   "widthMatchedSubstitutes": {
     "verdana": {
-      "family": "Arial",
+      "family": "Open Sans",
       "digitAdvances": {
         "regular": 0.636,
         "bold": 0.711,
@@ -2059,7 +2059,7 @@
       "digitAdvances": {}
     },
     "tahoma": {
-      "family": "Arial",
+      "family": "Open Sans",
       "digitAdvances": {}
     },
     "lubalin graph medium": {

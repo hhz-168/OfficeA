@@ -84,7 +84,7 @@ mod tests {
     #[test]
     fn oversized_sources_draw_nothing() {
         let mut oversized = TEXT.to_vec();
-        oversized.resize(16 * 1024 * 1024 + 1, 0);
+        oversized.resize(32 * 1024 * 1024 + 1, 0);
         assert!(
             MetafileSvgCache::default()
                 .resolve("large", &oversized)

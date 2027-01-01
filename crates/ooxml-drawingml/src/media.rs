@@ -85,15 +85,40 @@ pub fn tiff_transcode_cost(data: &[u8]) -> Option<(u64, u64)> {
         return None;
     }
     let pixels = u64::from(width) * u64::from(height);
-    let color = decoder.colortype().ok()?;
-    let sample_bytes = u64::from(color.bit_depth().div_ceil(8)).max(1);
-    let held = decoded_tiff_bytes(Some(color), pixels).max(
+    // A palette TIFF has no `image` color type; `decode_tiff_png` expands
+    // it through its ColorMap, so bound it the same way here.
+    let photometric = tag_u16(&mut decoder, Tag::PhotometricInterpretation)
+        .ok()?
+        .unwrap_or(1);
+    let color = match decoder.colortype() {
+        Ok(color) => Some(color),
+        Err(_) if photometric == 3 => None,
+        Err(_) => return None,
+    };
+    let sample_bytes = match color {
+        Some(color) => u64::from(color.bit_depth().div_ceil(8)).max(1),
+        None => u64::from(
+            tag_u16(&mut decoder, Tag::BitsPerSample)
+                .ok()?
+                .unwrap_or(8)
+                .div_ceil(8),
+        )
+        .max(1),
+    };
+    let held = decoded_tiff_bytes(color, pixels).max(
         pixels
             .saturating_mul(u64::from(encoded_samples))
             .saturating_mul(sample_bytes),
     );
+    // A palette's ColorMap is held whole while it expands.
+    let color_map = if photometric == 3 {
+        (tag_u16_vec(&mut decoder, Tag::ColorMap).ok()?.len() as u64).saturating_mul(2)
+    } else {
+        0
+    };
     let bytes = held
         .saturating_mul(2)
+        .saturating_add(color_map)
         .saturating_add(pixels.saturating_mul(PNG_ROUND_TRIP_BYTES_PER_PIXEL));
     Some((pixels, bytes))
 }

@@ -4882,11 +4882,7 @@ fn source_links(
     scope: Option<TextLinkScope<'_, '_>>,
 ) -> Vec<TextLink> {
     let runs = source.runs.iter().map(|run| {
-        let len = if run.field_type.as_deref() == Some("slidenum") {
-            utf16_len(&slide_number.to_string())
-        } else {
-            utf16_len(&run.text)
-        };
+        let len = utf16_len(&field_text(run, slide_number));
         (
             len,
             run.properties.hyperlink_relationship_id.as_deref(),
@@ -4978,11 +4974,7 @@ fn source_language_runs(source: &pptx_parse::TextParagraph, slide_number: i64) -
             .runs
             .iter()
             .map(|run| {
-                let length = if run.field_type.as_deref() == Some("slidenum") {
-                    utf16_len(&slide_number.to_string())
-                } else {
-                    utf16_len(&run.text)
-                };
+                let length = utf16_len(&field_text(run, slide_number));
                 (length, source_language(run, source).map(str::to_owned))
             })
             .collect(),
@@ -5479,10 +5471,19 @@ fn link_paint(source: &RunProperties) -> Option<LinkPaint> {
     })
 }
 
-/// Resolves inherited slide-number fields.
+/// Resolves inherited slide-number and date/time fields. PowerPoint
+/// evaluates `datetimeN` fields to the current date when the deck is
+/// opened, not the date stored in the file; the stored text is only a
+/// cache. (Benchmark note: an oracle PDF therefore shows its render date,
+/// so scores on decks with visible datetime fields drift with the date
+/// each renderer ran.)
 fn field_text(run: &pptx_parse::TextRun, slide_number: i64) -> String {
     match run.field_type.as_deref() {
         Some("slidenum") => slide_number.to_string(),
+        Some(kind) if kind.starts_with("datetime") => {
+            pptx_edit::paragraph::datetime_field_text(kind, &run.text)
+                .unwrap_or_else(|| run.text.clone())
+        }
         _ => run.text.clone(),
     }
 }
@@ -5768,6 +5769,26 @@ fn resolve_content(
                 )?;
                 style.underline = false;
                 style.highlight = None;
+                // An inherited bullet face may be a script fallback (e.g.
+                // Naskh for Arabic runs) with no glyph for the marker;
+                // PowerPoint falls back to a face that can draw it rather
+                // than painting .notdef.
+                if bullet_font_request(theme, &properties).is_none() {
+                    if let Some(character) = marker.chars().find(|character| {
+                        !character.is_whitespace()
+                            && !renderer
+                                .fonts
+                                .covers(style.face.id, *character)
+                                .unwrap_or(true)
+                    }) {
+                        if let Some(face) =
+                            renderer.coverage_face(&style.face, character, style.bold, style.italic)
+                        {
+                            style.family = face.family.clone();
+                            style.face = face;
+                        }
+                    }
+                }
                 let font = properties.bullet_font.as_ref();
                 if !bullet_font_draws(renderer, theme, font, style.face.id, marker) {
                     style.color = TRANSPARENT.to_owned();
@@ -6252,7 +6273,7 @@ fn chart_text_primitive(
                         x: x + offset,
                         advance: glyph.x_advance,
                         x_offset: glyph.x_offset,
-                        y_offset: baseline + glyph.y_offset,
+                        y_offset: baseline - glyph.y_offset,
                     })
                     .collect();
                 PositionedTextRun {
@@ -6811,6 +6832,26 @@ fn layout_paragraph(
             }],
         }]);
     }
+    // PowerPoint's effective bullet geometry: the hanging indent is at
+    // least the margin (M_eff = max(marL, -indent)), the marker sits at
+    // M_eff + min(indent, 0), and the first line's text starts no earlier
+    // than one marker advance past the marker — so marL=0/indent=0 pushes
+    // the text right of the bullet instead of overlapping it, and a
+    // positive indent pushes the text, not the bullet.
+    let marker = shape_marker(fonts, paragraph, scale)?;
+    let (bullet_offset, first_offset) = match &marker {
+        Some((_, advances)) => {
+            let margin = paragraph.margin_left_px.max(0.0);
+            let indent = paragraph.indent_px;
+            let effective = margin.max(-indent);
+            let advance: f32 = advances.iter().sum();
+            (
+                effective + indent.min(0.0) - margin,
+                (effective + indent.max(0.0)).max(effective + indent.min(0.0) + advance) - margin,
+            )
+        }
+        None => (0.0, first_line_indent(paragraph)),
+    };
     let ranges = if stacked {
         // A hard break shapes to no glyph, so stacking it would leave a blank cell.
         (0..clusters.len())
@@ -6822,7 +6863,7 @@ fn layout_paragraph(
             &mut clusters,
             if wraps { width } else { NO_WRAP_WIDTH_PX },
             paragraph.margin_left_px.max(0.0),
-            first_line_indent(paragraph),
+            first_offset,
             &paragraph.tab_stops,
             paragraph.default_tab_px,
         )
@@ -6864,11 +6905,7 @@ fn layout_paragraph(
             })
             .collect::<Vec<_>>();
         let line_width = advances.iter().sum::<f32>() - trailing_tracking(&slice[..visible]);
-        let indent = if line_index == 0 {
-            first_line_indent(paragraph)
-        } else {
-            0.0
-        };
+        let indent = if line_index == 0 { first_offset } else { 0.0 };
         let line_start = if paragraph.rtl { x } else { x + indent };
         let line_room = width - indent;
         let line_x = match paragraph.align {
@@ -6917,7 +6954,14 @@ fn layout_paragraph(
         });
         line_y += line_box.height();
     }
-    prepend_bullet(fonts, paragraph, (x, width), &mut output, scale)?;
+    prepend_bullet(
+        paragraph,
+        (x, width),
+        bullet_offset,
+        marker,
+        &mut output,
+        scale,
+    );
     Ok(output)
 }
 
@@ -6984,6 +7028,7 @@ fn mirror_line(
         } else {
             for glyph in &mut run.glyphs {
                 glyph.x = mirror - glyph.x - glyph.advance;
+                glyph.x_offset = -glyph.x_offset;
             }
         }
         run.x = placed[position];
@@ -7039,22 +7084,17 @@ fn split_by_direction(run: ResolvedRun, out: &mut Vec<ResolvedRun>) {
     }
 }
 
-/// Prepends a marker outside the story's character space.
-fn prepend_bullet(
+/// Shapes the paragraph marker, if it has one that draws.
+fn shape_marker(
     fonts: &FontStore,
     paragraph: &ResolvedParagraph,
-    (x, width): (f32, f32),
-    lines: &mut [PositionedTextLine],
     scale: f32,
-) -> Result<(), RenderError> {
-    let Some(value) = &paragraph.marker else {
-        return Ok(());
+) -> Result<Option<(Vec<ShapedCluster>, Vec<f32>)>, RenderError> {
+    let (Some(value), Some(style)) = (&paragraph.marker, paragraph.bullet_style.as_ref()) else {
+        return Ok(None);
     };
-    let (Some(first), Some(style)) = (lines.first_mut(), paragraph.bullet_style.as_ref()) else {
-        return Ok(());
-    };
-    if value.trim().is_empty() || first.runs.is_empty() {
-        return Ok(());
+    if value.trim().is_empty() || paragraph.runs.is_empty() {
+        return Ok(None);
     }
     let marker = ResolvedParagraph {
         languages: Vec::new(),
@@ -7082,20 +7122,35 @@ fn prepend_bullet(
     };
     let clusters = shape_paragraph(fonts, &marker, scale)?;
     if clusters.is_empty() {
-        return Ok(());
+        return Ok(None);
     }
     let advances = clusters
         .iter()
         .map(|cluster| cluster.width)
         .collect::<Vec<_>>();
-    // A hanging indent wider than the margin would put the marker outside
-    // the box; PowerPoint then sets it immediately before the text.
-    let marker_width: f32 = advances.iter().sum();
-    let bullet_x = if paragraph.indent_px < -paragraph.margin_left_px.max(0.0) {
-        x - marker_width - 2.0
-    } else {
-        x + paragraph.indent_px
+    Ok(Some((clusters, advances)))
+}
+
+/// Prepends a marker outside the story's character space, at
+/// `bullet_offset` from the paragraph's text margin.
+fn prepend_bullet(
+    paragraph: &ResolvedParagraph,
+    (x, width): (f32, f32),
+    bullet_offset: f32,
+    marker: Option<(Vec<ShapedCluster>, Vec<f32>)>,
+    lines: &mut [PositionedTextLine],
+    scale: f32,
+) {
+    let Some((clusters, advances)) = marker else {
+        return;
     };
+    let Some(first) = lines.first_mut() else {
+        return;
+    };
+    if first.runs.is_empty() {
+        return;
+    }
+    let bullet_x = x + bullet_offset;
     // A right-to-left marker hangs off the right edge the way a left-to-right
     // one hangs off the left.
     let bullet_x = if paragraph.rtl {
@@ -7115,7 +7170,6 @@ fn prepend_bullet(
     }
     runs.append(&mut first.runs);
     first.runs = runs;
-    Ok(())
 }
 
 struct ShapedCluster {
@@ -7569,7 +7623,7 @@ fn positioned_runs(
                 x: cursor_x + glyph.x,
                 advance: glyph.advance,
                 x_offset: glyph.x_offset,
-                y_offset: baseline - baseline_offset_px + glyph.y_offset,
+                y_offset: baseline - baseline_offset_px - glyph.y_offset,
             });
         }
         let advance = advances.get(index).copied().unwrap_or(cluster.width);
@@ -7789,14 +7843,16 @@ fn spaced_line_box(
             ..content
         };
     }
-    scale_line_box(content, target / content.height())
-}
-
-fn scale_line_box(line: ooxml_text::LineBox, factor: f32) -> ooxml_text::LineBox {
+    // Below the face's own height PowerPoint takes most of the reduction
+    // out of the ascent, so the baseline sits higher than a proportional
+    // scale puts it; measured against the oracle it lands partway between
+    // the scaled ascent and keeping the descent whole.
+    let scaled = content.ascent * target / content.height();
+    let ascent = scaled + ((target - content.descent).max(0.0) - scaled) * 0.4;
     ooxml_text::LineBox {
-        ascent: line.ascent * factor,
-        descent: line.descent * factor,
-        leading: line.leading * factor,
+        ascent,
+        descent: (target - ascent).max(0.0),
+        leading: 0.0,
     }
 }
 
@@ -9320,7 +9376,10 @@ fn symbol_bullet(marker: &str, font: Option<&BulletFont>, theme: &Theme) -> Stri
 }
 
 fn normalize_family(value: &str) -> String {
-    value.trim().to_lowercase()
+    // A typeface written as a fallback list ("Century Gothic,sans-serif")
+    // names its first family; the rest is not part of the name.
+    let first = value.split(',').next().unwrap_or(value);
+    first.trim().trim_matches(['"', '\'']).trim().to_lowercase()
 }
 
 fn valid_color(value: &str) -> bool {
@@ -10779,7 +10838,6 @@ mod tests {
             rect,
             transform: Transform::default(),
             overflow: true,
-            clip_text: false,
             story_id: "story".to_owned(),
             lines: vec![line(80.0, 40.0), line(120.0, 40.0)],
             table: None,
@@ -10794,7 +10852,6 @@ mod tests {
             rect,
             transform: Transform::default(),
             overflow: false,
-            clip_text: false,
             story_id: "story".to_owned(),
             lines: vec![line(104.0, 12.0)],
             table: None,
@@ -12574,6 +12631,33 @@ mod tests {
             "16/08/2026"
         );
         assert_eq!(field_text(&run(None, "Chapter 3"), 7), "Chapter 3");
+        // 2027-01-01 13:05:09 UTC was a Friday.
+        let stamp = 1_798_808_709;
+        assert_eq!(
+            pptx_edit::paragraph::format_datetime_field(1, stamp).unwrap(),
+            "1/1/2027"
+        );
+        assert_eq!(
+            pptx_edit::paragraph::format_datetime_field(2, stamp).unwrap(),
+            "Friday, January 01, 2027"
+        );
+        assert_eq!(
+            pptx_edit::paragraph::format_datetime_field(3, stamp).unwrap(),
+            "1 January 2027"
+        );
+        assert_eq!(
+            pptx_edit::paragraph::format_datetime_field(5, stamp).unwrap(),
+            "01-Jan-27"
+        );
+        assert_eq!(
+            pptx_edit::paragraph::format_datetime_field(10, stamp).unwrap(),
+            "1:05 PM"
+        );
+        assert_eq!(
+            pptx_edit::paragraph::format_datetime_field(13, stamp).unwrap(),
+            "13:05:09"
+        );
+        assert_eq!(pptx_edit::paragraph::format_datetime_field(99, stamp), None);
     }
 
     #[test]
@@ -13644,7 +13728,6 @@ mod tests {
                 text: Some(TextHit {
                     fit: [0.0; 3],
                     overflow: false,
-                    clip_text: false,
                     table: None,
                     story_id: "story".to_owned(),
                     rect: PxRect {
@@ -13731,7 +13814,6 @@ mod tests {
                 text: Some(TextHit {
                     fit: [0.0; 3],
                     overflow: false,
-                    clip_text: false,
                     table: None,
                     story_id: "story".to_owned(),
                     rect: TextFlow::Vert270.layout_rect(rect),
@@ -14729,7 +14811,9 @@ mod tests {
 
         let share =
             |lines: &[PositionedTextLine]| (lines[0].baseline - lines[0].y) / lines[0].height;
-        assert!((share(&tight) - share(&tighter)).abs() < 0.01);
+        // Below the face's height the reduction comes mostly out of the
+        // ascent, so tighter spacing puts the baseline higher in its box.
+        assert!(share(&tighter) < share(&tight));
     }
 
     #[test]

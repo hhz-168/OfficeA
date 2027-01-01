@@ -23,8 +23,12 @@ impl Default for SvgSession {
 
 impl SvgSession {
     pub fn convert(&mut self, bytes: &[u8]) -> Option<Vec<u8>> {
+        // 32 MiB per picture: Office wraps a full EMF plus a DIB fallback
+        // in one WMF, so the package can pass 16 MiB while the replayed
+        // content is far smaller; the session and replay budgets below
+        // still bound the actual work.
         if !is_metafile(bytes)
-            || bytes.len() > 16 * 1024 * 1024
+            || bytes.len() > 32 * 1024 * 1024
             || bytes.len() > self.source_bytes
             || self.svg_bytes == 0
             || self.replay.work == 0
@@ -88,7 +92,7 @@ mod tests {
             assert!(session.convert(bytes).is_none(), "{limit}");
         }
         let mut oversized = text;
-        oversized.resize(16 * 1024 * 1024 + 1, 0);
+        oversized.resize(32 * 1024 * 1024 + 1, 0);
         assert!(SvgSession::default().convert(&oversized).is_none());
     }
 

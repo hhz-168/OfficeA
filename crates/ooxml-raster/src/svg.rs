@@ -329,6 +329,36 @@ pub fn metafile_fontdb(fonts: &ooxml_text::FontStore) -> Arc<usvg::fontdb::Datab
             fontdb.load_font_data(bytes.to_vec());
         }
     }
+    // The metafile player names metric-compatible substitutes plus a generic
+    // family; without generic mappings fontdb resolves serif/sans-serif to
+    // its built-in defaults, which are not loaded, and usvg drops the text.
+    let loaded: Vec<String> = fontdb
+        .faces()
+        .flat_map(|face| face.families.iter().map(|(name, _)| name.clone()))
+        .collect();
+    let pick = |candidates: &[&str]| {
+        candidates
+            .iter()
+            .find(|candidate| {
+                loaded
+                    .iter()
+                    .any(|name| name.eq_ignore_ascii_case(candidate))
+            })
+            .map(|candidate| (*candidate).to_owned())
+            .or_else(|| loaded.first().cloned())
+    };
+    if let Some(family) = pick(&["Liberation Serif", "Caladea", "Gelasio", "DM Serif Display"]) {
+        fontdb.set_serif_family(family);
+    }
+    if let Some(family) = pick(&["Liberation Sans", "Carlito", "Open Sans", "Inter"]) {
+        fontdb.set_sans_serif_family(family);
+    }
+    if let Some(family) = pick(&["Liberation Mono"]) {
+        fontdb.set_monospace_family(family);
+    }
+    if let Some(family) = pick(&["Comic Relief"]) {
+        fontdb.set_cursive_family(family);
+    }
     Arc::new(fontdb)
 }
 

@@ -2084,7 +2084,13 @@ impl ImageBudget {
             ))
             .ok()?;
         let orientation = decoder.orientation().ok()?;
-        let mut decoded = image::DynamicImage::from_decoder(decoder).ok()?;
+        let mut decoded = match image::DynamicImage::from_decoder(decoder) {
+            Ok(decoded) => decoded,
+            // A palette TIFF opens but does not decode through `image`;
+            // the transcode path handles it.
+            Err(_) if tiff => return self.transcode_tiff(&bytes),
+            Err(_) => return None,
+        };
         decoded.apply_orientation(orientation);
         let size = IntSize::from_wh(decoded.width(), decoded.height())?;
         Some((decoded.into_rgba8().into_raw(), size))
@@ -2114,13 +2120,16 @@ impl ImageBudget {
     ) -> Option<(Vec<u8>, IntSize)> {
         let (pixels, cost) =
             ooxml_raster::downscale::reduced_cost(bytes, width, height, MAX_IMAGE_PIXELS)?;
-        if self.pixels + pixels > MAX_SLIDE_IMAGE_PIXELS
+        // The slide budget bounds held rasters; a reduced decode holds at
+        // most `MAX_IMAGE_PIXELS`, however many source pixels it read.
+        let held = pixels.min(MAX_IMAGE_PIXELS);
+        if self.pixels + held > MAX_SLIDE_IMAGE_PIXELS
             || cost > MAX_IMAGE_BYTES
             || self.bytes + cost > MAX_SLIDE_IMAGE_BYTES
         {
             return None;
         }
-        self.pixels += pixels;
+        self.pixels += held;
         self.bytes += cost;
         let (data, width, height) =
             ooxml_raster::downscale::decode_reduced(bytes, MAX_IMAGE_PIXELS)?;
@@ -3735,7 +3744,7 @@ mod tests {
     fn refused_and_oversized_metafiles_are_skipped() {
         let source = include_bytes!("../../pptx-render/tests/fixtures/metafile-text.emf");
         let mut oversized = source.to_vec();
-        oversized.resize(16 * 1024 * 1024 + 1, 0);
+        oversized.resize(32 * 1024 * 1024 + 1, 0);
         let fonts = FontStore::new();
         for bytes in [&source[..44], oversized.as_slice()] {
             let images = AssetMap::from([("refused.emf", bytes)]);
@@ -4259,11 +4268,11 @@ mod tests {
     }
 
     #[test]
-    fn a_palette_tiff_is_not_transcoded_since_its_color_map_is_unbounded() {
-        assert_eq!(
-            ooxml_drawingml::media::tiff_transcode_cost(&palette_tiff()),
-            None
-        );
+    fn a_palette_tiff_transcodes_with_its_color_map_charged() {
+        let (pixels, bytes) =
+            ooxml_drawingml::media::tiff_transcode_cost(&palette_tiff()).expect("cost");
+        assert!(pixels > 0 && bytes > pixels);
+        assert!(ooxml_drawingml::media::decode_tiff_png(&palette_tiff()).is_ok());
     }
 
     #[test]
