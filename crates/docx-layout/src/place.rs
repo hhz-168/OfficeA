@@ -43,7 +43,8 @@ use crate::line_fit::{page_break_paragraph, page_break_tail, slice_fit_height, t
 use crate::page_flow::{PageFlowGeometry, Paginator, exclude_bands, normalize_page_float_bands};
 use crate::paragraph_frame::{FramePage, frame_origin, positioned_frame, same_frame};
 use crate::paragraph_spacing::{
-    apply_contextual_spacing_measured, get_spacing_after, get_spacing_before,
+    apply_contextual_spacing_measured, get_spacing_before, spacing_after_parts,
+    spacing_before_parts,
 };
 use crate::prescan::{LayoutPlan, SectionLayoutConfig, default_columns, prescan};
 use crate::resolve_lines::{ResolvedLine, ResolvedSegment, resolve_line_segments_in, utf16_len};
@@ -2543,7 +2544,7 @@ fn layout_paragraph(
         (
             state.page_index,
             state.column_index,
-            paginator.spacing(idx).1,
+            paginator.spacing(idx).2,
         )
     });
     let result = layout_paragraph_lines(
@@ -2564,12 +2565,13 @@ fn layout_paragraph(
         } else {
             f64::INFINITY
         };
-        let deferred = if spent.is_infinite() {
-            0.0
+        let (deferred, excess) = if spent.is_infinite() {
+            (0.0, 0.0)
         } else {
-            paginator.spacing(idx).0
+            let spacing = paginator.spacing(idx);
+            (spacing.0, spacing.1)
         };
-        paginator.set_spacing(idx, (deferred, spent));
+        paginator.set_spacing(idx, (deferred, excess, spent));
     }
     result
 }
@@ -2592,10 +2594,10 @@ fn layout_paragraph_lines(
 
     let lines = &measure.lines;
     if lines.is_empty() {
-        let (space_before, space_after) = if section_mark {
-            (0.0, 0.0)
+        let ((space_before, excess_before), (space_after, excess_after)) = if section_mark {
+            ((0.0, 0.0), (0.0, 0.0))
         } else {
-            (get_spacing_before(block), get_spacing_after(block))
+            (spacing_before_parts(block), spacing_after_parts(block))
         };
         let state_idx = paginator.get_current();
         let column_index = paginator.state(state_idx).column_index;
@@ -2620,21 +2622,26 @@ fn layout_paragraph_lines(
         if section_mark {
             paginator.push_section_mark(fragment);
         } else {
-            paginator.add_fragment(
+            paginator.add_fragment_with_trailing(
                 Fragment::Paragraph(fragment),
                 0.0,
                 space_before,
+                excess_before,
                 space_after,
+                excess_after,
+                0.0,
+                &[],
             );
         }
         return Ok(());
     }
 
-    let space_before = break_fit.map_or_else(|| get_spacing_before(block), |(before, _)| before);
+    let (space_before, excess_before) =
+        break_fit.map_or_else(|| spacing_before_parts(block), |(before, _)| (before, 0.0));
     let line_tail = |line: &crate::types::TypesetRow| {
         break_fit.map_or_else(|| trailing_leading(block, line), |(_, tail)| tail)
     };
-    let space_after = get_spacing_after(block);
+    let (space_after, excess_after) = spacing_after_parts(block);
     let paragraph_height = lines.iter().fold(0.0, |sum, line| {
         sum + line.line_height + line.float_skip_before.unwrap_or(0.0)
     }) - dropped_lead_skip;
@@ -2642,11 +2649,8 @@ fn layout_paragraph_lines(
 
     if paragraph_is_unbreakable(block, measure) && !relax_widow {
         let state_idx = paginator.get_current();
-        let state = paginator.state(state_idx);
-        let required = paginator
-            .leading_spacing(space_before)
-            .max(state.deferred_spacing)
-            + paragraph_height;
+        let required =
+            paginator.gap_before(space_before, excess_before, state_idx) + paragraph_height;
         let trailing = line_tail(lines.last().unwrap());
         let capacity = paginator.get_column_capacity_with_trailing(trailing);
         let allowance = if paginator.allows_trailing_leading() {
@@ -2665,9 +2669,7 @@ fn layout_paragraph_lines(
         if paginator.has_float_bands() {
             let state_idx = paginator.get_current();
             let before = if current_line_index == 0 {
-                paginator
-                    .leading_spacing(space_before)
-                    .max(paginator.state(state_idx).deferred_spacing)
+                paginator.gap_before(space_before, excess_before, state_idx)
             } else {
                 0.0
             };
@@ -2681,14 +2683,11 @@ fn layout_paragraph_lines(
             );
         }
         let state_idx = paginator.get_current();
-        let deferred_spacing = paginator.state(state_idx).deferred_spacing;
         let column_index = paginator.state(state_idx).column_index;
 
         // Reserve leading space before fitting the first fragment.
         let reserved_before = if current_line_index == 0 {
-            paginator
-                .leading_spacing(space_before)
-                .max(deferred_spacing)
+            paginator.gap_before(space_before, excess_before, state_idx)
         } else {
             0.0
         };
@@ -2843,7 +2842,13 @@ fn layout_paragraph_lines(
         };
         let is_last_fragment = current_line_index + fitting_lines >= lines.len();
         let effective_space_before = if is_first_fragment { space_before } else { 0.0 };
+        let effective_excess_before = if is_first_fragment {
+            excess_before
+        } else {
+            0.0
+        };
         let effective_space_after = if is_last_fragment { space_after } else { 0.0 };
+        let effective_excess_after = if is_last_fragment { excess_after } else { 0.0 };
         let (pm_start, pm_end) = get_paragraph_fragment_pm_range(
             block,
             measure,
@@ -2876,7 +2881,9 @@ fn layout_paragraph_lines(
             fragment,
             lines_height,
             effective_space_before,
+            effective_excess_before,
             effective_space_after,
+            effective_excess_after,
             line_tail(&lines[current_line_index + fitting_lines - 1]),
             &lines[current_line_index..current_line_index + fitting_lines],
         );
@@ -3132,7 +3139,7 @@ fn add_in_flow_box(paginator: &mut Paginator, mut fragment: Fragment, height: f6
         fragment.set_xy(column_x, pen_y + deferred);
         paginator.push_fragment_direct(fragment);
         paginator.set_pen_y(idx, pen_y + deferred + height);
-        paginator.set_spacing(idx, (0.0, 0.0));
+        paginator.set_spacing(idx, (0.0, 0.0, 0.0));
         return;
     }
     paginator.ensure_fits(height);

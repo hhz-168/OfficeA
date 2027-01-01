@@ -765,6 +765,12 @@ impl Filler<'_> {
                     char_idx = cluster;
                     continue;
                 }
+                // A word wider than a whole line starts on a fresh line
+                // before hard-breaking; Word does not fill the current
+                // line's remainder with its head.
+                if self.cur.width > 0.0 && fitting_width > self.p.body_width + WRAP_SLACK_PX {
+                    self.start_new_line(ri, utf16_at(t, char_idx))?;
+                }
                 // Overlong unbreakable word: fill the remaining space on the
                 // current line, then hard-break with at least one character.
                 let mut chunk_start = 0usize;
@@ -1087,13 +1093,14 @@ impl Filler<'_> {
                         }
                     }
                 }
-                PreparedRun::Hidden { .. } => {}
+                // A skipped (anchored) image contributes no flow height, so
+                // it must not abandon the plain-space filter either.
+                PreparedRun::Hidden { .. } | PreparedRun::SkippedImage { .. } => {}
                 PreparedRun::LineBreak
                 | PreparedRun::Field(_)
                 | PreparedRun::Tab(_)
                 | PreparedRun::InlineImage(_)
-                | PreparedRun::OwnLineImage(_)
-                | PreparedRun::SkippedImage { .. } => return None,
+                | PreparedRun::OwnLineImage(_) => return None,
             }
         }
         (whitespace_height <= visible_height).then_some(self.cur.max_visible_size_pt)
@@ -1267,7 +1274,7 @@ impl Filler<'_> {
                 || (self.cur.max_visible_size_pt == 0.0
                     && !self
                         .line_runs()
-                        .any(|(_, run)| matches!(run, PreparedRun::Field(_))))
+                        .any(|(_, run)| matches!(run, PreparedRun::Field(_) | PreparedRun::Tab(_))))
             {
                 // Word's box for an inline image alone on its line is the
                 // image: the paragraph mark buys no descent under it, only the

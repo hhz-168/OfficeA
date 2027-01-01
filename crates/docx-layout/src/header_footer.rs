@@ -10,7 +10,7 @@ use crate::measure_blocks::{
 use crate::paragraph_spacing::{apply_contextual_spacing_blocks, suppress_document_auto_before};
 use crate::types::{
     AxisPosition, BlockExtent, BlockId, BorderStyle, BoxEdges, FieldRun, ImageRun,
-    ImageRunPosition, Layout, LayoutBlock, MeasuredBlock, PageFloatBand, PageMargins,
+    ImageRunPosition, Input, Layout, LayoutBlock, MeasuredBlock, PageFloatBand, PageMargins,
     ParagraphBlock, ParagraphBorders, Run, Size,
 };
 
@@ -125,6 +125,10 @@ pub struct HeaderFooterFieldWidths {
     pub pm_start: i64,
     pub fallback_width: f64,
     pub per_page: Vec<f64>,
+    /// Resolved field text per layout page, for fields whose text varies by
+    /// page beyond PAGE/NUMPAGES (STYLEREF). `None` keeps the cached result.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub per_page_texts: Vec<Option<String>>,
 }
 
 #[derive(Clone, Debug, Default, Serialize)]
@@ -393,12 +397,26 @@ fn restore_overlapping_detached_images(
 pub fn resolve_header_footer_field_widths(
     payload: &mut HeaderFooterPayload,
     layout: &Layout,
+    body: Option<&Input>,
     config: &MeasurementConfig,
 ) -> Result<(), String> {
     let total_pages = if layout.partial {
         String::new()
     } else {
         layout.pages.len().to_string()
+    };
+    let has_styleref = payload.variants.iter().any(|variant| {
+        variant.measured.iter().any(|measured| {
+            let mut fields = Vec::new();
+            page_fields(&measured.block, &mut fields);
+            fields
+                .iter()
+                .any(|field| styleref_instruction(field).is_some())
+        })
+    });
+    let occurrences = match (has_styleref, body) {
+        (true, Some(body)) => page_style_occurrences(body, layout),
+        _ => Vec::new(),
     };
     for variant in &mut payload.variants {
         let mut widths = Vec::new();
@@ -409,16 +427,33 @@ pub fn resolve_header_footer_field_widths(
                 let Some(pm_start) = integral_position(field.pm_start) else {
                     continue;
                 };
-                let fallback = field
-                    .fallback
-                    .as_deref()
-                    .filter(|value| !value.is_empty())
-                    .unwrap_or("1");
+                let styleref = styleref_instruction(field);
+                let fallback = match styleref {
+                    Some(_) => field.fallback.as_deref().unwrap_or_default(),
+                    None => field
+                        .fallback
+                        .as_deref()
+                        .filter(|value| !value.is_empty())
+                        .unwrap_or("1"),
+                };
                 let fallback_width = measure_field_text(field, fallback, config)?;
+                let per_page_texts: Vec<Option<String>> = match &styleref {
+                    Some((style, last_on_page)) if !occurrences.is_empty() => {
+                        styleref_values(&occurrences, style, *last_on_page)
+                    }
+                    _ => Vec::new(),
+                };
                 let per_page = layout
                     .pages
                     .iter()
-                    .map(|page| {
+                    .enumerate()
+                    .map(|(index, page)| {
+                        if styleref.is_some() {
+                            return match per_page_texts.get(index) {
+                                Some(Some(text)) => measure_field_text(field, text, config),
+                                _ => Ok(fallback_width),
+                            };
+                        }
                         let text: Cow<'_, str> = if field.field_type == "NUMPAGES" {
                             Cow::Borrowed(total_pages.as_str())
                         } else {
@@ -443,6 +478,7 @@ pub fn resolve_header_footer_field_widths(
                     pm_start,
                     fallback_width,
                     per_page,
+                    per_page_texts,
                 });
             }
         }
@@ -451,12 +487,15 @@ pub fn resolve_header_footer_field_widths(
     Ok(())
 }
 
-/// The PAGE and NUMPAGES fields of a block, table cells included.
+/// The PAGE, NUMPAGES and STYLEREF fields of a block, table cells included.
 fn page_fields<'a>(block: &'a LayoutBlock, fields: &mut Vec<&'a FieldRun>) {
     match block {
         LayoutBlock::Paragraph(paragraph) => {
             fields.extend(paragraph.runs.iter().filter_map(|run| match run {
-                Run::Field(field) if matches!(field.field_type.as_str(), "PAGE" | "NUMPAGES") => {
+                Run::Field(field)
+                    if matches!(field.field_type.as_str(), "PAGE" | "NUMPAGES")
+                        || styleref_instruction(field).is_some() =>
+                {
                     Some(field)
                 }
                 _ => None,
@@ -471,6 +510,189 @@ fn page_fields<'a>(block: &'a LayoutBlock, fields: &mut Vec<&'a FieldRun>) {
         }
         _ => {}
     }
+}
+
+/// A STYLEREF field's style argument and `\l` (last on page) switch, when the
+/// instruction carries no other switch. Locked fields keep their cached result.
+fn styleref_instruction(field: &FieldRun) -> Option<(String, bool)> {
+    if field.locked {
+        return None;
+    }
+    let instruction = field.instruction.as_deref()?;
+    let mut tokens = Vec::new();
+    let mut rest = instruction.trim();
+    while !rest.is_empty() {
+        if let Some(quoted) = rest.strip_prefix('"') {
+            let end = quoted.find('"')?;
+            tokens.push(&quoted[..end]);
+            rest = quoted[end + 1..].trim_start();
+        } else {
+            let end = rest.find(char::is_whitespace).unwrap_or(rest.len());
+            tokens.push(&rest[..end]);
+            rest = rest[end..].trim_start();
+        }
+    }
+    if !tokens
+        .first()
+        .is_some_and(|kind| kind.eq_ignore_ascii_case("STYLEREF"))
+    {
+        return None;
+    }
+    let style = (*tokens.get(1)?).to_owned();
+    let mut last_on_page = false;
+    let mut switches = tokens[2..].iter();
+    while let Some(switch) = switches.next() {
+        match *switch {
+            "\\l" => last_on_page = true,
+            "\\*" => match switches.next() {
+                Some(format)
+                    if format.eq_ignore_ascii_case("MERGEFORMAT")
+                        || format.eq_ignore_ascii_case("CHARFORMAT") => {}
+                _ => return None,
+            },
+            _ => return None,
+        }
+    }
+    Some((style, last_on_page))
+}
+
+fn style_id_matches(style_id: &str, argument: &str) -> bool {
+    // Word derives a styleId from the style name by dropping spaces and
+    // punctuation ("Name of Act/Reg" -> "NameofActReg"), so compare the
+    // alphanumeric skeletons as well as the raw strings.
+    let skeleton = |s: &str| -> String {
+        s.chars()
+            .filter(|c| c.is_alphanumeric())
+            .collect::<String>()
+            .to_lowercase()
+    };
+    style_id.eq_ignore_ascii_case(argument) || skeleton(style_id) == skeleton(argument)
+}
+
+/// Styled text occurrences by layout page: paragraph styles contribute the
+/// paragraph text, character styles the styled run text. A block counts on
+/// the first page it appears on.
+fn page_style_occurrences(body: &Input, layout: &Layout) -> Vec<Vec<(String, String)>> {
+    let blocks = crate::display_list::source_blocks_by_key(body, layout.pages.iter());
+    let mut seen = std::collections::HashSet::new();
+    layout
+        .pages
+        .iter()
+        .map(|page| {
+            let mut occurrences = Vec::new();
+            for fragment in &page.fragments {
+                let key = crate::display_list::resident_fragment_block_key(fragment);
+                if !seen.insert(key.clone().into_owned()) {
+                    continue;
+                }
+                if let Some(measured) = blocks.get(key.as_ref()) {
+                    block_style_occurrences(&measured.block, &mut occurrences);
+                }
+            }
+            occurrences
+        })
+        .collect()
+}
+
+fn block_style_occurrences(block: &LayoutBlock, occurrences: &mut Vec<(String, String)>) {
+    match block {
+        LayoutBlock::Paragraph(paragraph) => {
+            let mut styled_run: Option<(String, String)> = None;
+            let mut flush = |styled_run: &mut Option<(String, String)>| {
+                if let Some((style, text)) = styled_run.take()
+                    && !text.trim().is_empty()
+                {
+                    occurrences.push((style, text.trim().to_owned()));
+                }
+            };
+            for run in &paragraph.runs {
+                let (style, text) = match run {
+                    Run::Text(run) => (
+                        run.fmt.character_style_id.as_deref(),
+                        Some(run.text.as_str()),
+                    ),
+                    Run::Field(run) => (
+                        run.fmt.character_style_id.as_deref(),
+                        run.fallback.as_deref(),
+                    ),
+                    _ => (None, None),
+                };
+                match (style, text) {
+                    (Some(style), Some(text)) => match &mut styled_run {
+                        Some((current, buffer)) if current == style => buffer.push_str(text),
+                        _ => {
+                            flush(&mut styled_run);
+                            styled_run = Some((style.to_owned(), text.to_owned()));
+                        }
+                    },
+                    _ => flush(&mut styled_run),
+                }
+            }
+            flush(&mut styled_run);
+            if let Some(style) = paragraph
+                .attrs
+                .as_ref()
+                .and_then(|attrs| attrs.style_id.as_deref())
+            {
+                let text: String = paragraph
+                    .runs
+                    .iter()
+                    .filter_map(|run| match run {
+                        Run::Text(run) => Some(run.text.as_str()),
+                        Run::Field(run) => run.fallback.as_deref(),
+                        _ => None,
+                    })
+                    .collect();
+                if !text.trim().is_empty() {
+                    occurrences.push((style.to_owned(), text.trim().to_owned()));
+                }
+            }
+        }
+        LayoutBlock::Table(table) => {
+            for cell in table.rows.iter().flat_map(|row| &row.cells) {
+                for block in &cell.blocks {
+                    block_style_occurrences(block, occurrences);
+                }
+            }
+        }
+        _ => {}
+    }
+}
+
+/// Word's STYLEREF value per page: the first (or with `\l`, last) styled text
+/// on the page, else the last one before it. No occurrence yet keeps the
+/// field's cached result.
+fn styleref_values(
+    occurrences: &[Vec<(String, String)>],
+    style: &str,
+    last_on_page: bool,
+) -> Vec<Option<String>> {
+    let mut carry: Option<String> = None;
+    occurrences
+        .iter()
+        .map(|page| {
+            let matching: Vec<&String> = page
+                .iter()
+                .filter(|(id, _)| style_id_matches(id, style))
+                .map(|(_, text)| text)
+                .collect();
+            let value = if last_on_page {
+                matching
+                    .last()
+                    .map(|text| (*text).clone())
+                    .or_else(|| carry.clone())
+            } else {
+                matching
+                    .first()
+                    .map(|text| (*text).clone())
+                    .or_else(|| carry.clone())
+            };
+            if let Some(last) = matching.last() {
+                carry = Some((*last).clone());
+            }
+            value
+        })
+        .collect()
 }
 
 fn integral_position(value: Option<f64>) -> Option<i64> {
@@ -2068,6 +2290,33 @@ mod tests {
     }
 
     #[test]
+    fn styleref_values_carry_the_last_styled_text_forward() {
+        let occurrences = vec![
+            vec![],
+            vec![
+                ("CharPartNo".to_owned(), "Part 1".to_owned()),
+                ("CharPartNo".to_owned(), "Part 2".to_owned()),
+            ],
+            vec![],
+            vec![("CharPartNo".to_owned(), "Part 3".to_owned())],
+        ];
+        assert_eq!(
+            styleref_values(&occurrences, "CharPartNo", false),
+            vec![
+                None,
+                Some("Part 1".to_owned()),
+                Some("Part 2".to_owned()),
+                Some("Part 3".to_owned()),
+            ]
+        );
+        assert_eq!(
+            styleref_values(&occurrences, "charpartno", true)[1].as_deref(),
+            Some("Part 2")
+        );
+        assert!(style_id_matches("NameofActReg", "Name of Act/Reg"));
+    }
+
+    #[test]
     fn page_field_widths_resolve_from_final_page_labels() {
         const FONT: &[u8] =
             include_bytes!("../../ooxml-text/tests/fonts/LiberationSans-Regular.ttf");
@@ -2122,7 +2371,7 @@ mod tests {
             ..HeaderFooterPayload::default()
         };
 
-        resolve_header_footer_field_widths(&mut payload, &layout, &config).unwrap();
+        resolve_header_footer_field_widths(&mut payload, &layout, None, &config).unwrap();
 
         let widths = &payload.variants[0].field_widths[0];
         assert_eq!(widths.pm_start, 2);
@@ -2182,17 +2431,17 @@ mod tests {
         };
 
         let mut whole = payload();
-        resolve_header_footer_field_widths(&mut whole, &layout, &config).unwrap();
+        resolve_header_footer_field_widths(&mut whole, &layout, None, &config).unwrap();
         assert!(whole.variants[0].field_widths[0].per_page[0] > 0.0);
 
         layout.partial = true;
         let mut partial = payload();
-        resolve_header_footer_field_widths(&mut partial, &layout, &config).unwrap();
+        resolve_header_footer_field_widths(&mut partial, &layout, None, &config).unwrap();
         assert_eq!(partial.variants[0].field_widths[0].per_page[0], 0.0);
 
         layout.cached_page_totals = true;
         let mut cached = payload();
-        resolve_header_footer_field_widths(&mut cached, &layout, &config).unwrap();
+        resolve_header_footer_field_widths(&mut cached, &layout, None, &config).unwrap();
         let widths = &cached.variants[0].field_widths[0];
         assert!(widths.per_page[0] > 0.0);
         assert_eq!(widths.per_page[0], widths.fallback_width);
@@ -2204,7 +2453,7 @@ mod tests {
                 };
                 field.fallback = fallback;
             }
-            resolve_header_footer_field_widths(&mut cached, &layout, &config).unwrap();
+            resolve_header_footer_field_widths(&mut cached, &layout, None, &config).unwrap();
             assert_eq!(cached.variants[0].field_widths[0].per_page[0], 0.0);
         }
     }

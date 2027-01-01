@@ -67,6 +67,8 @@ export interface DisplayListFieldWidths {
   pmStart: number;
   fallbackWidth: number;
   perPage: number[];
+  /** Resolved field text per layout page index (STYLEREF); null keeps the cached result. */
+  perPageTexts?: (string | null)[];
 }
 
 /**

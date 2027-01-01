@@ -95,6 +95,9 @@ pub struct FlowState {
     pub content_limit: f64,
     /// Accumulated trailing spacing (space after previous block).
     pub deferred_spacing: f64,
+    /// Border excess of the previous block's bottom edge: never collapsed
+    /// against the next block's spacing, always added to the gap.
+    pub deferred_excess: f64,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -1030,6 +1033,7 @@ impl Paginator {
             content_top,
             content_limit: page_content_bottom,
             deferred_spacing: 0.0,
+            deferred_excess: 0.0,
         };
 
         self.pages.push(page);
@@ -1225,6 +1229,7 @@ impl Paginator {
             state.column_index += 1;
             state.pen_y = region_top;
             state.deferred_spacing = 0.0;
+            state.deferred_excess = 0.0;
             self.column_capacities[idx] = None;
             return (idx, false);
         }
@@ -1278,32 +1283,50 @@ impl Paginator {
         space_before: f64,
         space_after: f64,
     ) -> (f64, f64) {
-        self.add_fragment_with_trailing(fragment, height, space_before, space_after, 0.0, &[])
+        self.add_fragment_with_trailing(
+            fragment,
+            height,
+            space_before,
+            0.0,
+            space_after,
+            0.0,
+            0.0,
+            &[],
+        )
     }
 
+    /// The gap above a fragment whose authored leading spacing is
+    /// `space_before` with border excess `excess_before`, in state `idx`:
+    /// authored spacings collapse, border excesses always add.
+    pub(crate) fn gap_before(&self, space_before: f64, excess_before: f64, idx: usize) -> f64 {
+        self.leading_spacing(space_before)
+            .max(self.states[idx].deferred_spacing)
+            + excess_before
+            + self.states[idx].deferred_excess
+    }
+
+    #[allow(clippy::too_many_arguments)]
     pub(crate) fn add_fragment_with_trailing(
         &mut self,
         mut fragment: Fragment,
         height: f64,
         space_before: f64,
+        excess_before: f64,
         space_after: f64,
+        excess_after: f64,
         trailing: f64,
         lines: &[TypesetRow],
     ) -> (f64, f64) {
         // Read deferred spacing before fitting can advance the state.
         let cur = self.get_current();
-        let effective_space_before = self
-            .leading_spacing(space_before)
-            .max(self.states[cur].deferred_spacing);
+        let effective_space_before = self.gap_before(space_before, excess_before, cur);
         let total_height = effective_space_before + height;
         let opening_geometry = (!self.fits_with_trailing(total_height, trailing, cur))
             .then(|| Box::new(OpeningFragmentGeometry::capture(self, cur)));
 
         let idx = self.ensure_fits_with_trailing(total_height, trailing);
 
-        let actual_space_before = self
-            .leading_spacing(space_before)
-            .max(self.states[idx].deferred_spacing);
+        let actual_space_before = self.gap_before(space_before, excess_before, idx);
 
         let column_index = self.states[idx].column_index;
         let x = self.get_column_x(column_index);
@@ -1386,6 +1409,7 @@ impl Paginator {
         let state = &mut self.states[idx];
         state.pen_y = y + height;
         state.deferred_spacing = space_after;
+        state.deferred_excess = excess_after;
         self.leading_spacing_spent = 0.0;
 
         (x, y)
@@ -1558,15 +1582,17 @@ impl Paginator {
 
     /// The pending space-after and spent leading spacing a side-wrapped float
     /// sets aside while its rows lay out.
-    pub(crate) fn spacing(&self, idx: usize) -> (f64, f64) {
+    pub(crate) fn spacing(&self, idx: usize) -> (f64, f64, f64) {
         (
             self.states[idx].deferred_spacing,
+            self.states[idx].deferred_excess,
             self.leading_spacing_spent,
         )
     }
 
-    pub(crate) fn set_spacing(&mut self, idx: usize, (deferred, spent): (f64, f64)) {
+    pub(crate) fn set_spacing(&mut self, idx: usize, (deferred, excess, spent): (f64, f64, f64)) {
         self.states[idx].deferred_spacing = deferred;
+        self.states[idx].deferred_excess = excess;
         self.leading_spacing_spent = spent;
     }
 

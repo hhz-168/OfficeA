@@ -1710,6 +1710,8 @@ struct HfFieldWidthContentIn {
     fallback_width: f64,
     #[serde(default)]
     per_page: Vec<f64>,
+    #[serde(default)]
+    per_page_texts: Vec<Option<String>>,
 }
 
 #[derive(Deserialize, Clone, Default)]
@@ -4551,11 +4553,11 @@ struct FittedTextWatermark {
     glyphs: Option<(ooxml_text::FontId, Vec<PlacedGlyph>)>,
 }
 
-/// Geometry of a text watermark whose em is its box height and whose glyphs
-/// stretch to its box width, the box centred where its style places it and
-/// turned about its centre. When the family's chain resolves, the glyphs are
-/// those its stretch was measured from, placed so a painter scaling them from
-/// their left edge and turning them about their own centre lands on the box.
+/// Geometry of a text watermark: Word's VML `fitshape` stretches the glyph
+/// ink to fill the shape box (measured ink height ~0.958 of the box), so the
+/// em grows past the box height by the ink-to-em ratio and the horizontal
+/// scale shrinks to keep the box width. The box is centred where its style
+/// places it and turned about its centre.
 fn fitted_text_watermark(
     shape_box: &WatermarkBoxIn,
     page: &PageIn,
@@ -4564,8 +4566,8 @@ fn fitted_text_watermark(
     text: &str,
 ) -> Option<FittedTextWatermark> {
     let width = shape_box.width_pt * 96.0 / 72.0;
-    let em = shape_box.height_pt * 96.0 / 72.0;
-    if !(width.is_finite() && em.is_finite() && width > 0.0 && em > 0.0) {
+    let box_h = shape_box.height_pt * 96.0 / 72.0;
+    if !(width.is_finite() && box_h.is_finite() && width > 0.0 && box_h > 0.0) {
         return None;
     }
     let margins = &page.margins;
@@ -4583,25 +4585,78 @@ fn fitted_text_watermark(
         _ => (start + end) / 2.0,
     };
     let centre_x = centre(left, right, width, shape_box.horizontal.as_deref());
-    let centre_y = centre(top, bottom, em, shape_box.vertical.as_deref());
+    let centre_y = centre(top, bottom, box_h, shape_box.vertical.as_deref());
     let rotation = (shape_box.rotation % 360.0 + 540.0) % 360.0 - 180.0;
     let (sin, cos) = rotation.to_radians().sin_cos();
-    let pivot_x = centre_x - 0.1 * em * sin;
-    let pivot_y = centre_y + 0.1 * em * cos;
-    let shaped = fonts.and_then(|fonts| {
-        let font = *fonts.chain_for(family, false, false)?.ids.first()?;
-        let glyphs = ooxml_text::shape_with_direction(
-            fonts.store,
-            font,
-            text,
-            em as f32,
-            &[],
-            ooxml_text::ShapeDirection::Ltr,
-        )
-        .ok()?;
-        let advance: f64 = glyphs.iter().map(|g| f64::from(g.x_advance)).sum();
-        (advance.is_finite() && advance > 0.0).then_some((font, glyphs, advance))
-    });
+
+    // Ink height and ink centre as fractions of the em, from glyph outlines;
+    // a cap-height default stands in when no chain resolves.
+    let shaped_at = |em: f64| {
+        fonts.and_then(|fonts| {
+            let font = *fonts.chain_for(family, false, false)?.ids.first()?;
+            let glyphs = ooxml_text::shape_with_direction(
+                fonts.store,
+                font,
+                text,
+                em as f32,
+                &[],
+                ooxml_text::ShapeDirection::Ltr,
+            )
+            .ok()?;
+            let advance: f64 = glyphs.iter().map(|g| f64::from(g.x_advance)).sum();
+            (advance.is_finite() && advance > 0.0).then_some((font, glyphs, advance))
+        })
+    };
+    let probe = shaped_at(box_h);
+    let (ink_ratio, ink_mid) = probe
+        .as_ref()
+        .and_then(|(font, glyphs, _)| {
+            let fonts = fonts?;
+            let mut lo = f64::INFINITY;
+            let mut hi = f64::NEG_INFINITY;
+            for glyph in glyphs {
+                let outline = fonts
+                    .store
+                    .outline_glyph(*font, u16::try_from(glyph.glyph_id).ok()?)
+                    .ok()?;
+                let upem = f64::from(outline.upem);
+                if !(upem > 0.0) {
+                    return None;
+                }
+                for cmd in &outline.cmds {
+                    use ooxml_text::PathCmd::*;
+                    let ys: &[f32] = match cmd {
+                        MoveTo { y, .. } | LineTo { y, .. } => std::slice::from_ref(y),
+                        QuadTo { cy, y, .. } => {
+                            lo = lo.min(f64::from(*cy) / upem);
+                            hi = hi.max(f64::from(*cy) / upem);
+                            std::slice::from_ref(y)
+                        }
+                        CubicTo { c1y, c2y, y, .. } => {
+                            lo = lo.min(f64::from(*c1y).min(f64::from(*c2y)) / upem);
+                            hi = hi.max(f64::from(*c1y).max(f64::from(*c2y)) / upem);
+                            std::slice::from_ref(y)
+                        }
+                        Close => &[],
+                    };
+                    for y in ys {
+                        lo = lo.min(f64::from(*y) / upem);
+                        hi = hi.max(f64::from(*y) / upem);
+                    }
+                }
+            }
+            (lo.is_finite() && hi > lo).then_some((hi - lo, (hi + lo) / 2.0))
+        })
+        .filter(|(ratio, _)| *ratio > 0.05 && *ratio < 2.0)
+        .unwrap_or((0.66, 0.33));
+    let em = box_h * 0.958 / ink_ratio;
+    // The painter turns the run about (pivot_x, pivot_y), the frame centre a
+    // baseline-0.2em above the baseline; offset the pivot along the local
+    // vertical so the ink centre lands on the box centre.
+    let pivot_offset = (ink_mid - 0.2) * em;
+    let pivot_x = centre_x - pivot_offset * sin;
+    let pivot_y = centre_y + pivot_offset * cos;
+    let shaped = shaped_at(em);
     let advance = shaped.as_ref().map_or_else(
         || (text.trim().chars().count().max(1) as f64) * em * 0.62,
         |(_, _, advance)| *advance,
@@ -5318,6 +5373,7 @@ fn push_bidi_text_items<'a>(
 pub(crate) struct FieldWidthEntry {
     pub(crate) fallback: f64,
     pub(crate) per_page: Vec<f64>,
+    pub(crate) per_page_texts: Vec<Option<String>>,
 }
 
 /// field document position → per-page widths (see [`FieldWidthEntry`]).
@@ -6576,6 +6632,7 @@ fn recompose_hf_region(
                 FieldWidthEntry {
                     fallback: field.fallback_width,
                     per_page: field.per_page.clone(),
+                    per_page_texts: field.per_page_texts.clone(),
                 },
             )
         })
@@ -10704,6 +10761,14 @@ fn try_emit_glyph_runs(
 /// field instruction -> display text (PAGE/NUMPAGES from the page context;
 /// DATE/TIME deliberately resolve to the stored fallback for determinism)
 fn field_text(f: &FieldRunIn, ctx: &RenderCtx<'_>) -> String {
+    if let Some(text) = ctx
+        .field_widths
+        .and_then(|widths| widths.get(&f.pm_start?))
+        .and_then(|entry| entry.per_page_texts.get(ctx.page_index))
+        .and_then(|text| text.as_ref())
+    {
+        return text.clone();
+    }
     match f.field_type.as_deref() {
         Some("PAGE") => {
             crate::regions::page_field_text(ctx.page_label.as_deref(), ctx.page_number).into_owned()

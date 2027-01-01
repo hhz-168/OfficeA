@@ -2025,6 +2025,10 @@
     "aptos narrow": {
       "family": "Calibri",
       "digitAdvances": {}
+    },
+    "fs jack": {
+      "family": "Calibri",
+      "digitAdvances": {}
     }
   },
   "emulatedSymbolFamilies": [

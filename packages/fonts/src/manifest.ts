@@ -690,6 +690,7 @@ const WIDTH_MATCHED_SUBSTITUTES = new Map<
     digitAdvances: { regular: 0.636, bold: 0.711, italic: 0.636, boldItalic: 0.711 },
   }],
   ['aptos narrow', { family: 'Calibri', digitAdvances: {} }],
+  ['fs jack', { family: 'Calibri', digitAdvances: {} }],
 ]);
 
 function resolveWidthMatchedSubstitute(family: string) {

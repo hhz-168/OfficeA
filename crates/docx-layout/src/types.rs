@@ -273,6 +273,9 @@ pub struct RunFormatting {
     pub format_change: Option<crate::display_list::Revision>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub logical_order: Option<u64>,
+    /// The run's character style id (`w:rStyle`), for STYLEREF fields.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub character_style_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub bidi_level: Option<u8>,
 }

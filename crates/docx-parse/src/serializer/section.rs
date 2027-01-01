@@ -120,10 +120,11 @@ fn line_numbers_have_content(properties: &SectionProperties) -> bool {
 
 fn page_borders_have_content(properties: Option<&PageBorders>) -> bool {
     properties.is_some_and(|borders| {
-        borders.top.is_some()
-            || borders.left.is_some()
-            || borders.bottom.is_some()
-            || borders.right.is_some()
+        borders.deleted != Some(true)
+            && (borders.top.is_some()
+                || borders.left.is_some()
+                || borders.bottom.is_some()
+                || borders.right.is_some())
     })
 }
 
@@ -418,6 +419,35 @@ mod tests {
             ..SectionProperties::default()
         };
         assert_eq!(serialize_section_properties(Some(&properties)), "");
+    }
+
+    #[test]
+    fn deleted_page_borders_do_not_serialize_as_current() {
+        let border = BorderSpec {
+            style: "single".to_owned(),
+            color: None,
+            size: None,
+            space: None,
+            shadow: None,
+            frame: None,
+        };
+        let deleted = SectionProperties {
+            page_borders: Some(PageBorders {
+                top: Some(border.clone()),
+                deleted: Some(true),
+                ..PageBorders::default()
+            }),
+            ..SectionProperties::default()
+        };
+        assert_eq!(serialize_section_properties(Some(&deleted)), "");
+        let current = SectionProperties {
+            page_borders: Some(PageBorders {
+                top: Some(border),
+                ..PageBorders::default()
+            }),
+            ..SectionProperties::default()
+        };
+        assert!(serialize_section_properties(Some(&current)).contains("pgBorders"));
     }
 
     #[test]

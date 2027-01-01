@@ -166,6 +166,8 @@ export interface SectionProperties {
     offsetFrom?: 'page' | 'text';
     /** Z-order */
     zOrder?: 'front' | 'back';
+    /** The border a tracked section change deleted; markup views still paint it. */
+    deleted?: boolean;
   };
 
   // Background

@@ -187,6 +187,10 @@ pub struct RenderEnv {
     /// Revision authors met while lowering, for Word ink assignment.
     #[serde(skip)]
     pub revision_authors: RevisionAuthors,
+    /// Custom document properties (`docProps/custom.xml`) by name, for
+    /// DOCPROPERTY fields. Lowering fills it from the package when empty.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub custom_properties: BTreeMap<String, String>,
 }
 
 fn math_run_size(omml: &str) -> Option<f64> {
@@ -239,6 +243,108 @@ pub(crate) fn source_font_theme(doc: &EditingDoc) -> Option<docx_parse::Theme> {
         return Some(index.render_theme().clone());
     }
     package_font_theme(doc.media_table()?.retained_package())
+}
+
+/// String and numeric custom document properties from the retained package.
+/// Other value types keep the field's cached result, whose formatting Word
+/// owns.
+pub(crate) fn package_custom_properties(doc: &EditingDoc) -> BTreeMap<String, String> {
+    let mut properties = BTreeMap::new();
+    let Some(table) = doc.media_table() else {
+        return properties;
+    };
+    let package = table.retained_package();
+    let Some(position) = package
+        .parts()
+        .position(|(path, _)| path.eq_ignore_ascii_case("docProps/custom.xml"))
+    else {
+        return properties;
+    };
+    let Ok(bytes) = package.read(position) else {
+        return properties;
+    };
+    let limits = docx_parse::xml::ParseLimits::default();
+    let Ok(document) = docx_parse::xml::parse_xml(
+        &bytes,
+        "docProps/custom.xml",
+        &mut docx_parse::xml::ParseBudget::new(&limits),
+    ) else {
+        return properties;
+    };
+    let Some(root) = document.root() else {
+        return properties;
+    };
+    for property in root.children_by_local_name("property") {
+        let Some(name) = property.attribute(None, "name") else {
+            continue;
+        };
+        let Some(value) = property.child_elements().next() else {
+            continue;
+        };
+        if matches!(
+            value.local_name(),
+            "lpwstr"
+                | "lpstr"
+                | "bstr"
+                | "i1"
+                | "i2"
+                | "i4"
+                | "i8"
+                | "int"
+                | "ui1"
+                | "ui2"
+                | "ui4"
+                | "ui8"
+                | "uint"
+                | "r4"
+                | "r8"
+                | "decimal"
+        ) {
+            properties.insert(name.to_owned(), value.text_content());
+        }
+    }
+    properties
+}
+
+/// The value a DOCPROPERTY field shows, when its instruction names a custom
+/// property and carries no formatting switch beyond MERGEFORMAT/CHARFORMAT.
+fn doc_property_field_text(env: &RenderEnv, instruction: Option<&str>) -> Option<String> {
+    let instruction = instruction?;
+    let mut tokens = Vec::new();
+    let mut rest = instruction.trim();
+    while !rest.is_empty() {
+        if let Some(quoted) = rest.strip_prefix('"') {
+            let end = quoted.find('"')?;
+            tokens.push(&quoted[..end]);
+            rest = quoted[end + 1..].trim_start();
+        } else {
+            let end = rest.find(char::is_whitespace).unwrap_or(rest.len());
+            tokens.push(&rest[..end]);
+            rest = rest[end..].trim_start();
+        }
+    }
+    if !tokens
+        .first()
+        .is_some_and(|kind| kind.eq_ignore_ascii_case("DOCPROPERTY"))
+    {
+        return None;
+    }
+    let name = tokens.get(1)?;
+    let mut switches = tokens[2..].iter();
+    while let Some(switch) = switches.next() {
+        if *switch != "\\*" {
+            return None;
+        }
+        match switches.next() {
+            Some(format)
+                if format.eq_ignore_ascii_case("MERGEFORMAT")
+                    || format.eq_ignore_ascii_case("CHARFORMAT") => {}
+            _ => return None,
+        }
+    }
+    env.custom_properties
+        .iter()
+        .find_map(|(key, value)| key.eq_ignore_ascii_case(name).then(|| value.clone()))
 }
 
 pub(crate) fn group_picture_sources(doc: &EditingDoc, env: &RenderEnv) -> GroupPictureSources {
@@ -569,6 +675,11 @@ fn yrs_doc_to_mapped_layout_blocks_inner(
         },
         group_pictures: group_picture_sources(doc, env),
         shape_styles: shapes::ShapeStyles::new(doc),
+        custom_properties: if env.custom_properties.is_empty() {
+            package_custom_properties(doc)
+        } else {
+            env.custom_properties.clone()
+        },
         ..env.clone()
     };
     local.shape_styles = with_sources.shape_styles.clone();
@@ -1768,6 +1879,13 @@ fn walk_story_chunks<T: ReadTxn>(
                     instruction.as_deref(),
                     shared_any(field, txn, "resultProjection").as_ref(),
                 );
+                let locked = shared_any(field, txn, "fldLock")
+                    .as_ref()
+                    .and_then(any_bool)
+                    .unwrap_or(false);
+                let property_text = (!locked && !hidden)
+                    .then(|| doc_property_field_text(env, instruction.as_deref()))
+                    .flatten();
                 paragraph_runs.push(RawRun {
                     kind: RawRunKind::Field {
                         field_type: mapped_type.clone(),
@@ -1775,6 +1893,8 @@ fn walk_story_chunks<T: ReadTxn>(
                         instruction,
                         fallback: Some(if hidden {
                             String::new()
+                        } else if let Some(text) = property_text {
+                            text
                         } else {
                             revealed_field_text(
                                 || shared_map_string(field, txn, "fieldData"),
@@ -1788,10 +1908,7 @@ fn walk_story_chunks<T: ReadTxn>(
                         source: field_join
                             .as_ref()
                             .and_then(|_| shared_map_string(field, txn, "fieldData")),
-                        locked: shared_any(field, txn, "fldLock")
-                            .as_ref()
-                            .and_then(any_bool)
-                            .unwrap_or(false),
+                        locked,
                         nested_sequences,
                     },
                     formatting: lower_run_formatting(attributes, env),
@@ -4315,12 +4432,18 @@ fn lower_inline_sdt_values(
                     instruction.as_deref(),
                     payload.and_then(|payload| payload.get("resultProjection")),
                 );
+                let locked = payload
+                    .and_then(|payload| map_bool(payload, "fldLock"))
+                    .unwrap_or(false);
+                let property_text = (!locked)
+                    .then(|| doc_property_field_text(env, instruction.as_deref()))
+                    .flatten();
                 runs.push(RawRun {
                     kind: RawRunKind::Field {
                         field_type: mapped_type.clone(),
                         raw_type: (field_type != mapped_type).then_some(field_type),
                         instruction,
-                        fallback: Some(
+                        fallback: Some(property_text.unwrap_or_else(|| {
                             revealed_field_text(
                                 || payload.and_then(|payload| map_string(payload, "fieldData")),
                                 payload.is_some_and(|payload| {
@@ -4332,12 +4455,10 @@ fn lower_inline_sdt_values(
                                 payload
                                     .and_then(|payload| map_string(payload, "displayText"))
                                     .unwrap_or_default()
-                            }),
-                        ),
+                            })
+                        })),
                         source: payload.and_then(|payload| map_string(payload, "fieldData")),
-                        locked: payload
-                            .and_then(|payload| map_bool(payload, "fldLock"))
-                            .unwrap_or(false),
+                        locked,
                         nested_sequences,
                     },
                     formatting,
@@ -6175,6 +6296,9 @@ fn lower_run_formatting(attributes: Option<&Attrs>, env: &RenderEnv) -> RunForma
     let mut result = RunFormatting {
         bold: mark_bool(attributes, "bold"),
         format_change,
+        character_style_id: attribute_map(attributes, "runStyle")
+            .and_then(|map| map_string(map, "styleId"))
+            .filter(|id| !id.is_empty()),
         ..RunFormatting::default()
     };
     if let Some(map) = attribute_map(attributes, "bold")
@@ -7769,6 +7893,35 @@ fn half_points_to_pixels(half_points: f64) -> f64 {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn doc_property_fields_read_custom_properties() {
+        let env = super::RenderEnv {
+            custom_properties: [
+                ("FromAsAtDate".to_owned(), "14 Jul 2010".to_owned()),
+                ("My Prop".to_owned(), "value".to_owned()),
+            ]
+            .into_iter()
+            .collect(),
+            ..Default::default()
+        };
+        let read = |instruction| super::doc_property_field_text(&env, Some(instruction));
+        assert_eq!(
+            read("DOCPROPERTY \"FromAsAtDate\"").as_deref(),
+            Some("14 Jul 2010")
+        );
+        assert_eq!(
+            read("DocProperty fromasatdate").as_deref(),
+            Some("14 Jul 2010")
+        );
+        assert_eq!(
+            read("DOCPROPERTY \"My Prop\" \\* MERGEFORMAT").as_deref(),
+            Some("value")
+        );
+        assert_eq!(read("DOCPROPERTY \"My Prop\" \\@ \"yyyy\""), None);
+        assert_eq!(read("DOCPROPERTY Missing"), None);
+        assert_eq!(read("STYLEREF \"My Prop\""), None);
+    }
+
     #[test]
     fn math_size_reads_xml_attributes() {
         assert_eq!(

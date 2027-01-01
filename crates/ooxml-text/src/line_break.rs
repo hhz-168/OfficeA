@@ -80,6 +80,18 @@ pub(crate) fn word_break_opportunities_for_runs_kinsoku<'a>(
     kinsoku: bool,
 ) -> Vec<BreakOpportunity> {
     let mut opportunities = break_opportunities_with_kinsoku(text, kinsoku);
+    // Word never breaks after a slash before a letter or digit (URLs and
+    // `a/b` compounds move whole); UAX-14 offers the break, Word declines.
+    opportunities.retain(|opportunity| {
+        let index = opportunity.byte_index;
+        !(index > 0
+            && index < text.len()
+            && text[..index].ends_with('/')
+            && text[index..]
+                .chars()
+                .next()
+                .is_some_and(|c| c.is_ascii_alphanumeric()))
+    });
     let mut extra: Vec<usize> = Vec::new();
     let mut start = 0;
     for run in runs {
@@ -115,6 +127,9 @@ pub(crate) fn word_break_opportunities_for_runs_kinsoku<'a>(
 /// Whether a line may break between `before` and `after` when they meet,
 /// e.g. at the seam of two runs.
 pub fn break_allowed_between(before: char, after: char) -> bool {
+    if before == '/' && after.is_ascii_alphanumeric() {
+        return false;
+    }
     let pair: String = [before, after].iter().collect();
     break_opportunities(&pair)
         .iter()
@@ -274,7 +289,9 @@ mod word_latin_tests {
 
     #[test]
     fn word_allows_a_break_after_a_slash_before_a_letter() {
-        assert!(breaks_after("abc/def", "abc/"));
+        assert!(!breaks_after("abc/def", "abc/"));
+        assert!(!breaks_after("http://example.com", "http:/"));
+        assert!(!breaks_after("http://example.com", "http://"));
     }
 
     #[test]
@@ -314,7 +331,7 @@ mod word_latin_tests {
     fn space_before_negative_number_and_run_seams_kept_as_main() {
         assert!(breaks_after("aaa -111", "aaa "));
         assert!(!breaks_after("aaa -111", "aaa -"));
-        assert!(break_allowed_between('/', 'b'));
+        assert!(!break_allowed_between('/', 'b'));
         assert!(!break_allowed_between('-', '1'));
     }
 }

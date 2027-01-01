@@ -202,6 +202,7 @@ fn eligible_painted_descent(
             revision_paint: _,
             format_change: None,
             logical_order: _,
+            character_style_id: _,
             bidi_level: _,
         } = fmt
         else {

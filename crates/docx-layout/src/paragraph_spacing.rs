@@ -176,6 +176,33 @@ pub fn get_spacing_before(block: &ParagraphBlock) -> f64 {
     )
 }
 
+/// Leading spacing split into the collapsible authored spacing and the
+/// border excess: the top border's room beyond that spacing. Word absorbs
+/// the border room into the paragraph's own spacing only; a neighbour's
+/// spacing does not absorb it, so the excess always adds to the gap.
+pub fn spacing_before_parts(block: &ParagraphBlock) -> (f64, f64) {
+    let before = block
+        .attrs
+        .as_ref()
+        .and_then(|a| a.spacing.as_ref())
+        .and_then(|s| s.before)
+        .unwrap_or(0.0);
+    let extent = border_extent(paragraph_borders(block).and_then(|b| b.top.as_ref()));
+    (before, (extent - before).max(0.0))
+}
+
+/// Trailing counterpart of [`spacing_before_parts`].
+pub fn spacing_after_parts(block: &ParagraphBlock) -> (f64, f64) {
+    let after = block
+        .attrs
+        .as_ref()
+        .and_then(|a| a.spacing.as_ref())
+        .and_then(|s| s.after)
+        .unwrap_or(0.0);
+    let extent = border_extent(paragraph_borders(block).and_then(|b| b.bottom.as_ref()));
+    (after, (extent - after).max(0.0))
+}
+
 /// Returns effective trailing spacing, covering the bottom border's room.
 pub fn get_spacing_after(block: &ParagraphBlock) -> f64 {
     let after = block

@@ -8880,6 +8880,7 @@ impl EngineSession {
             resolve_header_footer_field_widths(
                 payload,
                 pagination.layout.as_ref().unwrap(),
+                pagination.input.as_ref(),
                 header_measurement.as_ref().unwrap(),
             )?;
         }
@@ -10848,7 +10849,12 @@ impl EngineSession {
         let measured_value = measured_headers_footers
             .as_mut()
             .map(|payload| {
-                resolve_header_footer_field_widths(payload, layout, &measurement)?;
+                resolve_header_footer_field_widths(
+                    payload,
+                    pagination.layout.as_ref().unwrap(),
+                    pagination.input.as_ref(),
+                    &measurement,
+                )?;
                 let json = serde_json::to_string(&*payload)
                     .map_err(|error| format!("serialize headers/footers: {error}"))?;
                 docx_parse::json::reparse_scanned_model(&json, self.doc.package_depth.get())
@@ -11478,7 +11484,12 @@ impl EngineSession {
         let measured_value = measured_headers_footers
             .as_mut()
             .map(|payload| {
-                resolve_header_footer_field_widths(payload, layout, &measurement)?;
+                resolve_header_footer_field_widths(
+                    payload,
+                    pagination.layout.as_ref().unwrap(),
+                    pagination.input.as_ref(),
+                    &measurement,
+                )?;
                 serde_json::to_value(&*payload)
                     .map_err(|error| format!("serialize headers/footers: {error}"))
             })

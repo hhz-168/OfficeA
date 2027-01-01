@@ -140,6 +140,9 @@ struct FieldWidthsIn {
     /// resolved-text width per layout page index
     #[serde(default)]
     per_page: Vec<f64>,
+    /// resolved field text per layout page index (STYLEREF)
+    #[serde(default)]
+    per_page_texts: Vec<Option<String>>,
 }
 
 #[derive(Deserialize, Default, Clone, Copy, PartialEq, Eq)]
@@ -601,6 +604,7 @@ fn field_width_map(v: &HfVariantIn) -> Option<FieldWidthMap> {
                     FieldWidthEntry {
                         fallback: fw.fallback_width,
                         per_page: fw.per_page.clone(),
+                        per_page_texts: fw.per_page_texts.clone(),
                     },
                 )
             })

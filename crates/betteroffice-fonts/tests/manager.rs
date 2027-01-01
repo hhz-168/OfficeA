@@ -234,7 +234,8 @@ fn word_draws_aptos_narrow_by_its_stand_in_and_other_families_by_their_glyph_fal
     };
     for (family, word, powerpoint) in [
         ("Aptos Narrow", "Carlito, Liberation Sans", "Carlito"),
-        ("Verdana", "Montserrat", "Montserrat"),
+        ("FS Jack", "Carlito, Liberation Sans", "Carlito"),
+        ("Verdana", "Liberation Sans", "Liberation Sans"),
         (
             "Segoe UI Black",
             "Liberation Sans, Selawik",
