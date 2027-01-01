@@ -2,7 +2,7 @@
 
 An open-source web office suite — Word (DOCX), Excel (XLSX), and PowerPoint
 (PPTX) in the browser — with one goal: **document fidelity higher than
-OnlyOffice**, measured against real Microsoft Word rendering.
+OnlyOffice**, measured against real Microsoft Office rendering.
 
 OfficeA is a fork of [BetterOffice](https://github.com/openooxml/betteroffice)
 (Apache-2.0), whose Rust/WASM OOXML-native engines we extend and gradually
@@ -11,43 +11,83 @@ DOM and IME; everything that can be Rust, is Rust.
 
 ## Status
 
-Early development. The first milestone is Word/DOCX fidelity; Excel and
-PowerPoint follow after Word validation.
+Early development. All three formats are measured against OnlyOffice and
+LibreOffice on public corpora; under the measurement conditions stated for
+each format below, OfficeA currently leads OnlyOffice in Word, Excel, and
+PowerPoint.
 
-Current DOCX fidelity, measured on 101 public documents against Word for Mac
-oracle PDFs (150 dpi, per-page SSIM, missing pages score 0):
+### Word (DOCX)
+
+Measured on 101 public documents against Word for Mac oracle PDFs (numpy
+SSIM at 150 dpi, per-page, missing pages score 0). Against OnlyOffice
+(10.0.0) on the same corpus and pipeline, using the 88-document comparable
+subset (the `with_comments` documents are excluded because OnlyOffice
+cannot output Word's print-markup mode — scaled body with comment
+balloons — so no like-for-like comparison exists for them; they are
+reported separately, where OfficeA also leads):
 
 | Engine | SSIM median | SSIM p10 | Page-count agreement |
 |---|---|---|---|
-| OfficeA (this fork) | **0.919** | **0.764** | **93.1%** |
-| LibreOffice | 0.795 | 0.565 | 74.3% |
+| OfficeA (this fork) | **0.9205** | **0.767** | **95.5%** |
+| OnlyOffice | 0.9095 | 0.645 | 87.5% |
+| LibreOffice | 0.798 | 0.560 | 77.3% |
 
-Paired per document, OfficeA beats LibreOffice on 92 of 101 documents
-(1 tie, 8 losses). A 200-document holdout set that was never used for
-development shows the same level (median 0.914, 176 wins / 5 ties / 19
-losses), so the fixes generalize rather than overfit the development set.
+Paired per document (88-document subset), OfficeA wins 43, ties 6, and
+loses 39 against OnlyOffice. On all 101 documents the median is 0.919 and
+page-count agreement 93.1%. A 200-document holdout set that was never used
+for development shows the same level (median 0.914), so the fixes
+generalize rather than overfit the development set.
 
-Against OnlyOffice (10.0.0) on the same corpus and pipeline, using the
-88-document comparable subset (the `with_comments` documents are excluded
-because OnlyOffice cannot output Word's print-markup mode — scaled body
-with comment balloons — so no like-for-like comparison exists for them):
-OfficeA SSIM median **0.921** vs OnlyOffice 0.910, p10 **0.767** vs 0.645,
-and page-count agreement **95.5%** vs 87.5%. Paired per document, OfficeA
-wins 42, ties 6, and loses 40. On this corpus and under these measurement
-conditions (public Western-heavy corpus, Word for Mac oracle, numpy SSIM
-at 150 dpi), OfficeA's document fidelity is higher than OnlyOffice's.
+### Excel (XLSX)
 
-Known limitations: the oracle is a single Word for Mac build (Windows Word
-pagination may differ systematically); the public corpus is Western-heavy, so
-CJK coverage is still thin; vertical text, punctuation hanging, and
-punctuation compression are not yet supported.
+Calculation correctness, measured on 100 public workbooks (98,741 formula
+cells; volatile and external-link formulas excluded up front). Each
+engine force-recalculates and its values are compared against the values
+cached in the files (tolerance: exact, or absolute/relative error
+≤ 1e-9). Note the cached values are the reference, not an Excel oracle
+itself, so this measures recalculation-vs-cache agreement:
+
+| Engine | Recalculation agreement |
+|---|---|
+| OfficeA (this fork) | **99.969%** |
+| OnlyOffice | 99.957% |
+| LibreOffice | 99.779% |
+
+Paired per workbook, OfficeA wins 4, ties 95, and loses 1 against
+OnlyOffice. (OnlyOffice's conversion API merely replays cached values, so
+its engine was measured through Document Builder forced recalculation.)
+Unedited parts are written back byte-identical (100% on this corpus).
+
+### PowerPoint (PPTX)
+
+Measured on 100 public presentations against Microsoft 365 PowerPoint on
+Windows oracle PDFs (SSIM at 150 dpi, missing pages score 0; the corpus
+is predominantly from one source, napierone, and contains no hidden
+slides):
+
+| Engine | SSIM median | SSIM p10 | Page-count agreement |
+|---|---|---|---|
+| OfficeA (this fork) | **0.9375** | **0.8716** | **100%** |
+| OnlyOffice | 0.9370 | 0.7980 | 100% |
+| LibreOffice | 0.8657 | 0.6955 | 97% |
+
+Paired per document, OfficeA wins 51, ties 4, and loses 45 against
+OnlyOffice. Datetime fields are evaluated as of the oracle render date
+for scoring; OnlyOffice's scores reflect its own conversion date, which
+is unknown, so the pairing carries that asymmetry.
+
+Known limitations: the Word oracle is a single Word for Mac build
+(Windows Word pagination may differ systematically); the public corpora
+are Western-heavy, so CJK coverage is still thin; vertical text,
+punctuation hanging, and punctuation compression are not yet supported.
 
 ## Principles
 
 - **OOXML-native model.** No DOCX → HTML → DOCX conversion; layout is done by
   our own engine, and unmodified OPC parts are written back byte-identical.
-- **Measured, not claimed.** Every fidelity fix is validated against Word
-  oracle PDFs with per-document regression checks (zero regressions allowed).
+- **Measured, not claimed.** Every fidelity fix is validated against
+  Microsoft Office oracle PDFs with per-document regression checks (zero
+  regressions allowed).
 - **Rust first.** New features are implemented in Rust/WASM by default.
 - **No silent loss.** Unknown markup is preserved as raw nodes with
   diagnostics.
