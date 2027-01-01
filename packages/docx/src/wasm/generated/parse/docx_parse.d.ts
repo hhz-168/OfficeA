@@ -155,6 +155,8 @@ export function pure_comment_allocator_next(next_id: number): Float64Array;
 
 export function pure_comment_allocator_seed_above(next_id: number, max_id: number): number;
 
+export function pure_comment_body_text_json(body_json: string, absent: boolean): string;
+
 export function pure_compute_split_dialog_defaults(rowspan: number, colspan: number): Float64Array;
 
 export function pure_compute_split_layout(input: Float64Array): Float64Array;
@@ -187,11 +189,27 @@ export function pure_format_px(px: number): string;
 
 export function pure_generate_theme_tint_shade_matrix(scheme_json: string): string;
 
+export function pure_get_avatar_color(name: string): string;
+
+export function pure_get_comment_semantic_id_num(comment_id: number): string;
+
+export function pure_get_comment_semantic_id_str(comment_id: string): string;
+
+export function pure_get_comment_text_json(paragraphs_json: string, absent: boolean): string;
+
 export function pure_get_contrasting_color(color_json: string, theme_json: string): string;
+
+export function pure_get_initials_utf16(name: string): Uint16Array;
 
 export function pure_get_next_indent_level(current_level: number): number;
 
 export function pure_get_previous_indent_level(current_level: number): number;
+
+export function pure_get_review_color(has_name: boolean, name: string, has_color: boolean, color: string, has_palette_index: boolean, palette_index: number): string | undefined;
+
+export function pure_get_rich_comment_text_json(content_json: string, content_absent: boolean, block_content_json: string, block_content_absent: boolean): string;
+
+export function pure_get_style_preview_props_json(style_id: string, has_font_size: boolean, font_size: number, bold_state: number, italic_state: number, has_color: boolean, color: string): string;
 
 export function pure_get_theme_color_value(theme_json: string, slot: string): string;
 
@@ -247,6 +265,8 @@ export function pure_resolve_highlight_color(highlight?: string | null): string;
 
 export function pure_resolve_highlight_to_css(value: string): string;
 
+export function pure_resolve_paragraph_style_options_json(styles_json: string, absent: boolean): string;
+
 export function pure_resolve_shading_color(color_json: string, theme_json: string): string;
 
 export function pure_resolve_theme_color_slot(color_name: string): string | undefined;
@@ -264,6 +284,8 @@ export function pure_sanitize_href_allowed(href: string): boolean;
 export function pure_sum_column_widths(widths: Float64Array, start: number, span: number): number;
 
 export function pure_toggle_list_type(state_type: string | null | undefined, state_level: number, state_is_in_list_truthy: boolean, target_type?: string | null): Float64Array;
+
+export function pure_truncate_text_utf16(text: string, has_max_length: boolean, max_length: number): Uint16Array;
 
 export function pure_twips_to_emu(twips: number): number;
 
@@ -415,6 +437,7 @@ export interface InitOutput {
     readonly pure_colors_equal: (a: number, b: number, c: number, d: number, e: number, f: number) => number;
     readonly pure_comment_allocator_next: (a: number) => [number, number];
     readonly pure_comment_allocator_seed_above: (a: number, b: number) => number;
+    readonly pure_comment_body_text_json: (a: number, b: number, c: number) => [number, number];
     readonly pure_compute_split_dialog_defaults: (a: number, b: number) => [number, number];
     readonly pure_compute_split_layout: (a: number, b: number) => [number, number];
     readonly pure_create_bullet_list_state: (a: number, b: number, c: number) => [number, number];
@@ -431,9 +454,17 @@ export interface InitOutput {
     readonly pure_ensure_hex_prefix: (a: number, b: number) => [number, number];
     readonly pure_format_px: (a: number) => [number, number];
     readonly pure_generate_theme_tint_shade_matrix: (a: number, b: number) => [number, number];
+    readonly pure_get_avatar_color: (a: number, b: number) => [number, number];
+    readonly pure_get_comment_semantic_id_num: (a: number) => [number, number];
+    readonly pure_get_comment_semantic_id_str: (a: number, b: number) => [number, number];
+    readonly pure_get_comment_text_json: (a: number, b: number, c: number) => [number, number];
     readonly pure_get_contrasting_color: (a: number, b: number, c: number, d: number) => [number, number];
+    readonly pure_get_initials_utf16: (a: number, b: number) => [number, number];
     readonly pure_get_next_indent_level: (a: number) => number;
     readonly pure_get_previous_indent_level: (a: number) => number;
+    readonly pure_get_review_color: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => [number, number];
+    readonly pure_get_rich_comment_text_json: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number];
+    readonly pure_get_style_preview_props_json: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => [number, number];
     readonly pure_get_theme_color_value: (a: number, b: number, c: number, d: number) => [number, number];
     readonly pure_get_theme_tint_shade_hex: (a: number, b: number, c: number, d: number, e: number) => [number, number];
     readonly pure_half_points_to_pixels: (a: number) => number;
@@ -461,6 +492,7 @@ export interface InitOutput {
     readonly pure_resolve_color_to_hex: (a: number, b: number, c: number, d: number) => [number, number];
     readonly pure_resolve_highlight_color: (a: number, b: number) => [number, number];
     readonly pure_resolve_highlight_to_css: (a: number, b: number) => [number, number];
+    readonly pure_resolve_paragraph_style_options_json: (a: number, b: number, c: number) => [number, number];
     readonly pure_resolve_shading_color: (a: number, b: number, c: number, d: number) => [number, number];
     readonly pure_resolve_theme_color_slot: (a: number, b: number) => [number, number];
     readonly pure_rgb_to_hex: (a: number, b: number, c: number) => [number, number];
@@ -468,6 +500,7 @@ export interface InitOutput {
     readonly pure_sanitize_href_allowed: (a: number, b: number) => number;
     readonly pure_sum_column_widths: (a: number, b: number, c: number, d: number) => number;
     readonly pure_toggle_list_type: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number];
+    readonly pure_truncate_text_utf16: (a: number, b: number, c: number, d: number) => [number, number];
     readonly pure_twips_to_emu: (a: number) => number;
     readonly pure_twips_to_pixels: (a: number) => number;
     readonly pure_visit_tracked_control_content: (a: number, b: number, c: number, d: number) => [number, number];

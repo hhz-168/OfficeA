@@ -420,6 +420,17 @@ export declare function pure_has_tracked_control_content(treeJson: string): bool
 export declare function pure_is_valid_font_key(fontKey?: string | undefined | null): boolean
 export declare function pure_deobfuscate_font(data: Uint8Array, fontKey: string): Uint8Array
 export declare function pure_collect_headings_json(treeJson: string): string
+export declare function pure_get_comment_text_json(paragraphsJson: string, absent: boolean): string
+export declare function pure_get_rich_comment_text_json(contentJson: string, contentAbsent: boolean, blockContentJson: string, blockContentAbsent: boolean): string
+export declare function pure_comment_body_text_json(bodyJson: string, absent: boolean): string
+export declare function pure_get_initials_utf16(name: string): Uint16Array
+export declare function pure_get_avatar_color(name: string): string
+export declare function pure_get_review_color(hasName: boolean, name: string, hasColor: boolean, color: string, hasPaletteIndex: boolean, paletteIndex: number): string | null
+export declare function pure_get_comment_semantic_id_str(commentId: string): string
+export declare function pure_get_comment_semantic_id_num(commentId: number): string
+export declare function pure_truncate_text_utf16(text: string, hasMaxLength: boolean, maxLength: number): Uint16Array
+export declare function pure_get_style_preview_props_json(styleId: string, hasFontSize: boolean, fontSize: number, boldState: number, italicState: number, hasColor: boolean, color: string): string
+export declare function pure_resolve_paragraph_style_options_json(stylesJson: string, absent: boolean): string
 
 export declare function parse_docx_relationships(data: Uint8Array): string
 

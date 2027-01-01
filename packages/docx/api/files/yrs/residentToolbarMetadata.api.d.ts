@@ -1,7 +1,7 @@
 // @betteroffice/docx declaration yrs/residentToolbarMetadata.d.ts
 // Regenerate: bun scripts/api-surface.ts --write docx
 import type { Document } from '../types/document';
-import { type ResolvedStyleOption } from '../utils/stylePreview';
+import { type ResolvedStyleOption } from '../wasm/pureStylePreview';
 export interface DocxToolbarMetadata {
     styles: ResolvedStyleOption[];
     fontFamilies: string[];

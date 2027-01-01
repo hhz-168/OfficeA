@@ -157,3 +157,140 @@ pub fn resolve_paragraph_style_options(
     });
     options
 }
+
+// Facade boundary (stage 2-3 D7 follow-up): flat/JSON wrappers matching
+// the wasm/native marshalling. Numbers that may be NaN/Infinity/-0 cross
+// as f64 bit-pattern hex inside JSON, as in the golden fixture.
+
+fn bits_hex(value: f64) -> String {
+    format!("{:016x}", value.to_bits())
+}
+
+fn from_bits_hex(value: &serde_json::Value) -> Option<f64> {
+    let hex = value.as_str()?;
+    u64::from_str_radix(hex, 16).ok().map(f64::from_bits)
+}
+
+/// `bold_state`/`italic_state`: -1 absent, 0 false, 1 true.
+pub fn style_preview_props_json(
+    style_id: &str,
+    has_font_size: bool,
+    font_size: f64,
+    bold_state: i32,
+    italic_state: i32,
+    has_color: bool,
+    color: &str,
+) -> String {
+    let props = get_style_preview_props(&StylePreviewInput {
+        style_id: style_id.into(),
+        font_size: has_font_size.then_some(font_size),
+        bold: match bold_state {
+            0 => Some(false),
+            1 => Some(true),
+            _ => None,
+        },
+        italic: match italic_state {
+            0 => Some(false),
+            1 => Some(true),
+            _ => None,
+        },
+        color: has_color.then(|| color.to_string()),
+    });
+    let mut out = serde_json::Map::new();
+    out.insert("fontSize".into(), props.font_size.into());
+    out.insert("lineHeight".into(), props.line_height.into());
+    if let Some(weight) = props.font_weight {
+        out.insert("fontWeight".into(), weight.into());
+    }
+    if let Some(style) = props.font_style {
+        out.insert("fontStyle".into(), style.into());
+    }
+    if let Some(color) = props.color {
+        out.insert("color".into(), color.into());
+    }
+    serde_json::Value::Object(out).to_string()
+}
+
+fn style_option_input(value: &serde_json::Value) -> StyleOptionInput {
+    let field = |key: &str| value.get(key);
+    let text = |key: &str| field(key).and_then(|v| v.as_str()).map(str::to_string);
+    let flag = |key: &str| field(key).and_then(|v| v.as_bool()).unwrap_or(false);
+    let r_pr = field("rPr").filter(|v| !v.is_null());
+    StyleOptionInput {
+        style_id: text("styleId").unwrap_or_default(),
+        name: text("name"),
+        style_type: text("type"),
+        q_format: flag("qFormat"),
+        hidden: flag("hidden"),
+        semi_hidden: flag("semiHidden"),
+        ui_priority: field("uiPriority").and_then(from_bits_hex),
+        r_pr_font_size: r_pr.and_then(|r| r.get("fontSize")).and_then(from_bits_hex),
+        r_pr_bold: r_pr.and_then(|r| r.get("bold")).and_then(|v| v.as_bool()),
+        r_pr_italic: r_pr.and_then(|r| r.get("italic")).and_then(|v| v.as_bool()),
+        r_pr_color_rgb: r_pr
+            .and_then(|r| r.get("colorRgb"))
+            .and_then(|v| v.as_str())
+            .map(str::to_string),
+    }
+}
+
+pub fn resolve_style_options_json(styles_json: &str, absent: bool) -> String {
+    let parsed = if absent {
+        None
+    } else {
+        serde_json::from_str::<serde_json::Value>(styles_json).ok()
+    };
+    let inputs: Option<Vec<StyleOptionInput>> = parsed
+        .as_ref()
+        .and_then(|value| value.as_array())
+        .map(|styles| styles.iter().map(style_option_input).collect());
+    let options = resolve_paragraph_style_options(inputs.as_deref());
+    serde_json::Value::Array(
+        options
+            .into_iter()
+            .map(|option| {
+                serde_json::json!({
+                    "styleId": option.style_id,
+                    "name": option.name,
+                    "priority": bits_hex(option.priority),
+                    "fontSize": option.font_size.map(bits_hex),
+                    "bold": option.bold,
+                    "italic": option.italic,
+                    "color": option.color,
+                })
+            })
+            .collect(),
+    )
+    .to_string()
+}
+
+#[cfg(feature = "wasm")]
+use wasm_bindgen::prelude::*;
+
+#[cfg(feature = "wasm")]
+#[wasm_bindgen]
+pub fn pure_get_style_preview_props_json(
+    style_id: &str,
+    has_font_size: bool,
+    font_size: f64,
+    bold_state: i32,
+    italic_state: i32,
+    has_color: bool,
+    color: &str,
+) -> String {
+    style_preview_props_json(
+        style_id,
+        has_font_size,
+        font_size,
+        bold_state,
+        italic_state,
+        has_color,
+        color,
+    )
+}
+
+#[cfg(feature = "wasm")]
+#[wasm_bindgen]
+pub fn pure_resolve_paragraph_style_options_json(styles_json: &str, absent: bool) -> String {
+    resolve_style_options_json(styles_json, absent)
+}

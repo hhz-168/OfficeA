@@ -1,5 +1,5 @@
 import type { YrsLoc, YrsSession } from './index';
-import type { TrackedChangeEntry } from '../utils/comments';
+import type { TrackedChangeEntry } from '../wasm/pureCommentDisplay';
 import {
   createYrsSidebarProjection,
   yrsIdToNumericId,

@@ -87,7 +87,6 @@ files/utils/colorMode.api.d.ts
 files/utils/colorResolver.api.d.ts
 files/utils/commentFactory.api.d.ts
 files/utils/commentIdAllocator.api.d.ts
-files/utils/comments.api.d.ts
 files/utils/documentPickerFonts.api.d.ts
 files/utils/docxInput.api.d.ts
 files/utils/embeddedFonts.api.d.ts
@@ -103,7 +102,6 @@ files/utils/print.api.d.ts
 files/utils/readDocxFile.api.d.ts
 files/utils/sanitizeHref.api.d.ts
 files/utils/sidebarConstants.api.d.ts
-files/utils/stylePreview.api.d.ts
 files/utils/tableSplitAlgorithm.api.d.ts
 files/utils/textSelection.api.d.ts
 files/utils/units.api.d.ts
@@ -115,8 +113,10 @@ files/wasm/loadWasmAsset.api.d.ts
 files/wasm/preflight.api.d.ts
 files/wasm/pureColor.api.d.ts
 files/wasm/pureComment.api.d.ts
+files/wasm/pureCommentDisplay.api.d.ts
 files/wasm/pureFontDeobfuscation.api.d.ts
 files/wasm/pureHeadingCollector.api.d.ts
+files/wasm/pureStylePreview.api.d.ts
 files/wasm/pureTableSplit.api.d.ts
 files/wasm/pureUtils.api.d.ts
 files/yrs/cellRefusal.api.d.ts

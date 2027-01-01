@@ -1,6 +1,6 @@
 import type { Document } from '../types/document';
 import type { StyleDefinitions } from '../types/styles';
-import { resolveParagraphStyleOptions, type ResolvedStyleOption } from '../utils/stylePreview';
+import { resolveParagraphStyleOptions, type ResolvedStyleOption } from '../wasm/pureStylePreview';
 
 export interface DocxToolbarMetadata {
   styles: ResolvedStyleOption[];

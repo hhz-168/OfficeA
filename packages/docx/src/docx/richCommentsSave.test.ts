@@ -6,7 +6,7 @@ import { rezipPartsToArrayBuffer, toBytes } from './rezip/parts';
 import { unzipContainer } from './wasm';
 import { preloadEditWasm } from '../wasm/edit';
 import { createYrsSession, saveYrsDocx, type YrsSession } from '../yrs';
-import { getCommentText } from '../utils/comments';
+import { getCommentText } from '../wasm/pureCommentDisplay';
 
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 const R = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';

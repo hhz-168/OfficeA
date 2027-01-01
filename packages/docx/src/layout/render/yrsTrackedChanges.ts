@@ -1,5 +1,5 @@
 import type { YrsRevisionInfo } from '../../yrs';
-import type { TrackedChangeEntry } from '../../utils/comments';
+import type { TrackedChangeEntry } from '../../wasm/pureCommentDisplay';
 import {
   type YrsSidebarProjection,
   yrsIdToNumericId,

@@ -85,6 +85,17 @@ type Engine = Pick<
   | 'pure_is_valid_font_key'
   | 'pure_deobfuscate_font'
   | 'pure_collect_headings_json'
+  | 'pure_get_comment_text_json'
+  | 'pure_get_rich_comment_text_json'
+  | 'pure_comment_body_text_json'
+  | 'pure_get_initials_utf16'
+  | 'pure_get_avatar_color'
+  | 'pure_get_review_color'
+  | 'pure_get_comment_semantic_id_str'
+  | 'pure_get_comment_semantic_id_num'
+  | 'pure_truncate_text_utf16'
+  | 'pure_get_style_preview_props_json'
+  | 'pure_resolve_paragraph_style_options_json'
   | 'parse_docx_relationships'
   | 'parse_docx_s2'
   | 'parse_docx_s3'
@@ -195,6 +206,17 @@ export const pure_has_tracked_control_content = binding.pure_has_tracked_control
 export const pure_is_valid_font_key = binding.pure_is_valid_font_key;
 export const pure_deobfuscate_font = binding.pure_deobfuscate_font;
 export const pure_collect_headings_json = binding.pure_collect_headings_json;
+export const pure_get_comment_text_json = binding.pure_get_comment_text_json;
+export const pure_get_rich_comment_text_json = binding.pure_get_rich_comment_text_json;
+export const pure_comment_body_text_json = binding.pure_comment_body_text_json;
+export const pure_get_initials_utf16 = binding.pure_get_initials_utf16;
+export const pure_get_avatar_color = binding.pure_get_avatar_color;
+export const pure_get_review_color = binding.pure_get_review_color;
+export const pure_get_comment_semantic_id_str = binding.pure_get_comment_semantic_id_str;
+export const pure_get_comment_semantic_id_num = binding.pure_get_comment_semantic_id_num;
+export const pure_truncate_text_utf16 = binding.pure_truncate_text_utf16;
+export const pure_get_style_preview_props_json = binding.pure_get_style_preview_props_json;
+export const pure_resolve_paragraph_style_options_json = binding.pure_resolve_paragraph_style_options_json;
 export const parse_docx_relationships = binding.parse_docx_relationships;
 export const parse_docx_s2 = binding.parse_docx_s2;
 export const parse_docx_s3 = binding.parse_docx_s3;

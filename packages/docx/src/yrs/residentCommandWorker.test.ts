@@ -6,7 +6,7 @@ import { rezipPartsToArrayBuffer, toBytes } from '../docx/rezip/parts';
 import { applyFrameDeltaOwned, decodeFrameDelta, type RetainedFrame } from '../layout/render/frameDelta';
 import { displayPrimitiveRect } from '../layout/render/displayListGeometry';
 import { loadRustDisplayListQueryEngine } from '../layout/render/rustDisplayList';
-import { getCommentText } from '../utils/comments';
+import { getCommentText } from '../wasm/pureCommentDisplay';
 import { DEFAULT_COMPATIBILITY_FLAGS } from '../docx/settingsParser';
 import { preloadEditWasm } from './wasm/index';
 import { EditSession as EngineEditSession } from '../wasm/engineEdit';

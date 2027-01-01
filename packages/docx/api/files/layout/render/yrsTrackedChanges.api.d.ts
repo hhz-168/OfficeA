@@ -1,7 +1,7 @@
 // @betteroffice/docx declaration layout/render/yrsTrackedChanges.d.ts
 // Regenerate: bun scripts/api-surface.ts --write docx
 import type { YrsRevisionInfo } from '../../yrs';
-import type { TrackedChangeEntry } from '../../utils/comments';
+import type { TrackedChangeEntry } from '../../wasm/pureCommentDisplay';
 import { type YrsSidebarProjection } from './yrsSidebarProjection';
 /** Tracked-change sidebar data derived from the authoritative Yrs session. */
 export interface TrackedChangesResult {

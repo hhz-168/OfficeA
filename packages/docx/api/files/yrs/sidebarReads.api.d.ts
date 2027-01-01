@@ -1,7 +1,7 @@
 // @betteroffice/docx declaration yrs/sidebarReads.d.ts
 // Regenerate: bun scripts/api-surface.ts --write docx
 import type { YrsLoc, YrsSession } from './index';
-import type { TrackedChangeEntry } from '../utils/comments';
+import type { TrackedChangeEntry } from '../wasm/pureCommentDisplay';
 import { type YrsSidebarDisplayPoint } from '../layout/render/yrsSidebarProjection';
 export type DocxSidebarReader = Pick<YrsSession, 'version' | 'listRevisions' | 'resolveComment' | 'headings' | 'paragraphs' | 'storyIds' | 'storySegments' | 'locateParagraph'>;
 export interface DocxSidebarAnchorPoints {

@@ -5117,6 +5117,114 @@ pub fn pure_collect_headings_json(tree_json: String) -> String {
     docx_parse::heading_collector::heading_collect_json(&tree_json)
 }
 
+// Comment-display/style-preview facade exports (stage 2-3 D7 follow-up):
+// native counterparts of the `pure_*` wasm exports in
+// `docx_parse::{comment_display, style_preview}`; marshalling matches
+// the wasm boundary. `None` crosses as `null`; the facade normalizes it.
+
+#[napi(catch_unwind, js_name = "pure_get_comment_text_json")]
+pub fn pure_get_comment_text_json(paragraphs_json: String, absent: bool) -> String {
+    docx_parse::comment_display::comment_text_json(&paragraphs_json, absent)
+}
+
+#[napi(catch_unwind, js_name = "pure_get_rich_comment_text_json")]
+pub fn pure_get_rich_comment_text_json(
+    content_json: String,
+    content_absent: bool,
+    block_content_json: String,
+    block_content_absent: bool,
+) -> String {
+    docx_parse::comment_display::rich_comment_text_json(
+        &content_json,
+        content_absent,
+        &block_content_json,
+        block_content_absent,
+    )
+}
+
+#[napi(catch_unwind, js_name = "pure_comment_body_text_json")]
+pub fn pure_comment_body_text_json(body_json: String, absent: bool) -> String {
+    docx_parse::comment_display::comment_body_text_json(&body_json, absent)
+}
+
+#[napi(catch_unwind, js_name = "pure_get_initials_utf16")]
+pub fn pure_get_initials_utf16(name: String) -> Uint16Array {
+    Uint16Array::new(docx_parse::comment_display::get_initials_utf16(&name))
+}
+
+#[napi(catch_unwind, js_name = "pure_get_avatar_color")]
+pub fn pure_get_avatar_color(name: String) -> String {
+    docx_parse::comment_display::get_avatar_color(&name).into()
+}
+
+#[napi(catch_unwind, js_name = "pure_get_review_color")]
+pub fn pure_get_review_color(
+    has_name: bool,
+    name: String,
+    has_color: bool,
+    color: String,
+    has_palette_index: bool,
+    palette_index: f64,
+) -> Option<String> {
+    docx_parse::comment_display::review_color_flat(
+        has_name,
+        &name,
+        has_color,
+        &color,
+        has_palette_index,
+        palette_index,
+    )
+}
+
+#[napi(catch_unwind, js_name = "pure_get_comment_semantic_id_str")]
+pub fn pure_get_comment_semantic_id_str(comment_id: String) -> String {
+    docx_parse::comment_display::comment_semantic_id_str(&comment_id)
+}
+
+#[napi(catch_unwind, js_name = "pure_get_comment_semantic_id_num")]
+pub fn pure_get_comment_semantic_id_num(comment_id: f64) -> String {
+    docx_parse::comment_display::comment_semantic_id_num(comment_id)
+}
+
+#[napi(catch_unwind, js_name = "pure_truncate_text_utf16")]
+pub fn pure_truncate_text_utf16(
+    text: String,
+    has_max_length: bool,
+    max_length: f64,
+) -> Uint16Array {
+    Uint16Array::new(docx_parse::comment_display::truncate_text_flat(
+        &text,
+        has_max_length,
+        max_length,
+    ))
+}
+
+#[napi(catch_unwind, js_name = "pure_get_style_preview_props_json")]
+pub fn pure_get_style_preview_props_json(
+    style_id: String,
+    has_font_size: bool,
+    font_size: f64,
+    bold_state: i32,
+    italic_state: i32,
+    has_color: bool,
+    color: String,
+) -> String {
+    docx_parse::style_preview::style_preview_props_json(
+        &style_id,
+        has_font_size,
+        font_size,
+        bold_state,
+        italic_state,
+        has_color,
+        &color,
+    )
+}
+
+#[napi(catch_unwind, js_name = "pure_resolve_paragraph_style_options_json")]
+pub fn pure_resolve_paragraph_style_options_json(styles_json: String, absent: bool) -> String {
+    docx_parse::style_preview::resolve_style_options_json(&styles_json, absent)
+}
+
 #[napi(catch_unwind, js_name = "sanitizeOoxml")]
 pub fn sanitize_ooxml(env: Env, data: Uint8Array, expected_format: String) -> Result<Uint8Array> {
     let _call = EngineCall::function(env);

@@ -26,3 +26,4 @@ files/types/formatting.api.d.ts
 files/types/lists.api.d.ts
 files/types/styles.api.d.ts
 files/utils/stylePreview.api.d.ts
+files/wasm/pureStylePreview.api.d.ts

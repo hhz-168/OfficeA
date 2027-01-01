@@ -269,3 +269,154 @@ pub fn truncate_text_utf16(text: &str, max_length: f64) -> Vec<u16> {
 pub fn truncate_text(text: &str, max_length: Option<f64>) -> String {
     String::from_utf16_lossy(&truncate_text_utf16(text, max_length.unwrap_or(50.0)))
 }
+
+// Facade boundary (stage 2-3 D7 follow-up): JSON wrappers matching the
+// wasm/native marshalling. `absent` distinguishes JS `undefined` from
+// JSON `null`, which the projections treat alike but the facade keeps
+// explicit. Cyclic/BigInt inputs throw at `JSON.stringify` in the
+// facade; lone surrogates cross as U+FFFD except in the UTF-16 exports.
+
+fn parse_opt(json: &str, absent: bool) -> Option<Value> {
+    if absent {
+        None
+    } else {
+        serde_json::from_str(json).ok()
+    }
+}
+
+pub fn comment_text_json(paragraphs_json: &str, absent: bool) -> String {
+    get_comment_text(parse_opt(paragraphs_json, absent).as_ref())
+}
+
+pub fn rich_comment_text_json(
+    content_json: &str,
+    content_absent: bool,
+    block_content_json: &str,
+    block_content_absent: bool,
+) -> String {
+    get_rich_comment_text(
+        parse_opt(content_json, content_absent).as_ref(),
+        parse_opt(block_content_json, block_content_absent).as_ref(),
+    )
+}
+
+pub fn comment_body_text_json(body_json: &str, absent: bool) -> String {
+    comment_body_text(parse_opt(body_json, absent).as_ref())
+}
+
+pub fn review_color_flat(
+    has_name: bool,
+    name: &str,
+    has_color: bool,
+    color: &str,
+    has_palette_index: bool,
+    palette_index: f64,
+) -> Option<String> {
+    get_review_color(
+        has_name.then_some(name),
+        has_color.then_some(color),
+        has_palette_index.then_some(palette_index),
+    )
+}
+
+pub fn comment_semantic_id_str(comment_id: &str) -> String {
+    get_comment_semantic_id(&Value::String(comment_id.into()))
+}
+
+pub fn comment_semantic_id_num(comment_id: f64) -> String {
+    match serde_json::Number::from_f64(comment_id) {
+        Some(number) => get_comment_semantic_id(&Value::Number(number)),
+        None => comment_semantic_id_str(if comment_id.is_nan() {
+            "NaN"
+        } else if comment_id > 0.0 {
+            "Infinity"
+        } else {
+            "-Infinity"
+        }),
+    }
+}
+
+pub fn truncate_text_flat(text: &str, has_max_length: bool, max_length: f64) -> Vec<u16> {
+    truncate_text_utf16(text, if has_max_length { max_length } else { 50.0 })
+}
+
+#[cfg(feature = "wasm")]
+use wasm_bindgen::prelude::*;
+
+#[cfg(feature = "wasm")]
+#[wasm_bindgen]
+pub fn pure_get_comment_text_json(paragraphs_json: &str, absent: bool) -> String {
+    comment_text_json(paragraphs_json, absent)
+}
+
+#[cfg(feature = "wasm")]
+#[wasm_bindgen]
+pub fn pure_get_rich_comment_text_json(
+    content_json: &str,
+    content_absent: bool,
+    block_content_json: &str,
+    block_content_absent: bool,
+) -> String {
+    rich_comment_text_json(
+        content_json,
+        content_absent,
+        block_content_json,
+        block_content_absent,
+    )
+}
+
+#[cfg(feature = "wasm")]
+#[wasm_bindgen]
+pub fn pure_comment_body_text_json(body_json: &str, absent: bool) -> String {
+    comment_body_text_json(body_json, absent)
+}
+
+#[cfg(feature = "wasm")]
+#[wasm_bindgen]
+pub fn pure_get_initials_utf16(name: &str) -> Vec<u16> {
+    get_initials_utf16(name)
+}
+
+#[cfg(feature = "wasm")]
+#[wasm_bindgen]
+pub fn pure_get_avatar_color(name: &str) -> String {
+    get_avatar_color(name).into()
+}
+
+#[cfg(feature = "wasm")]
+#[wasm_bindgen]
+pub fn pure_get_review_color(
+    has_name: bool,
+    name: &str,
+    has_color: bool,
+    color: &str,
+    has_palette_index: bool,
+    palette_index: f64,
+) -> Option<String> {
+    review_color_flat(
+        has_name,
+        name,
+        has_color,
+        color,
+        has_palette_index,
+        palette_index,
+    )
+}
+
+#[cfg(feature = "wasm")]
+#[wasm_bindgen]
+pub fn pure_get_comment_semantic_id_str(comment_id: &str) -> String {
+    comment_semantic_id_str(comment_id)
+}
+
+#[cfg(feature = "wasm")]
+#[wasm_bindgen]
+pub fn pure_get_comment_semantic_id_num(comment_id: f64) -> String {
+    comment_semantic_id_num(comment_id)
+}
+
+#[cfg(feature = "wasm")]
+#[wasm_bindgen]
+pub fn pure_truncate_text_utf16(text: &str, has_max_length: bool, max_length: f64) -> Vec<u16> {
+    truncate_text_flat(text, has_max_length, max_length)
+}

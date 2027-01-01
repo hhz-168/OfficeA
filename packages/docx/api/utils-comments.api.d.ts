@@ -23,3 +23,4 @@ files/types/drawingml.api.d.ts
 files/types/formatting.api.d.ts
 files/types/lists.api.d.ts
 files/utils/comments.api.d.ts
+files/wasm/pureCommentDisplay.api.d.ts
