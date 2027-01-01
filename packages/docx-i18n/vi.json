@@ -524,7 +524,9 @@
     "changeBy": "Thay đổi bởi {author}",
     "changeCount": "{count, plural, other {# thay đổi}}",
     "acceptAll": "Chấp nhận tất cả",
-    "acceptAllChanges": "Chấp nhận tất cả thay đổi"
+    "acceptAllChanges": "Chấp nhận tất cả thay đổi",
+    "rejectAll": "Từ chối tất cả",
+    "rejectAllChanges": "Từ chối tất cả thay đổi"
   },
   "revisions": {
     "paragraphMarkInserted": "Đã chèn dấu ngắt đoạn",

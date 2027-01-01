@@ -524,7 +524,9 @@
     "changeBy": "שינוי של {author}",
     "changeCount": "{count, plural, one {# שינוי} two {# שינויים} other {# שינויים}}",
     "acceptAll": "קבל הכל",
-    "acceptAllChanges": "קבל את כל השינויים"
+    "acceptAllChanges": "קבל את כל השינויים",
+    "rejectAll": "דחה הכל",
+    "rejectAllChanges": "דחה את כל השינויים"
   },
   "revisions": {
     "paragraphMarkInserted": "סימן פסקה שנוסף",

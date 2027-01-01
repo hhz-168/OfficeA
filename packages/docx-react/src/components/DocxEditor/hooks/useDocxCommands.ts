@@ -424,6 +424,7 @@ export interface DocxCommandsHandle {
 
 interface DocxCommandBindingHandle extends DocxCommandsHandle {
   acceptReviewChanges(revisionIds: readonly number[]): Promise<void>;
+  rejectReviewChanges(revisionIds: readonly number[]): Promise<void>;
 }
 
 /** Creates the editor's command store and binds it to live editor state. */
@@ -1045,7 +1046,7 @@ export function useDocxCommandBinding(inputs: DocxCommandInputs, showTableGridli
   );
 
   return useMemo(() => {
-    const acceptReviewChanges = async (revisionIds: readonly number[]) => {
+    const resolveReviewChanges = async (revisionIds: readonly number[], decision: 'accept' | 'reject') => {
       const { session } = latest.current;
       if (!session || binding.isViewer?.() || revisionIds.length === 0) return;
 
@@ -1078,7 +1079,8 @@ export function useDocxCommandBinding(inputs: DocxCommandInputs, showTableGridli
           let changed = false;
           const accept = (target: YrsChangeTarget) => {
             try {
-              if (session.acceptChange(target).revisionIds.length === 0) return false;
+              const receipt = decision === 'accept' ? session.acceptChange(target) : session.rejectChange(target);
+              if (receipt.revisionIds.length === 0) return false;
               changed = true;
               return true;
             } catch (error) {
@@ -1087,7 +1089,7 @@ export function useDocxCommandBinding(inputs: DocxCommandInputs, showTableGridli
                 'revisionId' in target && typeof message === 'string' &&
                 /^tracked change ".*" was not found$/.test(message)
               ) return false;
-              console.error('[docx commands] reviewAccept failed', error);
+              console.error(`[docx commands] review${decision === 'accept' ? 'Accept' : 'Reject'} failed`, error);
               return false;
             }
           };
@@ -1108,7 +1110,7 @@ export function useDocxCommandBinding(inputs: DocxCommandInputs, showTableGridli
                   if (range && accept(range)) continue;
                 }
               } catch (error) {
-                console.error('[docx commands] reviewAccept failed', error);
+                console.error(`[docx commands] review${decision === 'accept' ? 'Accept' : 'Reject'} failed`, error);
               }
               for (const { revisionId } of listed) byId.add(revisionId);
             }
@@ -1121,7 +1123,7 @@ export function useDocxCommandBinding(inputs: DocxCommandInputs, showTableGridli
                 session.setUndoCaptureMode(undoMode);
                 session.addUndoBoundary();
               } catch (error) {
-                console.error('[docx commands] reviewAccept failed', error);
+                console.error(`[docx commands] review${decision === 'accept' ? 'Accept' : 'Reject'} failed`, error);
               }
             }
             const currentEditor = latest.current.pagedEditorRef.current;
@@ -1138,7 +1140,7 @@ export function useDocxCommandBinding(inputs: DocxCommandInputs, showTableGridli
         });
       } catch (error) {
         if (!(error instanceof DocxCommandAdmissionError)) {
-          console.error('[docx commands] reviewAccept failed', error);
+          console.error(`[docx commands] review${decision === 'accept' ? 'Accept' : 'Reject'} failed`, error);
         }
       }
     };
@@ -1153,6 +1155,8 @@ export function useDocxCommandBinding(inputs: DocxCommandInputs, showTableGridli
         },
       });
     };
-    return { controller, open: openDialog, complete, acceptReviewChanges };
+    const acceptReviewChanges = (revisionIds: readonly number[]) => resolveReviewChanges(revisionIds, 'accept');
+    const rejectReviewChanges = (revisionIds: readonly number[]) => resolveReviewChanges(revisionIds, 'reject');
+    return { controller, open: openDialog, complete, acceptReviewChanges, rejectReviewChanges };
   }, [binding, controller, openDialog]);
 }

@@ -49,6 +49,7 @@ import {
   yrsIdToNumericId,
 } from '@betteroffice/docx/layout/render';
 
+import { preloadPureUtilsWasm, twipsToPixels } from '@betteroffice/docx';
 import { cn } from '../lib/utils';
 import type {
   DocxEditorCollaborationOptions,
@@ -977,6 +978,35 @@ import {
   createCommentIdAllocator,
 } from './DocxEditor/commentFactories';
 
+function pureUtilsAvailable(): boolean {
+  try {
+    twipsToPixels(1440);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** The editor chrome calls the Rust pure utils synchronously while rendering,
+ * so the editor loads that wasm itself instead of requiring the host to. */
+function usePureUtilsWasm(onError: DocxEditorProps['onError']): boolean {
+  const [ready, setReady] = useState(pureUtilsAvailable);
+  const latest = useRef(onError);
+  latest.current = onError;
+  useEffect(() => {
+    if (ready) return;
+    let live = true;
+    preloadPureUtilsWasm().then(
+      () => { if (live) setReady(true); },
+      (cause: unknown) => {
+        if (live) latest.current?.(cause instanceof Error ? cause : new Error(String(cause)));
+      }
+    );
+    return () => { live = false; };
+  }, [ready]);
+  return ready;
+}
+
 /**
  * DocxEditor - Complete DOCX editor component
  */
@@ -992,7 +1022,15 @@ export const DocxEditor = forwardRef<DocxEditorRef, DocxEditorProps>(function Do
     [props.measurementFontProvider, hostedFamilies]
   );
   const choice = useDocxEditorRoute(props);
+  const pureUtilsReady = usePureUtilsWasm(props.onError);
   if (choice.route === 'sync-api-error') return <DocxSyncApiRefusal key={choice.route} {...props} />;
+  if (!pureUtilsReady) {
+    return (
+      <div dir="ltr" className={props.className} style={props.style}>
+        {props.loadingIndicator || <DefaultLoadingIndicator />}
+      </div>
+    );
+  }
   if (choice.route === 'peerless') return <LazyPeerlessDocxEditor key={choice.route} {...props} measurementFontProvider={measurementFontProvider} ref={ref} />;
   return <LegacyDocxEditor key={choice.route} {...props} measurementFontProvider={measurementFontProvider} ref={ref} />;
 });
@@ -3019,6 +3057,9 @@ const LegacyDocxEditor = forwardRef<DocxEditorRef, DocxEditorBaseProps>(function
                     setActive={setExpandedSidebarItem} select={(item) => pagedEditorRef.current?.setSelection(item.anchorPos)}
                     readOnly={readOnly}
                     acceptAll={() => void commands.acceptReviewChanges(
+                      reviewItems.flatMap((item) => reviewRevisionIds(item.review!.change))
+                    )}
+                    rejectAll={() => void commands.rejectReviewChanges(
                       reviewItems.flatMap((item) => reviewRevisionIds(item.review!.change))
                     )}>
                     {node}

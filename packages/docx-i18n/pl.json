@@ -524,7 +524,9 @@
     "changeBy": "Zmiana autorstwa {author}",
     "changeCount": "{count, plural, one {# zmiana} few {# zmiany} many {# zmian} other {# zmiany}}",
     "acceptAll": "Zaakceptuj wszystkie",
-    "acceptAllChanges": "Zaakceptuj wszystkie zmiany"
+    "acceptAllChanges": "Zaakceptuj wszystkie zmiany",
+    "rejectAll": "Odrzuć wszystko",
+    "rejectAllChanges": "Odrzuć wszystkie zmiany"
   },
   "revisions": {
     "paragraphMarkInserted": "Wstawiono podział akapitu",

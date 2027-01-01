@@ -524,7 +524,9 @@
     "changeBy": "Исправление: {author}",
     "changeCount": "{count, plural, one {# исправление} few {# исправления} many {# исправлений} other {# исправления}}",
     "acceptAll": "Принять все",
-    "acceptAllChanges": "Принять все исправления"
+    "acceptAllChanges": "Принять все исправления",
+    "rejectAll": "Отклонить все",
+    "rejectAllChanges": "Отклонить все изменения"
   },
   "revisions": {
     "paragraphMarkInserted": "Вставлен разрыв абзаца",

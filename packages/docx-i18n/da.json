@@ -524,7 +524,9 @@
     "changeBy": "Ændret af {author}",
     "changeCount": "{count, plural, one {# ændring} other {# ændringer}}",
     "acceptAll": "Acceptér alle",
-    "acceptAllChanges": "Acceptér alle ændringer"
+    "acceptAllChanges": "Acceptér alle ændringer",
+    "rejectAll": "Afvis alle",
+    "rejectAllChanges": "Afvis alle ændringer"
   },
   "revisions": {
     "paragraphMarkInserted": "Indsat afsnitsmærke",

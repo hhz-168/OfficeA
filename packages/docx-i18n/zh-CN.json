@@ -524,7 +524,9 @@
     "changeBy": "{author} 的修订",
     "changeCount": "{count, plural, other {# 处修订}}",
     "acceptAll": "全部接受",
-    "acceptAllChanges": "接受所有修订"
+    "acceptAllChanges": "接受所有修订",
+    "rejectAll": "全部拒绝",
+    "rejectAllChanges": "拒绝所有更改"
   },
   "revisions": {
     "paragraphMarkInserted": "已插入段落分隔符",

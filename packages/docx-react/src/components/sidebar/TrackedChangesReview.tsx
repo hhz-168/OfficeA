@@ -6,8 +6,8 @@ import { SIDEBAR_DOCUMENT_SHIFT, SIDEBAR_PAGE_GAP } from './constants';
 import { ambiguousReviewIds, resolveReviewAuthor, type ReviewAnchor, ReviewAvatar, reviewAuthorStyle, TrackedChangesContext, useReviewPeers,
   type ReviewSidebarItem, type TrackedChangeAuthor, type TrackedChangesOptions } from './trackedChanges';
 
-export function ReviewSummary({ authors, count, orientation, acceptAll }: {
-  authors: TrackedChangeAuthor[]; count: number; orientation: 'horizontal' | 'vertical'; acceptAll(): void;
+export function ReviewSummary({ authors, count, orientation, acceptAll, rejectAll }: {
+  authors: TrackedChangeAuthor[]; count: number; orientation: 'horizontal' | 'vertical'; acceptAll(): void; rejectAll(): void;
 }) {
   const { t } = useTranslation();
   return <div className="docx-review-summary" data-orientation={orientation}>
@@ -16,6 +16,8 @@ export function ReviewSummary({ authors, count, orientation, acceptAll }: {
     <span className="docx-review-summary__count" title={t('trackedChanges.changeCount', { count })}>{orientation === 'horizontal' ? t('trackedChanges.changeCount', { count }) : count}</span>
     <button type="button" className="docx-review-accept-all" title={t('trackedChanges.acceptAllChanges')} aria-label={t('trackedChanges.acceptAllChanges')}
       onClick={acceptAll}>{orientation === 'horizontal' ? t('trackedChanges.acceptAll') : <svg className="docx-review-accept-all__icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 8.6 4.4 11.4 10.2 4.8M7.6 11.2 8 11.4 14.4 4.8" /></svg>}</button>
+    <button type="button" className="docx-review-accept-all" data-action="reject-all" title={t('trackedChanges.rejectAllChanges')} aria-label={t('trackedChanges.rejectAllChanges')}
+      onClick={rejectAll}>{orientation === 'horizontal' ? t('trackedChanges.rejectAll') : <svg className="docx-review-accept-all__icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13" /></svg>}</button>
   </div>;
 }
 
@@ -25,7 +27,7 @@ type Placement = ReviewAnchor & { x: number; y: number; bottom: number; end: Poi
 const noopMeasure = () => {};
 
 export function TrackedChangesReview({ children, items, options, collaboration, pages, rects, zoom, pageWidth, sidebarOpen,
-  hostRef, scrollerRef, originRef, activeId, setActive, select, readOnly, acceptAll,
+  hostRef, scrollerRef, originRef, activeId, setActive, select, readOnly, acceptAll, rejectAll,
 }: {
   children: ReactNode;
   items: ReviewSidebarItem[];
@@ -45,6 +47,7 @@ export function TrackedChangesReview({ children, items, options, collaboration, 
   select(item: ReviewSidebarItem): void;
   readOnly: boolean;
   acceptAll(): void;
+  rejectAll(): void;
 }) {
   const { t } = useTranslation();
   const dotsMode = options?.display === 'dots';
@@ -246,7 +249,7 @@ export function TrackedChangesReview({ children, items, options, collaboration, 
       {leaders.map(({ id, path }) => <svg key={id} className="docx-review-leader" data-review-item={id} aria-hidden="true"
         style={reviewAuthorStyle(authors[items.findIndex(item => item.id === id)]!)}><path className="docx-review-leader__path" d={path} /></svg>)}
       {items.length > 0 && !readOnly && layout.ready && <div className="docx-review-summary-position" ref={positionSummary}>
-        <ReviewSummary authors={authors} count={items.length} orientation={dotsMode ? 'vertical' : 'horizontal'} acceptAll={acceptAll} />
+        <ReviewSummary authors={authors} count={items.length} orientation={dotsMode ? 'vertical' : 'horizontal'} acceptAll={acceptAll} rejectAll={rejectAll} />
       </div>}
       {dotsMode && pages.map(page => {
         const placements = layout.placements.filter(placement => placement.pageIndex === page.page.pageIndex);

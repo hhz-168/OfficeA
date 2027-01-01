@@ -524,7 +524,9 @@
     "changeBy": "{author} による変更",
     "changeCount": "{count, plural, other {# 件の変更}}",
     "acceptAll": "すべて承諾",
-    "acceptAllChanges": "すべての変更を承諾"
+    "acceptAllChanges": "すべての変更を承諾",
+    "rejectAll": "すべて却下",
+    "rejectAllChanges": "すべての変更を却下"
   },
   "revisions": {
     "paragraphMarkInserted": "段落記号が挿入されました",

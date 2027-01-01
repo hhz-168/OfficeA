@@ -524,7 +524,9 @@
     "changeBy": "تغيير بواسطة {author}",
     "changeCount": "{count, plural, zero {لا تغييرات} one {تغيير واحد} two {تغييران} few {# تغييرات} many {# تغييرًا} other {# تغيير}}",
     "acceptAll": "قبول الكل",
-    "acceptAllChanges": "قبول كافة التغييرات"
+    "acceptAllChanges": "قبول كافة التغييرات",
+    "rejectAll": "رفض الكل",
+    "rejectAllChanges": "رفض كافة التغييرات"
   },
   "revisions": {
     "paragraphMarkInserted": "تم إدراج فاصل فقرة",

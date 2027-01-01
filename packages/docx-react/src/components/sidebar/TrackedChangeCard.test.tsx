@@ -107,7 +107,7 @@ test('summary orientations count changes, cap distinct avatars and accept every 
   const changes = [change, { ...change, revisionId: 10, insertionRevisionId: 11, coalescedRevisionIds: [] }];
   const authors = ['A', 'B', 'A', 'C', 'D'].map(name => resolveReviewAuthor(name));
   const acceptAll = () => changes.forEach(change => decideReviewChange(change, id => { accepted.push(id); }));
-  const view = render(<ReviewSummary authors={authors} count={2} orientation="horizontal" acceptAll={acceptAll} />);
+  const view = render(<ReviewSummary authors={authors} count={2} orientation="horizontal" acceptAll={acceptAll} rejectAll={() => {}} />);
   expect(view.container.querySelector('.docx-review-summary')?.getAttribute('data-orientation')).toBe('horizontal');
   expect(view.container.querySelectorAll('.docx-review-avatar')).toHaveLength(3);
   expect(view.container.querySelector('.docx-review-summary__count')?.textContent).toBe('2 changes');
@@ -115,7 +115,7 @@ test('summary orientations count changes, cap distinct avatars and accept every 
   fireEvent.click(view.getByRole('button', { name: 'Accept all changes' }));
   expect(accepted).toEqual([7, 8, 9, 10, 11]);
   expect(reviewRevisionIds(change)).toEqual([7, 8, 9]);
-  view.rerender(<ReviewSummary authors={authors} count={2} orientation="vertical" acceptAll={acceptAll} />);
+  view.rerender(<ReviewSummary authors={authors} count={2} orientation="vertical" acceptAll={acceptAll} rejectAll={() => {}} />);
   expect(view.container.querySelector('.docx-review-summary')?.getAttribute('data-orientation')).toBe('vertical');
   expect(view.container.querySelector('.docx-review-summary__count')?.textContent).toBe('2');
   expect(view.getByRole('button', { name: 'Accept all changes' }).querySelector('svg')).not.toBeNull();
@@ -132,7 +132,7 @@ function DotsHarness({ options = { display: 'dots' }, readOnly = false, pages = 
   const rects = new Map(items.slice(0, placed).map(item => [item.id, changeRects]));
   return <div ref={scroller}><div ref={host}><TrackedChangesReview items={items} options={options} pages={pages}
     rects={rects} zoom={1} pageWidth={600} sidebarOpen={false} hostRef={host} scrollerRef={scroller} activeId={active} setActive={setActive}
-    select={() => {}} readOnly={readOnly} acceptAll={() => {}}>{options.display !== 'dots' && items.map(item => <div key={item.id}>{item.render({ ...sidebarProps, isExpanded: item.id === active, onToggleExpand: () => setActive(item.id) })}</div>)}</TrackedChangesReview></div></div>;
+    select={() => {}} readOnly={readOnly} acceptAll={() => {}} rejectAll={() => {}}>{options.display !== 'dots' && items.map(item => <div key={item.id}>{item.render({ ...sidebarProps, isExpanded: item.id === active, onToggleExpand: () => setActive(item.id) })}</div>)}</TrackedChangesReview></div></div>;
 }
 
 test('dots open on hover and focus, survive the balloon grace period, close on Escape and navigate', async () => {
@@ -355,7 +355,7 @@ test('custom card layout navigation uses current items and select after removing
     const [active, setActive] = useState<string | null>('A');
     return <TrackedChangesReview items={items} options={options} pages={onePage} rects={new Map()}
       zoom={1} pageWidth={600} sidebarOpen hostRef={{ current: null }} scrollerRef={{ current: null }}
-      activeId={active} setActive={setActive} select={select} readOnly={false} acceptAll={() => {}}>
+      activeId={active} setActive={setActive} select={select} readOnly={false} acceptAll={() => {}} rejectAll={() => {}}>
       {items.map(item => <div key={item.id}>{item.render({ ...sidebarProps, isExpanded: item.id === active })}</div>)}
     </TrackedChangesReview>;
   }
@@ -384,7 +384,7 @@ test('viewport-only scroll frames move the summary without rendering review dots
     const host = useRef<HTMLDivElement>(null), scroller = useRef<HTMLDivElement>(null);
     return <div ref={scroller}><div ref={host}><TrackedChangesReview items={items} options={options} pages={pages}
       rects={rects} zoom={1} pageWidth={600} sidebarOpen={false} hostRef={host} scrollerRef={scroller}
-      activeId={items[0]!.id} setActive={() => {}} select={() => {}} readOnly={false} acceptAll={() => {}}>
+      activeId={items[0]!.id} setActive={() => {}} select={() => {}} readOnly={false} acceptAll={() => {}} rejectAll={() => {}}>
       {null}
     </TrackedChangesReview></div></div>;
   }
@@ -430,7 +430,7 @@ test('review cards share an index map instead of scanning the items for each car
   const options: TrackedChangesOptions = { renderCard: props => <div>{props.index + 1}/{props.total}</div> };
   const view = render(<TrackedChangesReview items={items} options={options} pages={onePage} rects={new Map()}
     zoom={1} pageWidth={600} sidebarOpen hostRef={{ current: null }} scrollerRef={{ current: null }}
-    activeId={null} setActive={() => {}} select={() => {}} readOnly={false} acceptAll={() => {}}>
+    activeId={null} setActive={() => {}} select={() => {}} readOnly={false} acceptAll={() => {}} rejectAll={() => {}}>
     {items.map(item => <div key={item.id}>{item.render(sidebarProps)}</div>)}
   </TrackedChangesReview>);
   expect(view.getByText('1/120')).not.toBeNull();

@@ -524,7 +524,9 @@
     "changeBy": "Perubahan oleh {author}",
     "changeCount": "{count, plural, other {# perubahan}}",
     "acceptAll": "Terima semua",
-    "acceptAllChanges": "Terima semua perubahan"
+    "acceptAllChanges": "Terima semua perubahan",
+    "rejectAll": "Tolak semua",
+    "rejectAllChanges": "Tolak semua perubahan"
   },
   "revisions": {
     "paragraphMarkInserted": "Menyisipkan tanda paragraf",

@@ -524,7 +524,9 @@
     "changeBy": "Wijziging door {author}",
     "changeCount": "{count, plural, one {# wijziging} other {# wijzigingen}}",
     "acceptAll": "Alles accepteren",
-    "acceptAllChanges": "Alle wijzigingen accepteren"
+    "acceptAllChanges": "Alle wijzigingen accepteren",
+    "rejectAll": "Alles weigeren",
+    "rejectAllChanges": "Alle wijzigingen weigeren"
   },
   "revisions": {
     "paragraphMarkInserted": "Alinea-einde ingevoegd",

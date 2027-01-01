@@ -524,7 +524,9 @@
     "changeBy": "Modifica di {author}",
     "changeCount": "{count, plural, one {# modifica} many {# modifiche} other {# modifiche}}",
     "acceptAll": "Accetta tutto",
-    "acceptAllChanges": "Accetta tutte le modifiche"
+    "acceptAllChanges": "Accetta tutte le modifiche",
+    "rejectAll": "Rifiuta tutto",
+    "rejectAllChanges": "Rifiuta tutte le modifiche"
   },
   "revisions": {
     "paragraphMarkInserted": "Interruzione di paragrafo inserita",

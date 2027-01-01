@@ -524,7 +524,9 @@
     "changeBy": "{author}님의 변경 내용",
     "changeCount": "{count, plural, other {변경 내용 #개}}",
     "acceptAll": "모두 수락",
-    "acceptAllChanges": "모든 변경 내용 수락"
+    "acceptAllChanges": "모든 변경 내용 수락",
+    "rejectAll": "모두 거부",
+    "rejectAllChanges": "모든 변경 내용 거부"
   },
   "revisions": {
     "paragraphMarkInserted": "단락 나누기 삽입됨",

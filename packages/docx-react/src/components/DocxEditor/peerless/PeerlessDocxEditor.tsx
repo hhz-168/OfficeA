@@ -1517,7 +1517,7 @@ export const PeerlessDocxEditor = forwardRef<DocxEditorRef, DocxEditorProps>(fun
     if (item) setExpandedSidebarItem(item.id);
     else setExpandedSidebarItem(current => current && reviewItems.some(item => item.id === current) ? null : current);
   }, [sourceKey, documentKey, selectionKey, selected, review, reviewItems, expandedSidebarItem]);
-  const acceptAllReviewItems = useCallback(() => {
+  const resolveAllReviewItems = useCallback((decision: 'accepted' | 'rejected') => {
     const shown = [...reviewItems];
     void (async () => {
       const snapshot = controller.reviewSnapshot() ?? (await controller.query<'reviewSnapshot'>({ kind: 'reviewSnapshot' })).value;
@@ -1527,7 +1527,7 @@ export const PeerlessDocxEditor = forwardRef<DocxEditorRef, DocxEditorProps>(fun
       for (const id of new Set(revisions.flatMap(item => reviewRevisionIds(item.review!.change)))) {
         const revisionId = nativeIds.get(id);
         if (revisionId) {
-          const result = await controller.commands.store.execute('reviewAccept', { revisionId });
+          const result = await controller.commands.store.execute(decision === 'accepted' ? 'reviewAccept' : 'reviewReject', { revisionId });
           if (!result.ok) throw new Error(result.failure.message);
         }
       }
@@ -1535,12 +1535,14 @@ export const PeerlessDocxEditor = forwardRef<DocxEditorRef, DocxEditorProps>(fun
       if (proposals.length) {
         const current = await controller.ref.getProposals();
         const result = await controller.ref.setProposalStates({ expectVersion: current.version, expectPreviewVersion: current.previewVersion,
-          changes: proposals.map(id => ({ id, state: 'accepted' as const })) });
+          changes: proposals.map(id => ({ id, state: decision })) });
         if (!result.ok) throw new Error(result.failure.message ?? result.failure.code);
       }
-      if (unresolved.length) throw new Error(`Accept all could not resolve revisions ${unresolved.map(item => item.review!.change.revisionId).join(', ')}`);
+      if (unresolved.length) throw new Error(`${decision === 'accepted' ? 'Accept' : 'Reject'} all could not resolve revisions ${unresolved.map(item => item.review!.change.revisionId).join(', ')}`);
     })().catch(reportRecoverableError);
   }, [reviewItems, controller, reportRecoverableError]);
+  const acceptAllReviewItems = useCallback(() => resolveAllReviewItems('accepted'), [resolveAllReviewItems]);
+  const rejectAllReviewItems = useCallback(() => resolveAllReviewItems('rejected'), [resolveAllReviewItems]);
   const showOutlineButton = props.showOutlineButton ?? true;
   const outlineWidth = navigation.showOutline ? OUTLINE_RESERVED_SPACE : showOutlineButton ? OUTLINE_BUTTON_RESERVED_SPACE : 20;
   const fitted = useInitialPageFit(scroller, initialZoom,
@@ -1608,7 +1610,7 @@ export const PeerlessDocxEditor = forwardRef<DocxEditorRef, DocxEditorProps>(fun
       <TrackedChangesReview key={sourceKey} items={reviewItems} options={props.trackedChanges} collaboration={reviewCollaboration}
         pages={pages} rects={reviewRects} zoom={zoom} pageWidth={pageWidth} sidebarOpen={sidebarOpen}
         hostRef={host} scrollerRef={scroller} activeId={expandedSidebarItem} setActive={setExpandedSidebarItem} select={selectReviewItem}
-        readOnly={effectiveReadOnly} acceptAll={acceptAllReviewItems}>
+        readOnly={effectiveReadOnly} acceptAll={acceptAllReviewItems} rejectAll={rejectAllReviewItems}>
       {floating && <WorkerCommentButton top={floating.y * zoom} left={floating.right * zoom + 24} onAdd={() => { void workerComments.beginAddComment(); }} />}
       {documentReady && sidebarItems.length > 0 && <UnifiedSidebar key={`${sourceKey}:${JSON.stringify(shellState.view?.identity)}`} items={sidebarItems} anchorPositions={anchorPositions} renderedDomContext={geometry?.dom ?? null}
         pageWidth={pageWidth} zoom={zoom} editorContainerRef={scroller} documentShift={documentShift} width={columnWidth} activeItemId={expandedSidebarItem} onExpandedItemChange={setExpandedSidebarItem} />}

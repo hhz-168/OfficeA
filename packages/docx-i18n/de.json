@@ -524,7 +524,9 @@
     "changeBy": "Änderung von {author}",
     "changeCount": "{count, plural, one {# Änderung} other {# Änderungen}}",
     "acceptAll": "Alle annehmen",
-    "acceptAllChanges": "Alle Änderungen annehmen"
+    "acceptAllChanges": "Alle Änderungen annehmen",
+    "rejectAll": "Alle ablehnen",
+    "rejectAllChanges": "Alle Änderungen ablehnen"
   },
   "revisions": {
     "paragraphMarkInserted": "Absatzmarke eingefügt",

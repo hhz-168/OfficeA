@@ -524,7 +524,9 @@
     "changeBy": "Зміна від {author}",
     "changeCount": "{count, plural, one {# зміна} few {# зміни} many {# змін} other {# зміни}}",
     "acceptAll": "Прийняти все",
-    "acceptAllChanges": "Прийняти всі зміни"
+    "acceptAllChanges": "Прийняти всі зміни",
+    "rejectAll": "Відхилити все",
+    "rejectAllChanges": "Відхилити всі зміни"
   },
   "revisions": {
     "paragraphMarkInserted": "Вставлено розрив абзацу",

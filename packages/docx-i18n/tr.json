@@ -524,7 +524,9 @@
     "changeBy": "{author} tarafından değişiklik",
     "changeCount": "{count, plural, one {# değişiklik} other {# değişiklik}}",
     "acceptAll": "Tümünü kabul et",
-    "acceptAllChanges": "Tüm değişiklikleri kabul et"
+    "acceptAllChanges": "Tüm değişiklikleri kabul et",
+    "rejectAll": "Tümünü reddet",
+    "rejectAllChanges": "Tüm değişiklikleri reddet"
   },
   "revisions": {
     "paragraphMarkInserted": "Eklenen paragraf işareti",
