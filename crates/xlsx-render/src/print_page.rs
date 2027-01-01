@@ -1,6 +1,8 @@
+use std::sync::Arc;
+
 use crate::{
-    DisplayList, DrawCmd, GeometryPathCommand, GridMeta, Margins, PaperSize, PrintPage, Rect,
-    scaled,
+    Align, DisplayList, DrawCmd, GeometryPathCommand, GridMeta, Margins, PaperSize, PrintPage,
+    Rect, scaled,
 };
 
 /// Range-local lists and the unscaled width and height of the repeated tracks in points.
@@ -12,6 +14,10 @@ pub struct PrintPageBands {
     pub body: Option<DisplayList>,
     pub repeated_size_pt: (f64, f64),
     pub header_footer: Vec<DrawCmd>,
+    /// Row/column heading labels, already placed in paper pixels.
+    pub headings: Vec<DrawCmd>,
+    /// `pageSetup/@blackAndWhite`: paint every colour as its grey.
+    pub black_and_white: bool,
 }
 
 /// Rounds physical paper dimensions up to whole output pixels.
@@ -137,7 +143,189 @@ pub fn compose_print_page(
         }
     }
     frame.commands.extend(bands.header_footer);
+    frame.commands.extend(bands.headings);
+    if bands.black_and_white {
+        for command in &mut frame.commands {
+            grayscale_command(command);
+        }
+    }
     frame
+}
+
+fn grayscale(color: &Arc<str>) -> Arc<str> {
+    let hex = color.strip_prefix('#').unwrap_or(color);
+    let parse = |s: &str| u8::from_str_radix(s, 16).ok().map(f64::from);
+    let rgb = match hex.len() {
+        6 => Some((parse(&hex[0..2]), parse(&hex[2..4]), parse(&hex[4..6]))),
+        8 => Some((parse(&hex[2..4]), parse(&hex[4..6]), parse(&hex[6..8]))),
+        _ => None,
+    };
+    let Some((Some(r), Some(g), Some(b))) = rgb else {
+        return color.clone();
+    };
+    let grey = (0.299 * r + 0.587 * g + 0.114 * b).round() as u8;
+    format!("#{grey:02x}{grey:02x}{grey:02x}").into()
+}
+
+fn grayscale_command(command: &mut DrawCmd) {
+    match command {
+        DrawCmd::PatternFill { fg, bg, .. } => {
+            *fg = grayscale(fg);
+            *bg = grayscale(bg);
+        }
+        DrawCmd::FillRect { color, .. } | DrawCmd::Line { color, .. } => {
+            *color = grayscale(color);
+        }
+        DrawCmd::Path { fill, stroke, .. } => {
+            *fill = grayscale(fill);
+            if let Some(stroke) = stroke {
+                stroke.color = grayscale(&stroke.color);
+            }
+        }
+        DrawCmd::Text {
+            color,
+            highlight,
+            runs,
+            ..
+        } => {
+            *color = grayscale(color);
+            if let Some(highlight) = highlight {
+                *highlight = grayscale(highlight);
+            }
+            for run in runs {
+                if let Some(run_color) = &mut run.color {
+                    *run_color = grayscale(run_color);
+                }
+            }
+        }
+        DrawCmd::Image { .. } => {}
+    }
+}
+
+/// Row-number and column-letter labels in the heading bands `paginate`
+/// reserved at the content origin, in paper pixels.
+#[allow(clippy::too_many_arguments)]
+pub fn print_heading_commands(
+    page: &PrintPage,
+    dpi: u32,
+    headings_pt: (f64, f64),
+    col_widths_pt: &[f64],
+    row_heights_pt: &[f64],
+    font_family: &str,
+    font_size_pt: f32,
+) -> Vec<DrawCmd> {
+    let pixels = |points: f64| (points * f64::from(dpi) / 72.0) as f32;
+    let (origin_x, origin_y) = page.content_origin_pt;
+    let heading_w = headings_pt.0 * page.scale;
+    let heading_h = headings_pt.1 * page.scale;
+    let font_size = font_size_pt * page.scale as f32;
+    let mut commands = Vec::new();
+    let mut label = |x: f64, y: f64, w: f64, h: f64, text: String| {
+        if w <= 0.0 || h <= 0.0 {
+            return;
+        }
+        let rect = Rect {
+            x: pixels(x),
+            y: pixels(y),
+            w: pixels(w),
+            h: pixels(h),
+        };
+        commands.push(DrawCmd::FillRect {
+            x: rect.x,
+            y: rect.y,
+            w: rect.w,
+            h: rect.h,
+            color: "#f2f2f2".into(),
+            clip: None,
+        });
+        commands.push(DrawCmd::Line {
+            x1: rect.x,
+            y1: rect.y + rect.h,
+            x2: rect.x + rect.w,
+            y2: rect.y + rect.h,
+            width: 1.0,
+            color: "#bfbfbf".into(),
+            style: None,
+            rail: None,
+            clip: None,
+        });
+        commands.push(DrawCmd::Line {
+            x1: rect.x + rect.w,
+            y1: rect.y,
+            x2: rect.x + rect.w,
+            y2: rect.y + rect.h,
+            width: 1.0,
+            color: "#bfbfbf".into(),
+            style: None,
+            rail: None,
+            clip: None,
+        });
+        if !text.is_empty() {
+            commands.push(DrawCmd::Text {
+                x: rect.x + rect.w / 2.0,
+                y: rect.y + rect.h / 2.0 + pixels(font_size as f64 * 0.35),
+                text: text.into(),
+                font_size,
+                color: "#000000".into(),
+                clip: rect,
+                align: Align::Center,
+                bold: false,
+                italic: false,
+                underline: false,
+                underline_style: None,
+                strike: false,
+                highlight: None,
+                dashed_underline: false,
+                font_family: Some(font_family.into()),
+                number_format: None,
+                ghost: false,
+                chart: false,
+                rotation_deg: None,
+                rotation_box: None,
+                rotation_valign: None,
+                stacked: false,
+                wrap: None,
+                runs: Vec::new(),
+            });
+        }
+    };
+    label(origin_x, origin_y, heading_w, heading_h, String::new());
+    let mut x = origin_x + heading_w;
+    for band in [page.repeated_cols, Some(page.cols)] {
+        let Some((first, last)) = band else { continue };
+        let mut band_x = x;
+        for col in first..=last {
+            let w = col_widths_pt.get(col as usize).copied().unwrap_or(0.0) * page.scale;
+            label(band_x, origin_y, w, heading_h, column_label(col));
+            band_x += w;
+        }
+        x = band_x;
+    }
+    let mut y = origin_y + heading_h;
+    for band in [page.repeated_rows, Some(page.rows)] {
+        let Some((first, last)) = band else { continue };
+        let mut band_y = y;
+        for row in first..=last {
+            let h = row_heights_pt.get(row as usize).copied().unwrap_or(0.0) * page.scale;
+            label(origin_x, band_y, heading_w, h, (row + 1).to_string());
+            band_y += h;
+        }
+        y = band_y;
+    }
+    commands
+}
+
+fn column_label(mut col: u32) -> String {
+    let mut label = Vec::new();
+    loop {
+        label.push(b'A' + (col % 26) as u8);
+        if col < 26 {
+            break;
+        }
+        col = col / 26 - 1;
+    }
+    label.reverse();
+    String::from_utf8(label).unwrap_or_default()
 }
 
 fn translate_rect(rect: Rect, band: Rect) -> Rect {
@@ -697,6 +885,7 @@ mod tests {
                 },
                 theme: &styles.theme,
                 metrics: &metrics,
+                pictures: &[],
             },
         );
         let frame = compose_print_page(
@@ -1063,6 +1252,43 @@ mod tests {
             assert_eq!(frame.commands.len(), 1);
             assert_eq!(sections, [["", "", ""], ["", "", ""]]);
         }
+    }
+
+    #[test]
+    fn heading_labels_and_black_and_white_grayscale() {
+        let headings = print_heading_commands(
+            &page(),
+            96,
+            (33.0, 18.0),
+            &[48.0; 8],
+            &[15.0; 8],
+            "Calibri",
+            11.0,
+        );
+        let labels: Vec<&str> = headings
+            .iter()
+            .filter_map(|command| match command {
+                DrawCmd::Text { text, .. } => Some(text.as_ref()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(labels, ["A", "C", "D", "E", "1", "4", "5", "6"]);
+        let frame = compose_print_page(
+            &page(),
+            (97, 193),
+            96,
+            zero_margins(),
+            PrintPageBands {
+                body: Some(band("#ff0000")),
+                headings,
+                black_and_white: true,
+                ..Default::default()
+            },
+        );
+        assert!(frame.commands.iter().any(|command| matches!(
+            command,
+            DrawCmd::FillRect { color, .. } if color.as_ref() == "#4c4c4c"
+        )));
     }
 
     fn zero_margins() -> Margins {

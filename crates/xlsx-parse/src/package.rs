@@ -730,6 +730,61 @@ impl PreservedPackage {
         })
     }
 
+    /// Header/footer pictures (`&G`) a source sheet's VML drawing declares.
+    pub fn source_sheet_header_footer_pictures(&self, index: usize) -> Vec<HeaderFooterPicture> {
+        let Some(sheet) = self.sheets.get(index) else {
+            return Vec::new();
+        };
+        let Some(element) = sheet.template.child("legacyDrawingHF") else {
+            return Vec::new();
+        };
+        let Ok(attributes) = attributes_from_fragment(&element.bytes) else {
+            return Vec::new();
+        };
+        let Some(rel_id) = attributes
+            .iter()
+            .find(|attribute| attribute.local_name() == "id")
+            .map(|attribute| attribute.value.as_str())
+        else {
+            return Vec::new();
+        };
+        let relationships = |part: &str| {
+            find_part(&self.parts, &relationship_part_path(part))
+                .and_then(|bytes| parse_relationships(bytes).ok())
+                .unwrap_or_default()
+        };
+        let base = sheet.path.rsplit_once('/').map_or("", |(base, _)| base);
+        let Some(vml_part) = relationships(&sheet.path)
+            .iter()
+            .find(|relationship| relationship.id() == Some(rel_id))
+            .and_then(|relationship| relationship.target())
+            .map(|target| resolve_part_name(base, target))
+        else {
+            return Vec::new();
+        };
+        let Some(vml) = find_part(&self.parts, &vml_part) else {
+            return Vec::new();
+        };
+        let vml_base = vml_part.rsplit_once('/').map_or("", |(base, _)| base);
+        let image_rels = relationships(&vml_part);
+        parse_header_footer_vml(vml)
+            .into_iter()
+            .filter_map(|(section, rel_id, width_pt, height_pt)| {
+                let part = image_rels
+                    .iter()
+                    .find(|relationship| relationship.id() == Some(rel_id.as_str()))
+                    .and_then(|relationship| relationship.target())
+                    .map(|target| resolve_part_name(vml_base, target))?;
+                Some(HeaderFooterPicture {
+                    section,
+                    part,
+                    width_pt,
+                    height_pt,
+                })
+            })
+            .collect()
+    }
+
     /// Reads print setup from the source worksheet at `index`.
     pub fn source_sheet_page_setup(&self, index: usize) -> Option<crate::SheetPageSetup> {
         let sheet = self
@@ -1190,6 +1245,72 @@ fn page_setup_trims_print_scale() {
 pub(crate) struct PartReference {
     pub(crate) path: String,
     pub(crate) relationship_id: Option<String>,
+}
+
+/// A header/footer picture: section code (`LH`/`CH`/`RH`/`LF`/`CF`/`RF`),
+/// image part, and declared size in points.
+#[derive(Clone, Debug, PartialEq)]
+pub struct HeaderFooterPicture {
+    pub section: String,
+    pub part: String,
+    pub width_pt: f64,
+    pub height_pt: f64,
+}
+
+fn parse_header_footer_vml(vml: &[u8]) -> Vec<(String, String, f64, f64)> {
+    let text = String::from_utf8_lossy(vml);
+    let attr = |tag: &str, name: &str| {
+        let start = tag.find(name)? + name.len();
+        let rest = tag[start..].trim_start_matches(['=', ' ', '\t']);
+        let quote = rest.chars().next()?;
+        if quote != '"' && quote != '\'' {
+            return None;
+        }
+        rest[1..].split(quote).next().map(str::to_owned)
+    };
+    let dimension = |style: &str, name: &str| {
+        let value = style.split(';').find_map(|part| {
+            let (key, value) = part.split_once(':')?;
+            (key.trim() == name).then(|| value.trim().to_owned())
+        })?;
+        let (number, unit) = value.split_at(
+            value
+                .find(|c: char| !(c.is_ascii_digit() || c == '.'))
+                .unwrap_or(value.len()),
+        );
+        let number: f64 = number.parse().ok()?;
+        Some(match unit {
+            "pt" | "" => number,
+            "in" => number * 72.0,
+            "cm" => number * 72.0 / 2.54,
+            "mm" => number * 72.0 / 25.4,
+            "px" => number * 72.0 / 96.0,
+            _ => return None,
+        })
+    };
+    let mut pictures = Vec::new();
+    for shape in text.split("<v:shape").skip(1) {
+        let Some(tag_end) = shape.find('>') else {
+            continue;
+        };
+        let tag = &shape[..tag_end];
+        let (Some(section), Some(style)) = (attr(tag, "id"), attr(tag, "style")) else {
+            continue;
+        };
+        let Some(image) = shape.find("imagedata") else {
+            continue;
+        };
+        let Some(rel_id) = attr(&shape[image..], "relid") else {
+            continue;
+        };
+        pictures.push((
+            section,
+            rel_id,
+            dimension(&style, "width").unwrap_or(0.0),
+            dimension(&style, "height").unwrap_or(0.0),
+        ));
+    }
+    pictures
 }
 
 #[derive(Clone, Debug)]

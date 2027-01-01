@@ -12,8 +12,9 @@ use xlsx_raster::RasterFonts;
 use xlsx_render::geometry::print_metrics_for_sheet;
 use xlsx_render::{
     DisplayList, DrawCmd, FieldContext, GridGeometry, PrintPageBands, PrintPageHeaderFooter,
-    compose_print_page, paginate, paper_size_pixels, render_print_header_footer, run_pieces,
-    select_print_worksheet, track_sizes_pt, with_print_layout_input, worksheet_print_ranges,
+    compose_print_page, paginate, paper_size_pixels, print_heading_commands,
+    render_print_header_footer, run_pieces, select_print_worksheet, track_sizes_pt,
+    with_print_layout_input, worksheet_print_ranges,
 };
 
 const USAGE: &str = "usage: xlsx-print-bench input.xlsx out_dir [--sheet <index>] [--dpi <n>]";
@@ -86,6 +87,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         .source_sheet_header_footer(index)
         .flatten()
         .and_then(xlsx_parse::parse_header_footer);
+    let header_footer_pictures = package.source_sheet_header_footer_pictures(index);
     let styles = &workbook.model().styles;
     let options = OpenOptions::default();
     let manager = FontManager::new(&options.font_source, options.font_loading)?;
@@ -200,6 +202,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                         fields: &fields,
                         theme: &styles.theme,
                         metrics: &metrics,
+                        pictures: &header_footer_pictures,
                     },
                 )
             })
@@ -214,6 +217,18 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                 repeated_size(&row_heights_pt, page.repeated_rows),
             ),
             header_footer: header_footer_commands,
+            headings: headings.map_or_else(Vec::new, |headings_pt| {
+                print_heading_commands(
+                    page,
+                    args.dpi,
+                    headings_pt,
+                    &col_widths_pt,
+                    &row_heights_pt,
+                    &metrics.font_family,
+                    metrics.font_size_pt,
+                )
+            }),
+            black_and_white: setup.black_and_white,
         };
         let mut grid_page = page.clone();
         if let Some((width, height)) = headings {

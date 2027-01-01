@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use xlsx_model::styles::{Color, Theme};
-use xlsx_parse::{HeaderFooterPair, SheetHeaderFooter};
+use xlsx_parse::{HeaderFooterPair, HeaderFooterPicture, SheetHeaderFooter};
 
 use crate::{
     ASCENT_RATIO, DESCENT_RATIO, DrawCmd, FieldContext, HeaderFooterAnchor, HeaderFooterLine,
@@ -17,6 +17,7 @@ pub struct PrintPageHeaderFooter<'a> {
     pub fields: &'a FieldContext,
     pub theme: &'a Theme,
     pub metrics: &'a PrintMetrics,
+    pub pictures: &'a [HeaderFooterPicture],
 }
 
 /// Returns page commands and `[header, footer]` text in left, center, right order.
@@ -60,23 +61,24 @@ pub fn render_print_header_footer(
     let font_scale = (frames.font_scale * f64::from(dpi) / 96.0) as f32;
     let mut commands = Vec::new();
     let sections = [
-        (variant.header.as_deref(), frames.header),
-        (variant.footer.as_deref(), frames.footer),
+        (variant.header.as_deref(), frames.header, ["LH", "CH", "RH"]),
+        (variant.footer.as_deref(), frames.footer, ["LF", "CF", "RF"]),
     ]
-    .map(|(raw, frame)| {
+    .map(|(raw, frame, codes)| {
         let Some(raw) = raw else {
             return Default::default();
         };
         let [left, center, right] = section_lines(raw);
         [
-            (left, frame.left),
-            (center, frame.center),
-            (right, frame.right),
+            (left, frame.left, codes[0]),
+            (center, frame.center, codes[1]),
+            (right, frame.right, codes[2]),
         ]
-        .map(|(lines, anchor)| {
+        .map(|(lines, anchor, code)| {
             render_section(
                 &lines,
                 &anchor,
+                code,
                 paper_clip,
                 pixels,
                 font_scale,
@@ -95,9 +97,11 @@ fn raw_pair(pair: &HeaderFooterPair) -> HeaderFooterRaw {
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn render_section(
     lines: &[HeaderFooterLine],
     anchor: &HeaderFooterAnchor,
+    code: &str,
     clip: Rect,
     pixels: impl Fn(f64) -> f32,
     font_scale: f32,
@@ -118,7 +122,15 @@ fn render_section(
         let mut runs = Vec::new();
         let mut line_size = 0.0_f32;
         let mut first_size = default_size;
+        let mut picture = None;
         for run in line.runs {
+            if run.text == RunText::Picture {
+                picture = input
+                    .pictures
+                    .iter()
+                    .find(|candidate| candidate.section == code);
+                continue;
+            }
             let RunText::Literal(literal) = run.text else {
                 continue;
             };
@@ -174,7 +186,32 @@ fn render_section(
         let em = line_size * font_scale * geometry::PX_PER_PT as f32;
         let baseline = top + em * ASCENT_RATIO;
         last_bottom = baseline + em * DESCENT_RATIO;
+        let line_top = top;
         top += wrapped_line_height(line_size, print_dpi) * font_scale;
+        if let Some(picture) = picture {
+            // font_scale carries the dpi/96 text factor; pixels() is already
+            // at print dpi, so only the document scale applies.
+            let w = pixels(picture.width_pt) * font_scale * 96.0 / pixels(72.0);
+            let h = pixels(picture.height_pt) * font_scale * 96.0 / pixels(72.0);
+            if w > 0.0 && h > 0.0 && clip.w > 0.0 && clip.h > 0.0 {
+                let image_x = match anchor.align {
+                    crate::Align::Left => x,
+                    crate::Align::Center => x - w / 2.0,
+                    crate::Align::Right => x - w,
+                };
+                commands.push(DrawCmd::Image {
+                    x: image_x,
+                    y: line_top,
+                    w,
+                    h,
+                    asset_id: picture.part.as_str().into(),
+                    crop: Default::default(),
+                    clip: Some(clip),
+                });
+                last_bottom = last_bottom.max(line_top + h);
+                top = top.max(line_top + h);
+            }
+        }
         if !text.is_empty() && clip.w > 0.0 && clip.h > 0.0 {
             commands.push(DrawCmd::Text {
                 x,
@@ -214,8 +251,14 @@ fn render_section(
         0.0
     };
     for command in &mut commands[section_start..] {
-        if let DrawCmd::Text { y: baseline, .. } = command {
-            *baseline = y + (*baseline - origin);
+        match command {
+            DrawCmd::Text { y: baseline, .. } => {
+                *baseline = y + (*baseline - origin);
+            }
+            DrawCmd::Image { y: image_y, .. } => {
+                *image_y = y + (*image_y - origin);
+            }
+            _ => {}
         }
     }
     section_text

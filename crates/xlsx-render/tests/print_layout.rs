@@ -275,7 +275,7 @@ fn fit_to_one_page_wide_leaves_height_unconstrained() {
     // At 90%, 600 points fit into 540 and two 396-point rows fit into 720.
     let settings = format!("{LETTER_MARGINS}<pageSetup fitToWidth='1' fitToHeight='0'/>");
     let properties = "<sheetPr><pageSetUpPr fitToPage='1'/></sheetPr>";
-    let parts = fixture(&[50; 2], &[396; 3], None, None, properties, &settings);
+    let parts = fixture(&[49; 2], &[396; 3], None, None, properties, &settings);
     let actual = pages(parts, 3, 2);
     assert_pages(&actual, &["A1:B2", "A3:B3"], None, None);
     assert!(actual.iter().all(|page| page.scale == 0.9));
@@ -296,9 +296,9 @@ fn page_order_traverses_the_same_four_ranges_in_two_orders() {
 
 #[test]
 fn title_rows_and_columns_repeat_on_every_page_of_the_body() {
-    // A title row plus two body rows use 720 points, and the three columns use 540 points.
+    // A title row plus two body rows use 720 points, and the three columns fit in 540 points.
     let parts = fixture(
-        &[30; 3],
+        &[29; 3],
         &[240; 5],
         Some("Sheet1!$B$2:$C$5"),
         Some("Sheet1!$1:$1,Sheet1!$A:$A"),
@@ -315,7 +315,7 @@ fn title_rows_and_columns_repeat_on_every_page_of_the_body() {
 
 #[test]
 fn exact_printable_area_fits_and_one_more_row_spills() {
-    // Both papers have margins leaving 540 by 720 points, exactly three 180-point columns and three 240-point rows.
+    // Both papers have margins leaving 540 by 720 points, fitting three columns and exactly three 240-point rows.
     let a4_right = 210.0 / 25.4 - 7.5 - 0.5;
     let a4_bottom = 297.0 / 25.4 - 10.0 - 0.5;
     for settings in [
@@ -325,9 +325,9 @@ fn exact_printable_area_fits_and_one_more_row_spills() {
              <pageSetup paperSize='9'/>"
         ),
     ] {
-        let exact = fixture(&[30; 3], &[240; 3], None, None, "", &settings);
+        let exact = fixture(&[29; 3], &[240; 3], None, None, "", &settings);
         assert_pages(&pages(exact, 3, 3), &["A1:C3"], None, None);
-        let spill = fixture(&[30; 3], &[240; 4], None, None, "", &settings);
+        let spill = fixture(&[29; 3], &[240; 4], None, None, "", &settings);
         assert_pages(&pages(spill, 4, 3), &["A1:C3", "A4:C4"], None, None);
     }
 }
@@ -523,4 +523,37 @@ fn print_metrics_fall_back_for_empty_normal_font_and_zero_size() {
         assert_eq!(metrics.default_row_height_pt, expected_height);
         assert_eq!(metrics.max_digit_width, 6.0);
     }
+}
+
+#[test]
+fn default_extent_includes_text_spilling_past_the_last_valued_column() {
+    let mut parts = fixture(&[10, 10], &[15], None, None, "", LETTER_MARGINS);
+    let sheet = &mut parts
+        .iter_mut()
+        .find(|(name, _)| name == "xl/worksheets/sheet1.xml")
+        .unwrap()
+        .1;
+    *sheet = std::str::from_utf8(sheet)
+        .unwrap()
+        .replace(
+            "<c r='A1'><v>1</v></c><c r='B1'><v>1</v></c>",
+            "<c r='A1' t='inlineStr'><is><t>aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa</t></is></c>",
+        )
+        .into_bytes();
+    let parsed = parse_workbook_with_package(&parts).unwrap();
+    let geometry = geometry(&parsed);
+    let ranges = worksheet_print_ranges(
+        &parsed.package,
+        0,
+        &parsed.workbook.sheets[0],
+        &parsed.workbook.styles,
+        &geometry,
+    )
+    .unwrap();
+    assert_eq!(ranges.print_area.len(), 1);
+    assert!(
+        ranges.print_area[0].end.col >= 3,
+        "spill extent {:?}",
+        ranges.print_area[0]
+    );
 }

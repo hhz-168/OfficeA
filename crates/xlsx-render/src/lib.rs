@@ -69,7 +69,9 @@ pub use paginate::{
 };
 pub use print_header_footer::{PrintPageHeaderFooter, render_print_header_footer};
 pub use print_layout::{select_print_worksheet, with_print_layout_input, worksheet_print_ranges};
-pub use print_page::{PrintPageBands, compose_print_page, paper_size_pixels, track_sizes_pt};
+pub use print_page::{
+    PrintPageBands, compose_print_page, paper_size_pixels, print_heading_commands, track_sizes_pt,
+};
 pub use region::{viewport_for_range, viewport_for_used_range, viewport_for_used_range_within};
 pub use text_runs::{TextPiece, has_right_to_left, run_pieces, wrap_run_lines};
 

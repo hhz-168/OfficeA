@@ -1,7 +1,7 @@
 use std::ops::ControlFlow;
 
 use hashbrown::{HashMap, HashSet};
-use xlsx_model::styles::{Fill, Stylesheet};
+use xlsx_model::styles::{Fill, HAlign, Stylesheet};
 use xlsx_model::value::CellValue;
 use xlsx_model::workbook::Cell;
 use xlsx_model::{CellRange, CellRef, MAX_COLS, MAX_ROWS, Sheet};
@@ -79,7 +79,7 @@ pub fn worksheet_print_ranges(
         return Err(format!("drawing inspection limit exceeded in {part}"));
     }
     let used = sheet.used_range();
-    let cells = match (used, printable_extent(sheet, styles)) {
+    let cells = match (used, printable_extent(sheet, styles, geometry)) {
         (Some(used), Some(printable)) => Some(CellRange::new(used.start, printable.end)),
         (used, _) => used,
     };
@@ -145,7 +145,11 @@ pub fn worksheet_print_ranges(
     Ok(ranges)
 }
 
-fn printable_extent(sheet: &Sheet, styles: &Stylesheet) -> Option<CellRange> {
+fn printable_extent(
+    sheet: &Sheet,
+    styles: &Stylesheet,
+    geometry: &GridGeometry,
+) -> Option<CellRange> {
     let mut bounds: Option<CellRange> = None;
     let mut grow = |range: CellRange| {
         bounds = Some(match bounds {
@@ -166,6 +170,9 @@ fn printable_extent(sheet: &Sheet, styles: &Stylesheet) -> Option<CellRange> {
         if printable_cell(cell, styles) {
             grow(CellRange::new(at, at));
         }
+        if let Some(end_col) = text_spill_end_col(sheet, styles, geometry, at, cell) {
+            grow(CellRange::new(at, CellRef::new(at.row, end_col)));
+        }
     }
     for range in sheet
         .hyperlinks
@@ -176,6 +183,68 @@ fn printable_extent(sheet: &Sheet, styles: &Stylesheet) -> Option<CellRange> {
         grow(range);
     }
     bounds
+}
+
+/// Last column a non-wrapping text cell spills into over blank neighbours,
+/// which Excel prints even past the last valued column.
+fn text_spill_end_col(
+    sheet: &Sheet,
+    styles: &Stylesheet,
+    geometry: &GridGeometry,
+    at: CellRef,
+    cell: &Cell,
+) -> Option<u32> {
+    let CellValue::Text { value } = &cell.value else {
+        return None;
+    };
+    if value.is_empty() || sheet.merges.iter().any(|range| range.contains(at)) {
+        return None;
+    }
+    let alignment = cell.style.and_then(|style| styles.alignment_for(style));
+    if alignment.is_some_and(|a| a.wrap_text || a.shrink_to_fit || a.text_rotation.is_some()) {
+        return None;
+    }
+    let align = alignment.and_then(|a| a.h);
+    if !matches!(
+        align,
+        None | Some(HAlign::General | HAlign::Left | HAlign::Center | HAlign::CenterContinuous)
+    ) {
+        return None;
+    }
+    let font = cell.style.and_then(|style| styles.font_for(style));
+    let size_pt = font
+        .and_then(|font| font.size_pt)
+        .filter(|size| *size > 0.0)
+        .unwrap_or(11.0);
+    let bold = font.is_some_and(|font| font.bold);
+    let text_px = value
+        .lines()
+        .map(|line| crate::wrap::estimate_text_width(line, size_pt))
+        .fold(0.0_f32, f32::max)
+        * if bold { 1.03 } else { 1.0 };
+    let left = geometry.col_x(at.col);
+    let right = geometry.col_x(at.col + 1);
+    let indent_px = alignment
+        .and_then(|a| a.indent)
+        .map_or(0.0, |indent| indent as f32 * 12.0);
+    let spill_right = if matches!(align, Some(HAlign::Center | HAlign::CenterContinuous)) {
+        (left + right) / 2.0 + text_px / 2.0 + 2.0
+    } else {
+        left + 3.0 + indent_px + text_px + 2.0
+    };
+    if spill_right <= right {
+        return None;
+    }
+    let end_col = geometry.col_at_x(spill_right.next_down()).min(MAX_COLS - 1);
+    if end_col <= at.col {
+        return None;
+    }
+    let blocked = (at.col + 1..=end_col).any(|col| {
+        sheet
+            .cell(CellRef::new(at.row, col))
+            .is_some_and(|next| next.formula.is_some() || !matches!(next.value, CellValue::Empty))
+    });
+    (!blocked).then_some(end_col)
 }
 
 fn printable_cell(cell: &Cell, styles: &Stylesheet) -> bool {

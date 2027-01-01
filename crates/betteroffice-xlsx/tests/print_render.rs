@@ -64,11 +64,11 @@ fn printing_uses_font_device_metrics_without_changing_screen_or_source() {
             true,
         )
         .unwrap();
-    assert!((printed.width - 604.0 / 3.0).abs() < 0.001);
+    assert!((printed.width - (186.0 + 4.0 / 3.0)).abs() < 0.001);
     let printed_rows = row_pt_to_px(24.0 + autofit_row_height_pt(11.0)) + 96.0 / metrics().dpi;
     assert!((printed.height - printed_rows).abs() < 0.001);
     assert_eq!(printed.grid.start_row, 1);
-    assert_eq!(printed.grid.col_offsets[1], 96.0);
+    assert_eq!(printed.grid.col_offsets[1], 89.0);
     assert!(printed.commands.iter().any(|c| matches!(c, DrawCmd::Text { text, font_family, .. } if &**text == "Row 1" && font_family.as_deref() == Some("Calibri"))));
     assert!(!printed.commands.iter().any(
         |c| matches!(c, DrawCmd::Text { text, .. } if &**text == "Row 0" || &**text == "Row 3")
@@ -92,11 +92,13 @@ fn stored_column_width_includes_padding_and_device_rounding() {
     let mut metrics = metrics();
     metrics.dpi = 96.0;
     metrics.max_digit_width = 7.0;
-    assert_eq!(metrics.column_pixels(8.7109375), 61.0);
+    assert_eq!(metrics.column_pixels(8.7109375), 65.0);
     assert_eq!(metrics.column_pixels(0.0), 0.0);
+    // Stored widths follow the normal font's digit advance: the row
+    // device dpi and the measured digit do not rescale columns.
     metrics.dpi = 72.0;
     metrics.max_digit_width = 6.0;
-    assert_eq!(metrics.column_pixels(12.0), 96.0);
+    assert_eq!(metrics.column_pixels(12.0), 89.0);
 }
 
 #[test]
@@ -131,7 +133,7 @@ fn printing_with_hidden_default_columns_keeps_explicit_columns_visible() {
             false,
         )
         .unwrap();
-    assert_eq!(printed.width, 200.0);
+    assert_eq!(printed.width, 186.0);
     assert!(printed.height > 0.0);
     let texts: Vec<_> = printed
         .commands
@@ -263,7 +265,7 @@ fn partial_merged_print_ranges_clip_without_moving_the_anchor() {
     let partial_text = texts(&partial);
     assert_eq!(full_text.len(), 1);
     assert_eq!(partial_text.len(), 1);
-    assert!((partial_text[0].0 - (full_text[0].0 - 96.0)).abs() < 0.001);
+    assert!((partial_text[0].0 - (full_text[0].0 - 89.0)).abs() < 0.001);
     assert!((partial_text[0].1 - (full_text[0].1 - 56.0 / 3.0)).abs() < 0.001);
     assert_eq!(partial_text[0].2.x, 0.0);
     assert_eq!(partial_text[0].2.y, 0.0);

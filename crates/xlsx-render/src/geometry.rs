@@ -96,6 +96,16 @@ impl ColumnScale {
         }
     }
 
+    /// the print scale of `normal`: Excel lays columns out by the digit's
+    /// true advance in points, not the whole-pixel screen rounding, so a
+    /// stored width keeps its authored size on paper.
+    fn print(normal: NormalFace<'_>) -> Self {
+        Self {
+            digit: (digit_advance_em(normal.family) * normal.size_pt * PX_PER_PT).max(1.0),
+            dpi: 96.0,
+        }
+    }
+
     /// ecma-376 §18.3.1.13: a stored width already folds in the padding, so
     /// excel truncates it to whole device pixels; returned in 96dpi pixels.
     fn pixels(self, width: f64) -> f32 {
@@ -707,19 +717,17 @@ impl PrintMetrics {
     /// `baseColWidth` digits plus 5 device pixels of padding and gridline, at
     /// the schema default `baseColWidth` of 8.
     pub fn base_column_pixels(&self) -> f32 {
-        ((DEFAULT_BASE_COL_WIDTH * self.max_digit_width as f64 + 5.0) * 96.0 / self.dpi as f64)
-            as f32
+        (DEFAULT_BASE_COL_WIDTH * self.column_scale().digit + 5.0) as f32
     }
 
     pub fn column_pixels(&self, width: f64) -> f32 {
         self.column_scale().pixels(width)
     }
 
+    /// stored widths are defined by the normal font's digit advance,
+    /// whatever device dpi the row and padding metrics use.
     fn column_scale(&self) -> ColumnScale {
-        ColumnScale {
-            digit: self.max_digit_width as f64,
-            dpi: self.dpi as f64,
-        }
+        ColumnScale::print(NormalFace::from_metrics(self))
     }
 }
 
@@ -1074,11 +1082,10 @@ impl GridGeometry {
         Self::with_sizes(
             sheet,
             styles,
-            metrics
-                .default_column_width
-                .map_or(metrics.base_column_pixels(), |width| {
-                    metrics.column_pixels(width)
-                }),
+            metrics.default_column_width.map_or_else(
+                || metrics.column_scale().default_pixels(&sheet.format),
+                |width| metrics.column_pixels(width),
+            ),
             metrics.default_row_height_pt as f64,
             NormalFace::from_metrics(metrics),
             metrics.column_scale(),
@@ -1914,8 +1921,8 @@ mod tests {
         );
         let actual_width = grid.col_x(4) - grid.col_x(0);
         assert!(
-            (actual_width - 320.0).abs() < 0.01,
-            "expected 320px, got {actual_width}px"
+            (actual_width - 296.0).abs() < 0.01,
+            "expected 296px, got {actual_width}px"
         );
     }
 
@@ -2011,8 +2018,8 @@ mod tests {
         );
         let actual_width = grid.col_x(4) - grid.col_x(0);
         assert!(
-            (actual_width - 320.0).abs() < 0.01,
-            "expected 320px, got {actual_width}px"
+            (actual_width - 296.0).abs() < 0.01,
+            "expected 296px, got {actual_width}px"
         );
     }
 

@@ -57,7 +57,8 @@ pub use inventory::{
     DrawingObject, DrawingObjectKind, InspectionBudget, SheetInventory, SourceObject,
 };
 pub use package::{
-    PreservedPackage, SheetVisibility, SourceSheetKind, worksheet_has_alternate_content,
+    HeaderFooterPicture, PreservedPackage, SheetVisibility, SourceSheetKind,
+    worksheet_has_alternate_content,
 };
 pub use package_facts::{PackageFacts, PackageFactsView};
 pub use page_setup::{

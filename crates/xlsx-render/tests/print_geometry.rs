@@ -478,8 +478,10 @@ fn print_default_columns_are_base_width_digits_plus_padding() {
     let mut sheet = sheet(12.75);
     sheet.col_widths.insert(3, 20.7109375);
     let grid = GridGeometry::for_print(&sheet, &styles, &metrics("Arial", 10.0, 12.75));
-    assert_pt((grid.col_x(1) - grid.col_x(0)) / PX_PER_PT, 53.0);
-    assert_pt((grid.col_x(4) - grid.col_x(3)) / PX_PER_PT, 124.0);
+    // Stored widths are defined by the normal font's digit advance
+    // (Arial 10 digit 5.562pt), whatever device dpi the row metrics use.
+    assert_pt((grid.col_x(1) - grid.col_x(0)) / PX_PER_PT, 54.0);
+    assert_pt((grid.col_x(4) - grid.col_x(3)) / PX_PER_PT, 115.5);
 }
 
 #[test]
