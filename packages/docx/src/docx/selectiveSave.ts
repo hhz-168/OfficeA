@@ -1,7 +1,7 @@
 /** Rust-backed selective DOCX save compatibility wrapper. */
 
 import type { BlockContent, Document, ParagraphContent } from '../types/document';
-import { visitTrackedControlContent } from '../utils/trackedControlContent';
+import { visitTrackedControlContent } from '../wasm/pureTrackedControl';
 import { writeDocumentWithRust } from './rustSaveFacade';
 
 export interface SelectiveSaveOptions {

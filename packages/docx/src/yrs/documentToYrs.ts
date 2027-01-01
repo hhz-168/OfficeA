@@ -3,7 +3,7 @@
 /* eslint-disable max-lines -- the complete load projection is intentionally co-located */
 
 import { isRawXml } from '../types/content/rawXml';
-import { hasTrackedControlContent } from '../utils/trackedControlContent';
+import { hasTrackedControlContent } from '../wasm/pureTrackedControl';
 import { readModelSaveDirectory, readModelSaveMember } from '../docx/modelSave';
 import { parseRelationshipsXmlWithRust } from '../docx/rustParseFacade';
 import { isWrapNone } from '../docx/wrapTypes';

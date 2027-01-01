@@ -9,7 +9,7 @@
  * - Document defaults
  */
 
-import { visitTrackedControlContent } from './trackedControlContent';
+import { visitTrackedControlContent } from '../wasm/pureTrackedControl';
 import type {
   Document,
   DocxPackage,

@@ -35,3 +35,29 @@ pub fn deobfuscate_font(data: &[u8], font_key: &str) -> Result<Vec<u8>, String> 
     }
     Ok(out)
 }
+
+// ---------------------------------------------------------------------------
+// Resident facade boundary (stage 2-3 D7 follow-up). Bytes cross as
+// Uint8Array; the invalid-key error message is verbatim
+// `Invalid embedded-font key: "<key>"` and the facade rethrows it as an
+// `Error`. A non-string key is out of type: the facade passes `undefined`
+// for null/undefined (invalid, matching `isValidFontKey`) and stringifies
+// nothing else. Lone surrogates in the key cross as U+FFFD, which can
+// change the echoed key in the error message. The plain functions above
+// serve the native bindings; `pure_*` are the wasm exports.
+// ---------------------------------------------------------------------------
+
+#[cfg(feature = "wasm")]
+use wasm_bindgen::prelude::*;
+
+#[cfg(feature = "wasm")]
+#[wasm_bindgen]
+pub fn pure_is_valid_font_key(font_key: Option<String>) -> bool {
+    is_valid_font_key(font_key.as_deref())
+}
+
+#[cfg(feature = "wasm")]
+#[wasm_bindgen]
+pub fn pure_deobfuscate_font(data: &[u8], font_key: &str) -> Result<Vec<u8>, JsValue> {
+    deobfuscate_font(data, font_key).map_err(|error| JsValue::from_str(&error))
+}

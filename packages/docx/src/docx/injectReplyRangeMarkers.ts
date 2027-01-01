@@ -22,7 +22,7 @@
  * documents. Living in core means both adapters get it for free.
  */
 
-import { visitTrackedControlContent } from '../utils/trackedControlContent';
+import { visitTrackedControlContent } from '../wasm/pureTrackedControl';
 
 import type { BlockContent, Comment, ParagraphContent } from '../types/content';
 

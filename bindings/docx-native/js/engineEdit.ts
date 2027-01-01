@@ -87,6 +87,14 @@ type Engine = Pick<
   | 'pure_get_next_indent_level'
   | 'pure_get_previous_indent_level'
   | 'pure_toggle_list_type'
+  | 'pure_comment_allocator_next'
+  | 'pure_comment_allocator_seed_above'
+  | 'pure_create_comment_json'
+  | 'pure_visit_tracked_control_content'
+  | 'pure_has_tracked_control_content'
+  | 'pure_is_valid_font_key'
+  | 'pure_deobfuscate_font'
+  | 'pure_collect_headings_json'
   | 'parse_docx_relationships'
   | 'parse_docx_s2'
   | 'parse_docx_s3'
@@ -215,6 +223,14 @@ export const pure_is_any_list_state = binding.pure_is_any_list_state;
 export const pure_get_next_indent_level = binding.pure_get_next_indent_level;
 export const pure_get_previous_indent_level = binding.pure_get_previous_indent_level;
 export const pure_toggle_list_type = binding.pure_toggle_list_type;
+export const pure_comment_allocator_next = binding.pure_comment_allocator_next;
+export const pure_comment_allocator_seed_above = binding.pure_comment_allocator_seed_above;
+export const pure_create_comment_json = binding.pure_create_comment_json;
+export const pure_visit_tracked_control_content = binding.pure_visit_tracked_control_content;
+export const pure_has_tracked_control_content = binding.pure_has_tracked_control_content;
+export const pure_is_valid_font_key = binding.pure_is_valid_font_key;
+export const pure_deobfuscate_font = binding.pure_deobfuscate_font;
+export const pure_collect_headings_json = binding.pure_collect_headings_json;
 export const parse_docx_relationships = binding.parse_docx_relationships;
 export const parse_docx_s2 = binding.parse_docx_s2;
 export const parse_docx_s3 = binding.parse_docx_s3;

@@ -5050,6 +5050,73 @@ pub fn pure_toggle_list_type(
     )
 }
 
+// Comment/tracked/font/heading facade exports (stage 2-3 D7 follow-up):
+// native counterparts of the `pure_*` wasm exports in
+// `docx_parse::{comment_utils, tracked_control, font_deobfuscation,
+// heading_collector}`; marshalling matches the wasm boundary. `None`
+// crosses as `null`; the facade normalizes it. The font error message
+// is verbatim; the facade rethrows it as an `Error`.
+
+#[napi(catch_unwind, js_name = "pure_comment_allocator_next")]
+pub fn pure_comment_allocator_next(next_id: f64) -> Vec<f64> {
+    docx_parse::comment_utils::comment_allocator_next(next_id)
+}
+
+#[napi(catch_unwind, js_name = "pure_comment_allocator_seed_above")]
+pub fn pure_comment_allocator_seed_above(next_id: f64, max_id: f64) -> f64 {
+    docx_parse::comment_utils::comment_allocator_seed_above(next_id, max_id)
+}
+
+#[napi(catch_unwind, js_name = "pure_create_comment_json")]
+pub fn pure_create_comment_json(
+    id: f64,
+    text: String,
+    author_name: String,
+    has_parent: bool,
+    parent_id: f64,
+    epoch_ms: f64,
+) -> Option<String> {
+    docx_parse::comment_utils::comment_create_json(
+        id,
+        &text,
+        &author_name,
+        has_parent,
+        parent_id,
+        epoch_ms,
+    )
+}
+
+#[napi(catch_unwind, js_name = "pure_visit_tracked_control_content")]
+pub fn pure_visit_tracked_control_content(
+    tree_json: String,
+    control: bool,
+    revision: bool,
+) -> Vec<f64> {
+    docx_parse::tracked_control::tracked_visit_indices_json(&tree_json, control, revision)
+}
+
+#[napi(catch_unwind, js_name = "pure_has_tracked_control_content")]
+pub fn pure_has_tracked_control_content(tree_json: String) -> bool {
+    docx_parse::tracked_control::tracked_has_json(&tree_json)
+}
+
+#[napi(catch_unwind, js_name = "pure_is_valid_font_key")]
+pub fn pure_is_valid_font_key(font_key: Option<String>) -> bool {
+    docx_parse::font_deobfuscation::is_valid_font_key(font_key.as_deref())
+}
+
+#[napi(catch_unwind, js_name = "pure_deobfuscate_font")]
+pub fn pure_deobfuscate_font(env: Env, data: Uint8Array, font_key: String) -> Result<Uint8Array> {
+    let bytes = docx_parse::font_deobfuscation::deobfuscate_font(&data, &font_key)
+        .map_err(Error::from_reason)?;
+    byte_result(env, bytes)
+}
+
+#[napi(catch_unwind, js_name = "pure_collect_headings_json")]
+pub fn pure_collect_headings_json(tree_json: String) -> String {
+    docx_parse::heading_collector::heading_collect_json(&tree_json)
+}
+
 #[napi(catch_unwind, js_name = "sanitizeOoxml")]
 pub fn sanitize_ooxml(env: Env, data: Uint8Array, expected_format: String) -> Result<Uint8Array> {
     let _call = EngineCall::function(env);

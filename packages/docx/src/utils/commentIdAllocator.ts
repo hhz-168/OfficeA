@@ -1,18 +1,8 @@
-/** Numeric OOXML comment-id allocation, independent of any editor engine. */
-
-export const PENDING_COMMENT_ID = -1;
-
-export interface CommentIdAllocator {
-  next(): number;
-  seedAbove(maxId: number): void;
-}
-
-export function createCommentIdAllocator(): CommentIdAllocator {
-  let nextId = 1;
-  return {
-    next: () => nextId++,
-    seedAbove(maxId: number) {
-      if (maxId >= nextId) nextId = maxId + 1;
-    },
-  };
-}
+/**
+ * Numeric OOXML comment-id allocation, independent of any editor engine.
+ * Re-export shim: implementations live in Rust behind the resident WASM
+ * facade (`../wasm/pureComment`). Browser sync calls need
+ * `preloadPureUtilsWasm()` first; Node/Bun need no preload.
+ */
+export { PENDING_COMMENT_ID, createCommentIdAllocator } from '../wasm/pureComment';
+export type { CommentIdAllocator } from '../wasm/pureComment';

@@ -1785,13 +1785,21 @@ export function pure_build_anchor_maps(input: Float64Array): string;
 
 export function pure_clamp(value: number, min: number, max: number): number;
 
+export function pure_collect_headings_json(tree_json: string): string;
+
 export function pure_colors_equal(color1_json: string, color2_json: string, theme_json: string): boolean;
+
+export function pure_comment_allocator_next(next_id: number): Float64Array;
+
+export function pure_comment_allocator_seed_above(next_id: number, max_id: number): number;
 
 export function pure_compute_split_dialog_defaults(rowspan: number, colspan: number): Float64Array;
 
 export function pure_compute_split_layout(input: Float64Array): Float64Array;
 
 export function pure_create_bullet_list_state(level: number, num_id?: number | null): Float64Array;
+
+export function pure_create_comment_json(id: number, text: string, author_name: string, has_parent: boolean, parent_id: number, epoch_ms: number): string | undefined;
 
 export function pure_create_default_list_state(): Float64Array;
 
@@ -1802,6 +1810,8 @@ export function pure_create_rgb_color(hex: string): string;
 export function pure_create_theme_color(theme_color: string, tint?: number | null, shade?: number | null): string;
 
 export function pure_darken_color(color_json: string, theme_json: string, percent: number): string;
+
+export function pure_deobfuscate_font(data: Uint8Array, font_key: string): Uint8Array;
 
 export function pure_eighths_to_pixels(eighths: number): number;
 
@@ -1829,6 +1839,8 @@ export function pure_half_points_to_pixels(half_points: number): number;
 
 export function pure_half_points_to_points(half_points: number): number;
 
+export function pure_has_tracked_control_content(tree_json: string): boolean;
+
 export function pure_hex_to_rgb(hex: string): Float64Array;
 
 export function pure_is_any_list_state(is_in_list_strict: boolean): boolean;
@@ -1838,6 +1850,8 @@ export function pure_is_black(color_json: string, theme_json: string): boolean;
 export function pure_is_bullet_list_state(state_type?: string | null): boolean;
 
 export function pure_is_numbered_list_state(state_type?: string | null): boolean;
+
+export function pure_is_valid_font_key(font_key?: string | null): boolean;
 
 export function pure_is_white(color_json: string, theme_json: string): boolean;
 
@@ -1892,6 +1906,8 @@ export function pure_toggle_list_type(state_type: string | null | undefined, sta
 export function pure_twips_to_emu(twips: number): number;
 
 export function pure_twips_to_pixels(twips: number): number;
+
+export function pure_visit_tracked_control_content(tree_json: string, control: boolean, revision: boolean): Float64Array;
 
 export function pure_xml_text_utf16(value: Uint16Array): Uint16Array;
 
@@ -2369,15 +2385,20 @@ export interface InitOutput {
     readonly pure_blend_colors: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => [number, number];
     readonly pure_build_anchor_maps: (a: number, b: number) => [number, number];
     readonly pure_clamp: (a: number, b: number, c: number) => number;
+    readonly pure_collect_headings_json: (a: number, b: number) => [number, number];
     readonly pure_colors_equal: (a: number, b: number, c: number, d: number, e: number, f: number) => number;
+    readonly pure_comment_allocator_next: (a: number) => [number, number];
+    readonly pure_comment_allocator_seed_above: (a: number, b: number) => number;
     readonly pure_compute_split_dialog_defaults: (a: number, b: number) => [number, number];
     readonly pure_compute_split_layout: (a: number, b: number) => [number, number];
     readonly pure_create_bullet_list_state: (a: number, b: number, c: number) => [number, number];
+    readonly pure_create_comment_json: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => [number, number];
     readonly pure_create_default_list_state: () => [number, number];
     readonly pure_create_numbered_list_state: (a: number, b: number, c: number) => [number, number];
     readonly pure_create_rgb_color: (a: number, b: number) => [number, number];
     readonly pure_create_theme_color: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number];
     readonly pure_darken_color: (a: number, b: number, c: number, d: number, e: number) => [number, number];
+    readonly pure_deobfuscate_font: (a: number, b: number, c: number, d: number) => [number, number, number, number];
     readonly pure_eighths_to_pixels: (a: number) => number;
     readonly pure_emu_to_pixels: (a: number, b: number) => number;
     readonly pure_emu_to_twips: (a: number) => number;
@@ -2391,11 +2412,13 @@ export interface InitOutput {
     readonly pure_get_theme_tint_shade_hex: (a: number, b: number, c: number, d: number, e: number) => [number, number];
     readonly pure_half_points_to_pixels: (a: number) => number;
     readonly pure_half_points_to_points: (a: number) => number;
+    readonly pure_has_tracked_control_content: (a: number, b: number) => number;
     readonly pure_hex_to_rgb: (a: number, b: number) => [number, number];
     readonly pure_is_any_list_state: (a: number) => number;
     readonly pure_is_black: (a: number, b: number, c: number, d: number) => number;
     readonly pure_is_bullet_list_state: (a: number, b: number) => number;
     readonly pure_is_numbered_list_state: (a: number, b: number) => number;
+    readonly pure_is_valid_font_key: (a: number, b: number) => number;
     readonly pure_is_white: (a: number, b: number, c: number, d: number) => number;
     readonly pure_lighten_color: (a: number, b: number, c: number, d: number, e: number) => [number, number];
     readonly pure_merge_font_family: (a: number, b: number, c: number, d: number) => [number, number];
@@ -2421,6 +2444,7 @@ export interface InitOutput {
     readonly pure_toggle_list_type: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number];
     readonly pure_twips_to_emu: (a: number) => number;
     readonly pure_twips_to_pixels: (a: number) => number;
+    readonly pure_visit_tracked_control_content: (a: number, b: number, c: number, d: number) => [number, number];
     readonly pure_xml_text_utf16: (a: number, b: number) => [number, number];
     readonly range_rects_by_handle: (a: number, b: number, c: number) => [number, number, number, number];
     readonly range_rects_json: (a: number, b: number, c: number, d: number) => [number, number, number, number];

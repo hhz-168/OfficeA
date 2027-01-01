@@ -21,7 +21,7 @@ import {
   type CrossingComment,
 } from './crossStoryComments';
 import { createStyleResolver, type StyleResolver } from '../styles';
-import { hasTrackedControlContent } from '../utils/trackedControlContent';
+import { hasTrackedControlContent } from '../wasm/pureTrackedControl';
 import { isRawXml, type RawXml } from '../types/content/rawXml';
 import { seededCellIndices } from './tableRowSpans';
 import { pixelsToEmu } from '../wasm/pureUtils';

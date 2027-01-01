@@ -15,7 +15,7 @@ import { parseRelationshipsXmlWithRust } from '../docx/rustParseFacade';
 import { readDocxContainer } from '../docx/zipContainer';
 import { preloadParseWasm } from '../docx/parseWasm';
 import { preloadOpcWasm } from '../docx/wasm';
-import { deobfuscateFont, isValidFontKey } from './fontDeobfuscation';
+import { deobfuscateFont, isValidFontKey } from '../wasm/pureFontDeobfuscation';
 import { claimDocumentFaces, type FontLoadScope } from './fontLoader';
 import type { FontTable, FontInfo, FontEmbed } from '../types/styles';
 import type { Document } from '../types/document';

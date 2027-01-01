@@ -124,3 +124,85 @@ fn civil_from_days(days: i64) -> (i64, u32, u32) {
     let month = if mp < 10 { mp + 3 } else { mp - 9 } as u32;
     (if month <= 2 { y + 1 } else { y }, month, day)
 }
+
+// ---------------------------------------------------------------------------
+// Resident facade boundary (stage 2-3 D7 follow-up). The allocator state
+// (`next_id`) stays in the TS facade object so creating an allocator never
+// forces a preload; each operation crosses statelessly as f64, preserving
+// NaN/Infinity/-0 exactly. `create_comment` takes the already-allocated id
+// (the facade calls `allocator.next()` first, as the TS original did) plus
+// epoch milliseconds; id/parentId return as f64 bit patterns so non-finite
+// values survive JSON. Lone surrogates in text/author cross as U+FFFD.
+// Plain functions serve the native bindings; `pure_*` are the wasm exports.
+// ---------------------------------------------------------------------------
+
+pub fn comment_allocator_next(next_id: f64) -> Vec<f64> {
+    let mut allocator = CommentIdAllocator { next_id };
+    let id = allocator.next_id();
+    vec![id, allocator.next_id]
+}
+
+pub fn comment_allocator_seed_above(next_id: f64, max_id: f64) -> f64 {
+    let mut allocator = CommentIdAllocator { next_id };
+    allocator.seed_above(max_id);
+    allocator.next_id
+}
+
+/// `None` when JS `new Date(epoch_ms).toISOString()` would throw `RangeError`;
+/// the facade rethrows it as such.
+pub fn comment_create_json(
+    id: f64,
+    text: &str,
+    author_name: &str,
+    has_parent: bool,
+    parent_id: f64,
+    epoch_ms: f64,
+) -> Option<String> {
+    let mut allocator = CommentIdAllocator { next_id: id };
+    let comment = create_comment(
+        &mut allocator,
+        text,
+        author_name,
+        has_parent.then_some(parent_id),
+        epoch_ms,
+    )?;
+    Some(
+        serde_json::json!({
+            "id": format!("{:016x}", comment.id.to_bits()),
+            "author": comment.author,
+            "date": comment.date,
+            "content": comment.to_json()["content"].clone(),
+            "hasParent": comment.parent_id.is_some(),
+            "parentId": comment.parent_id.map(|parent| format!("{:016x}", parent.to_bits())),
+        })
+        .to_string(),
+    )
+}
+
+#[cfg(feature = "wasm")]
+use wasm_bindgen::prelude::*;
+
+#[cfg(feature = "wasm")]
+#[wasm_bindgen]
+pub fn pure_comment_allocator_next(next_id: f64) -> Vec<f64> {
+    comment_allocator_next(next_id)
+}
+
+#[cfg(feature = "wasm")]
+#[wasm_bindgen]
+pub fn pure_comment_allocator_seed_above(next_id: f64, max_id: f64) -> f64 {
+    comment_allocator_seed_above(next_id, max_id)
+}
+
+#[cfg(feature = "wasm")]
+#[wasm_bindgen]
+pub fn pure_create_comment_json(
+    id: f64,
+    text: &str,
+    author_name: &str,
+    has_parent: bool,
+    parent_id: f64,
+    epoch_ms: f64,
+) -> Option<String> {
+    comment_create_json(id, text, author_name, has_parent, parent_id, epoch_ms)
+}

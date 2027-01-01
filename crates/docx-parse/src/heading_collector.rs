@@ -73,3 +73,79 @@ fn collect_from(node: &HeadingNode, headings: &mut Vec<HeadingInfo>) {
         collect_from(child, headings);
     }
 }
+
+// ---------------------------------------------------------------------------
+// Resident facade boundary (stage 2-3 D7 follow-up). The facade walks the
+// `EditorTreeNode` contract (`descendants` for positions, `forEach` for
+// children) and sends a plain tree as JSON; outlineLevel/pos cross as f64
+// bit patterns so NaN/Infinity/-0 survive, and results return the same
+// way. Divergences: lone surrogates in text/styleId cross as U+FFFD; a
+// node object shared at several positions reports the first position
+// `descendants` gave it; attrs are read for every paragraph up front
+// rather than only when the walk reaches it. The plain function serves
+// the native bindings; `pure_*` is the wasm export.
+// ---------------------------------------------------------------------------
+
+fn heading_node_from_json(value: &serde_json::Value) -> HeadingNode {
+    let bits = |key: &str| {
+        value
+            .get(key)
+            .and_then(serde_json::Value::as_str)
+            .and_then(|hex| u64::from_str_radix(hex, 16).ok())
+            .map(f64::from_bits)
+    };
+    HeadingNode {
+        type_name: value
+            .get("name")
+            .and_then(serde_json::Value::as_str)
+            .unwrap_or_default()
+            .to_owned(),
+        outline_level: bits("outlineLevel"),
+        style_id: value
+            .get("styleId")
+            .and_then(serde_json::Value::as_str)
+            .map(str::to_owned),
+        is_text: value
+            .get("isText")
+            .and_then(serde_json::Value::as_bool)
+            .unwrap_or(false),
+        text: value
+            .get("text")
+            .and_then(serde_json::Value::as_str)
+            .map(str::to_owned),
+        pos: bits("pos").unwrap_or(0.0),
+        children: value
+            .get("children")
+            .and_then(serde_json::Value::as_array)
+            .map(|children| children.iter().map(heading_node_from_json).collect())
+            .unwrap_or_default(),
+    }
+}
+
+pub fn heading_collect_json(tree_json: &str) -> String {
+    let headings = serde_json::from_str::<serde_json::Value>(tree_json)
+        .map(|tree| collect_headings(&heading_node_from_json(&tree)))
+        .unwrap_or_default();
+    serde_json::Value::Array(
+        headings
+            .into_iter()
+            .map(|heading| {
+                serde_json::json!({
+                    "text": heading.text,
+                    "level": format!("{:016x}", heading.level.to_bits()),
+                    "pmPos": format!("{:016x}", heading.pm_pos.to_bits()),
+                })
+            })
+            .collect(),
+    )
+    .to_string()
+}
+
+#[cfg(feature = "wasm")]
+use wasm_bindgen::prelude::*;
+
+#[cfg(feature = "wasm")]
+#[wasm_bindgen]
+pub fn pure_collect_headings_json(tree_json: &str) -> String {
+    heading_collect_json(tree_json)
+}

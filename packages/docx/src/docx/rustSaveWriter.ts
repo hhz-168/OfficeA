@@ -1,6 +1,6 @@
 import { engineProgress } from '../utils/engineProgress';
 import type { BlockContent, Document, HeaderFooter, Hyperlink, Image, Run } from '../types/document';
-import { visitTrackedControlContent } from '../utils/trackedControlContent';
+import { visitTrackedControlContent } from '../wasm/pureTrackedControl';
 import { isWrittenByCanonical } from './headerFooterAliasProjection';
 import {
   PARAGRAPH_PATCH_WRITER_VERSION,

@@ -412,6 +412,14 @@ export declare function pure_is_any_list_state(isInListStrict: boolean): boolean
 export declare function pure_get_next_indent_level(currentLevel: number): number
 export declare function pure_get_previous_indent_level(currentLevel: number): number
 export declare function pure_toggle_list_type(stateType: string | undefined | null, stateLevel: number, stateIsInListTruthy: boolean, targetType?: string | undefined | null): Array<number>
+export declare function pure_comment_allocator_next(nextId: number): Array<number>
+export declare function pure_comment_allocator_seed_above(nextId: number, maxId: number): number
+export declare function pure_create_comment_json(id: number, text: string, authorName: string, hasParent: boolean, parentId: number, epochMs: number): string | null
+export declare function pure_visit_tracked_control_content(treeJson: string, control: boolean, revision: boolean): Array<number>
+export declare function pure_has_tracked_control_content(treeJson: string): boolean
+export declare function pure_is_valid_font_key(fontKey?: string | undefined | null): boolean
+export declare function pure_deobfuscate_font(data: Uint8Array, fontKey: string): Uint8Array
+export declare function pure_collect_headings_json(treeJson: string): string
 
 export declare function parse_docx_relationships(data: Uint8Array): string
 

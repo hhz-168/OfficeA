@@ -1,4 +1,6 @@
-//! Parity against golden output generated from the TS originals
+//! Parity against the frozen golden generated from the TS originals
+//! before the D7 facade switch; every section is frozen and must not be
+//! regenerated from Rust or facade output
 //! (`tests/fixtures/generate-comment-tracked-font-heading-golden.ts`).
 
 use docx_parse::comment_utils::{CommentIdAllocator, PENDING_COMMENT_ID, create_comment};

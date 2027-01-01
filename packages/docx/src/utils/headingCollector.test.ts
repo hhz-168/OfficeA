@@ -1,4 +1,8 @@
-import { expect, test } from 'bun:test';
+import { beforeAll, expect, test } from 'bun:test';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { preloadPureUtilsWasm } from '../wasm/pureUtils';
+import { engineKind } from '../wasm/engineParse';
 import type { EditorTreeNode } from '../types/editorTree';
 import { collectHeadings } from './headingCollector';
 
@@ -23,7 +27,15 @@ function node(name: string, attrs: Record<string, unknown>, children: EditorTree
 const paragraph = (attrs: Record<string, unknown>, text: string) =>
   node('paragraph', attrs, [node('text', {}, [], text)]);
 
-test('the legacy collector reads outline levels and HeadingN style ids without wasm', () => {
+beforeAll(async () => {
+  if (engineKind !== 'native') {
+    await preloadPureUtilsWasm(
+      new Uint8Array(readFileSync(resolve(import.meta.dir, '../wasm/generated/parse/docx_parse_bg.wasm')))
+    );
+  }
+});
+
+test('the legacy collector reads outline levels and HeadingN style ids', () => {
   const doc = node('doc', {}, [
     paragraph({ outlineLevel: 1 }, 'Direct'),
     paragraph({ styleId: 'Heading2' }, 'Built-in'),
