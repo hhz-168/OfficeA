@@ -109,7 +109,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             .as_ref()
             .map(|(family, rows)| (*family, move |row| rows.contains(&row))),
     );
-    let ranges = worksheet_print_ranges(package, index, sheet, &geometry)?;
+    let ranges = worksheet_print_ranges(package, index, sheet, styles, &geometry)?;
     let last_row = ranges
         .print_area
         .iter()

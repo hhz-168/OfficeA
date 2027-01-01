@@ -1,5 +1,6 @@
 use std::fmt::Write as _;
 
+use xlsx_model::styles::{Border, BorderEdge, BorderStyle, Color, Fill, Xf};
 use xlsx_model::{CellRange, CellRef, DefinedName, Font, Sheet, SheetId, Workbook};
 use xlsx_parse::{ParsedWorkbook, parse_workbook_with_package, serialize_workbook};
 use xlsx_render::geometry::print_metrics_for_sheet;
@@ -26,6 +27,32 @@ fn fixture(
         size_pt: Some(11.0),
         ..Default::default()
     });
+    workbook.styles.fills = vec![Fill::None, Fill::Solid(Color::Rgb("#ff0000".into()))];
+    workbook.styles.borders = vec![
+        Border::default(),
+        Border {
+            bottom: Some(BorderEdge {
+                style: BorderStyle::Thin,
+                color: None,
+            }),
+            ..Default::default()
+        },
+    ];
+    workbook.styles.cell_xfs = vec![
+        Xf::default(),
+        Xf {
+            font: Some(0),
+            ..Xf::default()
+        },
+        Xf {
+            fill: Some(1),
+            ..Xf::default()
+        },
+        Xf {
+            border: Some(1),
+            ..Xf::default()
+        },
+    ];
     workbook.defined_names.extend(
         [("_xlnm.Print_Area", area), ("_xlnm.Print_Titles", titles)]
             .into_iter()
@@ -125,8 +152,14 @@ fn pages(parts: Vec<(String, Vec<u8>)>, rows: u32, cols: u32) -> Vec<PrintPage> 
     let parsed = parse_workbook_with_package(&parts).unwrap();
     let geometry = geometry(&parsed);
     let setup = parsed.package.source_sheet_page_setup(0).unwrap();
-    let ranges =
-        worksheet_print_ranges(&parsed.package, 0, &parsed.workbook.sheets[0], &geometry).unwrap();
+    let ranges = worksheet_print_ranges(
+        &parsed.package,
+        0,
+        &parsed.workbook.sheets[0],
+        &parsed.workbook.styles,
+        &geometry,
+    )
+    .unwrap();
     let rows = track_sizes_pt((0..=rows).map(|row| geometry.row_y(row)));
     let cols = track_sizes_pt((0..=cols).map(|col| geometry.col_x(col)));
     with_print_layout_input(&setup, &ranges, &rows, &cols, 20, |input| {
@@ -185,6 +218,49 @@ fn finite_print_area_outside_the_data_gets_one_page() {
     // The defined name selects D1:E5, whose 120 by 150 points fit on one Letter page.
     let parts = sparse_fixture("Sheet1!$D$1:$E$5", "A1", 5, 5);
     assert_pages(&pages(parts, 5, 5), &["D1:E5"], None, None);
+}
+
+fn styled_fixture(rows: &str) -> Vec<(String, Vec<u8>)> {
+    let mut parts = fixture(&[10; 6], &[], None, None, "", LETTER_MARGINS);
+    let sheet = &mut parts
+        .iter_mut()
+        .find(|(name, _)| name == "xl/worksheets/sheet1.xml")
+        .unwrap()
+        .1;
+    *sheet = std::str::from_utf8(sheet)
+        .unwrap()
+        .replace(
+            "<sheetData></sheetData>",
+            &format!("<sheetData>{rows}</sheetData>"),
+        )
+        .into_bytes();
+    parts
+}
+
+#[test]
+fn empty_worksheet_prints_no_pages() {
+    let parts = fixture(&[10; 4], &[], None, None, "", LETTER_MARGINS);
+    assert_pages(&pages(parts, 4, 4), &[], None, None);
+}
+
+#[test]
+fn default_extent_ends_at_the_last_printable_cell() {
+    // A1 holds a value, C3 a fill and E5 a border; F6 carries only a font,
+    // so the extent ends at E5 rather than F6.
+    let parts = styled_fixture(
+        "<row r='1'><c r='A1'><v>1</v></c></row>\
+         <row r='3'><c r='C3' s='2'/></row>\
+         <row r='5'><c r='E5' s='3'/></row>\
+         <row r='6'><c r='F6' s='1'/></row>",
+    );
+    assert_pages(&pages(parts, 6, 6), &["A1:E5"], None, None);
+}
+
+#[test]
+fn invisibly_formatted_only_worksheet_keeps_its_used_range() {
+    let parts =
+        styled_fixture("<row r='2'><c r='B2' s='1'/></row><row r='4'><c r='D4' s='1'/></row>");
+    assert_pages(&pages(parts, 6, 6), &["B2:D4"], None, None);
 }
 
 #[test]

@@ -1,6 +1,9 @@
 use std::ops::ControlFlow;
 
 use hashbrown::{HashMap, HashSet};
+use xlsx_model::styles::{Fill, Stylesheet};
+use xlsx_model::value::CellValue;
+use xlsx_model::workbook::Cell;
 use xlsx_model::{CellRange, CellRef, MAX_COLS, MAX_ROWS, Sheet};
 use xlsx_parse::{
     InspectionBudget, PageOrder as SourcePageOrder, PageOrientation, PreservedPackage,
@@ -8,7 +11,7 @@ use xlsx_parse::{
     parse_print_ranges,
 };
 
-use crate::region::{empty_sheet_range, grow_to_drawings};
+use crate::region::grow_to_drawings;
 use crate::{
     GridGeometry, Margins, PageOrder, PaperSize, PrintLayoutInput, PrintScaling,
     paper_size_for_code, parse_paper_dimension,
@@ -32,10 +35,18 @@ pub fn select_print_worksheet(
     }
 }
 
+/// The sheet's print areas and titles. Without a defined print area the
+/// extent ends at the last printable cell (value, formula, visible fill or
+/// border, merge, hyperlink) or drawing, so trailing cells carrying only
+/// invisible formatting (a font or number format applied to a whole block)
+/// add no blank pages; an empty sheet with no defined area prints nothing.
+/// A defined area is kept as authored, and a sheet whose cells are all
+/// invisibly formatted keeps its used range.
 pub fn worksheet_print_ranges(
     package: &PreservedPackage,
     index: usize,
     sheet: &Sheet,
+    styles: &Stylesheet,
     geometry: &GridGeometry,
 ) -> Result<SheetPrintRanges, String> {
     let mut drawings = Vec::new();
@@ -68,6 +79,10 @@ pub fn worksheet_print_ranges(
         return Err(format!("drawing inspection limit exceeded in {part}"));
     }
     let used = sheet.used_range();
+    let cells = match (used, printable_extent(sheet, styles)) {
+        (Some(used), Some(printable)) => Some(CellRange::new(used.start, printable.end)),
+        (used, _) => used,
+    };
     let mut viewport = None;
     let charts = sheet.charts.iter().filter(|chart| {
         !hidden_anchors
@@ -97,35 +112,93 @@ pub fn worksheet_print_ranges(
             ),
         )
     });
-    let extent = match (used, drawn) {
-        (Some(used), Some(drawn)) => CellRange::new(
+    let extent = match (cells, drawn) {
+        (Some(cells), Some(drawn)) => Some(CellRange::new(
             CellRef::new(
-                used.start.row.min(drawn.start.row),
-                used.start.col.min(drawn.start.col),
+                cells.start.row.min(drawn.start.row),
+                cells.start.col.min(drawn.start.col),
             ),
             CellRef::new(
-                used.end.row.max(drawn.end.row),
-                used.end.col.max(drawn.end.col),
+                cells.end.row.max(drawn.end.row),
+                cells.end.col.max(drawn.end.col),
             ),
-        ),
-        (used, drawn) => used.or(drawn).unwrap_or_else(empty_sheet_range),
+        )),
+        (cells, drawn) => cells.or(drawn),
     };
     let id = xlsx_model::SheetId(u32::try_from(index).map_err(|error| error.to_string())?);
     let mut ranges =
         parse_print_ranges(&package.original_workbook().defined_names, id, &sheet.name);
     if ranges.print_area.is_empty() {
-        ranges.print_area.push(extent);
+        if let Some(extent) = extent {
+            ranges.print_area.push(extent);
+        }
     } else {
         for area in &mut ranges.print_area {
             if area.start.row == 0 && area.end.row == MAX_ROWS - 1 {
-                area.end.row = extent.end.row;
+                area.end.row = extent.map_or(area.start.row, |extent| extent.end.row);
             }
             if area.start.col == 0 && area.end.col == MAX_COLS - 1 {
-                area.end.col = extent.end.col;
+                area.end.col = extent.map_or(area.start.col, |extent| extent.end.col);
             }
         }
     }
     Ok(ranges)
+}
+
+fn printable_extent(sheet: &Sheet, styles: &Stylesheet) -> Option<CellRange> {
+    let mut bounds: Option<CellRange> = None;
+    let mut grow = |range: CellRange| {
+        bounds = Some(match bounds {
+            Some(bounds) => CellRange::new(
+                CellRef::new(
+                    bounds.start.row.min(range.start.row),
+                    bounds.start.col.min(range.start.col),
+                ),
+                CellRef::new(
+                    bounds.end.row.max(range.end.row),
+                    bounds.end.col.max(range.end.col),
+                ),
+            ),
+            None => range,
+        });
+    };
+    for (at, cell) in sheet.iter_cells() {
+        if printable_cell(cell, styles) {
+            grow(CellRange::new(at, at));
+        }
+    }
+    for range in sheet
+        .hyperlinks
+        .iter()
+        .map(|link| link.range)
+        .chain(sheet.merges.iter().copied())
+    {
+        grow(range);
+    }
+    bounds
+}
+
+fn printable_cell(cell: &Cell, styles: &Stylesheet) -> bool {
+    if cell.formula.is_some() {
+        return true;
+    }
+    match &cell.value {
+        CellValue::Empty => {}
+        CellValue::Text { value } if value.is_empty() => {}
+        _ => return true,
+    }
+    let Some(style) = cell.style else {
+        return false;
+    };
+    if matches!(styles.fill_for(style), Some(fill) if *fill != Fill::None) {
+        return true;
+    }
+    styles.border_for(style).is_some_and(|border| {
+        border.left.is_some()
+            || border.right.is_some()
+            || border.top.is_some()
+            || border.bottom.is_some()
+    })
 }
 
 pub fn with_print_layout_input<T>(
