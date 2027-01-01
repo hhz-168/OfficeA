@@ -2352,7 +2352,7 @@ pub(crate) fn insert_styled_text(
     );
 }
 
-fn style_values(style: &TextStyle) -> [(&'static str, Any); 11] {
+fn style_values(style: &TextStyle) -> [(&'static str, Any); 12] {
     [
         ("bold", style.bold.map(Any::Bool).unwrap_or(Any::Null)),
         ("italic", style.italic.map(Any::Bool).unwrap_or(Any::Null)),
@@ -2400,6 +2400,14 @@ fn style_values(style: &TextStyle) -> [(&'static str, Any); 11] {
                 .map(|caps| Any::from(caps.as_attribute()))
                 .unwrap_or(Any::Null),
         ),
+        (
+            "highlight",
+            style
+                .highlight
+                .as_deref()
+                .map(Any::from)
+                .unwrap_or(Any::Null),
+        ),
     ]
 }
 
@@ -2430,6 +2438,7 @@ pub fn style_from_run_properties(properties: &RunProperties, theme: Option<&Them
         baseline_pct: properties.baseline_pct,
         kern_pt: properties.kern_pt,
         caps: properties.caps,
+        highlight: resolve_color_value_to_hex_with_theme(properties.highlight.as_ref(), theme),
     }
 }
 
@@ -2449,6 +2458,7 @@ pub(crate) fn style_from_attrs(attrs: Option<&Attrs>) -> TextStyle {
             .and_then(|attrs| any_string(attrs.get("caps")))
             .as_deref()
             .and_then(TextCaps::from_attribute),
+        highlight: attrs.and_then(|attrs| any_string(attrs.get("highlight"))),
     }
 }
 

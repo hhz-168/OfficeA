@@ -53,6 +53,9 @@ pub struct TextStyle {
     pub kern_pt: Option<f64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub caps: Option<TextCaps>,
+    /// `a:rPr/a:highlight` resolved to a hex colour.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub highlight: Option<String>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]

@@ -775,6 +775,7 @@ mod tests {
                 }],
                 lines: Vec::new(),
                 overflow: false,
+                clip_text: false,
                 transform: Transform::default(),
             })
         })

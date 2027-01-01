@@ -22,6 +22,32 @@ pub(crate) fn paint_lines(
     transform: Transform,
     clip: Option<&Mask>,
 ) -> Result<(), String> {
+    paint_lines_highlight(pixmap, resources, cache, lines, transform, clip, true)
+}
+
+pub(crate) fn paint_lines_highlight(
+    pixmap: &mut Pixmap,
+    resources: &RenderResources<'_>,
+    cache: &mut GlyphCache,
+    lines: &[PositionedTextLine],
+    transform: Transform,
+    clip: Option<&Mask>,
+    highlight: bool,
+) -> Result<(), String> {
+    if highlight {
+        for line in lines {
+            for run in &line.runs {
+                let Some(color) = &run.highlight else {
+                    continue;
+                };
+                let mut paint = Paint::default();
+                paint.set_color(parse_color(color)?);
+                if let Some(rect) = Rect::from_xywh(run.x, line.y, run.width, line.height) {
+                    pixmap.fill_rect(rect, &paint, transform, clip);
+                }
+            }
+        }
+    }
     for line in lines {
         for run in &line.runs {
             paint_run(
@@ -536,6 +562,7 @@ mod tests {
             underline: false,
             strike: None,
             color: "#000000".into(),
+            highlight: None,
             letter_spacing_px: 0.0,
             baseline_offset_px: 0.0,
             kerning: true,

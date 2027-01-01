@@ -24,9 +24,9 @@ use ooxml_text::{
 };
 use pptx_edit::links::{Link, ParagraphLinks, SlideLinks};
 use pptx_edit::paragraph::{
-    ListCounters, ParagraphCascade, SlideParents, field_spans, find_placeholder,
-    normalize_placeholder_type, slide_number_insertions, slide_number_run_texts, source_paragraph,
-    table_style_text_body, table_text_levels,
+    ListCounters, ParagraphCascade, SlideParents, field_spans, find_master_placeholder,
+    find_placeholder, normalize_placeholder_type, slide_number_insertions, slide_number_run_texts,
+    source_paragraph, table_style_text_body, table_text_levels,
 };
 use pptx_edit::{
     DeckSnapshot, ShapeKind, ShapeSnapshot, SlideScope, SlideSnapshot, StorySnapshot, TextStyle,
@@ -1177,7 +1177,7 @@ fn collect_autofit_edited_shapes(
         let master = shape.placeholder.as_ref().and_then(|placeholder| {
             parents
                 .master
-                .and_then(|master| find_placeholder(&master.shapes, placeholder))
+                .and_then(|master| find_master_placeholder(&master.shapes, placeholder))
         });
         let has_normal_autofit = match (shape.source_id, shape.autofit) {
             (0, Some(pptx_edit::TextAutofitMode::Normal)) => true,
@@ -1589,7 +1589,7 @@ impl<'a> TextScope<'a> {
         });
         let master = shape.placeholder.as_ref().and_then(|placeholder| {
             self.master
-                .and_then(|master| find_placeholder(&master.shapes, placeholder))
+                .and_then(|master| find_master_placeholder(&master.shapes, placeholder))
         });
         [original, layout, master]
     }
@@ -4118,6 +4118,7 @@ impl<'a> LayoutBuilder<'a> {
             paragraphs: display_paragraphs,
             lines: lines.clone(),
             overflow,
+            clip_text: cascade.clips_overflow(),
             transform: text_transform,
         });
         Ok(Some(TextHit {
@@ -5583,6 +5584,7 @@ struct ResolvedStyle {
     underline: bool,
     strike: Option<String>,
     color: String,
+    highlight: Option<String>,
     caps: TextCaps,
 }
 
@@ -5764,6 +5766,8 @@ fn resolve_content(
                     written,
                     substitutions,
                 )?;
+                style.underline = false;
+                style.highlight = None;
                 let font = properties.bullet_font.as_ref();
                 if !bullet_font_draws(renderer, theme, font, style.face.id, marker) {
                     style.color = TRANSPARENT.to_owned();
@@ -6065,6 +6069,13 @@ fn resolve_style(
             .or_else(|| fallback.and_then(|value| value.strike.clone()))
             .filter(|strike| matches!(strike.as_str(), "sngStrike" | "dblStrike")),
         color,
+        highlight: direct
+            .highlight
+            .clone()
+            .filter(|color| valid_color(color))
+            .or_else(|| {
+                fallback.and_then(|value| resolve_paint_color(value.highlight.as_ref(), theme))
+            }),
         caps: direct
             .caps
             .or_else(|| fallback.and_then(|value| value.caps))
@@ -6258,6 +6269,7 @@ fn chart_text_primitive(
                     underline: false,
                     strike: None,
                     color: text.color.to_owned(),
+                    highlight: None,
                     letter_spacing_px: tracking,
                     baseline_offset_px: 0.0,
                     kerning: true,
@@ -6308,6 +6320,7 @@ fn chart_text_primitive(
             caret_stops: Vec::new(),
         }],
         overflow: false,
+        clip_text: false,
         transform: Transform {
             rotation_deg: safe_geometry(text.rotation_deg as f32),
             ..Transform::default()
@@ -6547,6 +6560,7 @@ fn key_style(key: &mut Vec<u8>, style: &ResolvedStyle) {
         underline,
         strike,
         color,
+        highlight,
         caps,
     } = style;
     key_u32(key, id.to_u32());
@@ -6567,6 +6581,7 @@ fn key_style(key: &mut Vec<u8>, style: &ResolvedStyle) {
     key.push(u8::from(*underline));
     key_opt_str(key, strike);
     key_str(key, color);
+    key_opt_str(key, highlight);
     key.push(match caps {
         TextCaps::None => 0,
         TextCaps::Small => 1,
@@ -7041,7 +7056,6 @@ fn prepend_bullet(
     if value.trim().is_empty() || first.runs.is_empty() {
         return Ok(());
     }
-    let bullet_x = (x + paragraph.indent_px).max(x - paragraph.margin_left_px.max(0.0));
     let marker = ResolvedParagraph {
         languages: Vec::new(),
         links: Vec::new(),
@@ -7074,6 +7088,14 @@ fn prepend_bullet(
         .iter()
         .map(|cluster| cluster.width)
         .collect::<Vec<_>>();
+    // A hanging indent wider than the margin would put the marker outside
+    // the box; PowerPoint then sets it immediately before the text.
+    let marker_width: f32 = advances.iter().sum();
+    let bullet_x = if paragraph.indent_px < -paragraph.margin_left_px.max(0.0) {
+        x - marker_width - 2.0
+    } else {
+        x + paragraph.indent_px
+    };
     // A right-to-left marker hangs off the right edge the way a left-to-right
     // one hangs off the left.
     let bullet_x = if paragraph.rtl {
@@ -7498,6 +7520,7 @@ fn positioned_runs(
                     && run.underline == cluster.style.underline
                     && run.strike == cluster.style.strike
                     && run.color == cluster.style.color
+                    && run.highlight == cluster.style.highlight
                     && run.kerning
                         == kerned(
                             cluster.style.kern_pt,
@@ -7523,6 +7546,7 @@ fn positioned_runs(
                 underline: cluster.style.underline,
                 strike: cluster.style.strike.clone(),
                 color: cluster.style.color.clone(),
+                highlight: cluster.style.highlight.clone(),
                 letter_spacing_px: cluster.tracking,
                 baseline_offset_px,
                 kerning: kerned(
@@ -7614,7 +7638,7 @@ fn justification_padding(clusters: &[JustifyCluster], available: f32) -> Vec<f32
         .iter()
         .enumerate()
         .take(visible.saturating_sub(1))
-        .filter(|(_, cluster)| cluster.break_after)
+        .filter(|(_, cluster)| cluster.blank)
         .map(|(index, _)| index)
         .collect();
     if gaps.is_empty() {
@@ -8502,6 +8526,7 @@ fn style_from_properties(properties: &RunProperties, theme: &Theme) -> TextStyle
         baseline_pct: properties.baseline_pct,
         kern_pt: properties.kern_pt,
         caps: properties.caps,
+        highlight: resolve_paint_color(properties.highlight.as_ref(), theme),
     }
 }
 
@@ -10754,6 +10779,7 @@ mod tests {
             rect,
             transform: Transform::default(),
             overflow: true,
+            clip_text: false,
             story_id: "story".to_owned(),
             lines: vec![line(80.0, 40.0), line(120.0, 40.0)],
             table: None,
@@ -10768,6 +10794,7 @@ mod tests {
             rect,
             transform: Transform::default(),
             overflow: false,
+            clip_text: false,
             story_id: "story".to_owned(),
             lines: vec![line(104.0, 12.0)],
             table: None,
@@ -11404,6 +11431,7 @@ mod tests {
                     strike: None,
                     color: "#000000".to_owned(),
                     caps: TextCaps::None,
+                    highlight: None,
                 },
             }],
         }
@@ -11644,6 +11672,7 @@ mod tests {
             strike: None,
             color: "#000000".to_owned(),
             caps: TextCaps::None,
+            highlight: None,
         };
         let mut variants = vec![style.clone(); 10];
         variants[0].color = "#A99A72".to_owned();
@@ -11748,6 +11777,7 @@ mod tests {
             strike: None,
             color: "#A99A72".to_owned(),
             caps: TextCaps::None,
+            highlight: None,
         };
         let paragraph = |parts: &[&str]| {
             let mut start = 0;
@@ -11830,6 +11860,7 @@ mod tests {
             strike: None,
             color: "#000000".to_owned(),
             caps: TextCaps::None,
+            highlight: None,
         };
         let stack = |text: &str| {
             let paragraph = ResolvedParagraph {
@@ -13613,6 +13644,7 @@ mod tests {
                 text: Some(TextHit {
                     fit: [0.0; 3],
                     overflow: false,
+                    clip_text: false,
                     table: None,
                     story_id: "story".to_owned(),
                     rect: PxRect {
@@ -13699,6 +13731,7 @@ mod tests {
                 text: Some(TextHit {
                     fit: [0.0; 3],
                     overflow: false,
+                    clip_text: false,
                     table: None,
                     story_id: "story".to_owned(),
                     rect: TextFlow::Vert270.layout_rect(rect),

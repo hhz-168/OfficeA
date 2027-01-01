@@ -209,6 +209,7 @@ fn text_box(x: f32, y: f32, text: &str, size_px: f32, underline: bool) -> Primit
                 underline,
                 strike: None,
                 color: "#1b2733".into(),
+                highlight: None,
                 baseline_offset_px: 0.0,
                 letter_spacing_px: 0.0,
                 kerning: true,
@@ -217,6 +218,7 @@ fn text_box(x: f32, y: f32, text: &str, size_px: f32, underline: bool) -> Primit
             caret_stops: vec![CaretStop { position: 0, x }],
         }],
         overflow: false,
+        clip_text: false,
         transform: Transform::default(),
     }
 }

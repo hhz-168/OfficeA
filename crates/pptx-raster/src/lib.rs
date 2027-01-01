@@ -473,13 +473,17 @@ impl Painter<'_, '_> {
                 w,
                 h,
                 lines,
-                overflow,
+                clip_text,
+                text_shadow,
                 ..
             } => {
                 if lines.is_empty() {
                     return Ok(());
                 }
-                let inner = if *overflow {
+                if let Some(shadow) = text_shadow {
+                    self.paint_text_shadow(lines, shadow, transform, clip)?;
+                }
+                let inner = if !*clip_text {
                     None
                 } else {
                     let Some(inner) = self.clipped(clip, *x, *y, *w, *h, transform)? else {
@@ -607,6 +611,63 @@ impl Painter<'_, '_> {
             }
         }
         Ok(Some(mask))
+    }
+
+    fn paint_text_shadow(
+        &mut self,
+        lines: &[pptx_render::PositionedTextLine],
+        shadow: &SlideShadow,
+        transform: Transform,
+        clip: Option<&Mask>,
+    ) -> Result<(), String> {
+        let color = parse_color(&shadow.color)?;
+        if color.alpha() == 0.0 {
+            return Ok(());
+        }
+        let placed = placed_shadow(shadow, transform, self.scale);
+        let (mut left, mut top, mut right, mut bottom) = (f32::MAX, f32::MAX, f32::MIN, f32::MIN);
+        for line in lines {
+            for (cx, cy) in [
+                (line.x, line.y),
+                (line.x + line.width, line.y),
+                (line.x, line.y + line.height),
+                (line.x + line.width, line.y + line.height),
+            ] {
+                let px = placed.sx * cx + placed.kx * cy + placed.tx;
+                let py = placed.ky * cx + placed.sy * cy + placed.ty;
+                left = left.min(px);
+                top = top.min(py);
+                right = right.max(px);
+                bottom = bottom.max(py);
+            }
+        }
+        let Some(bounds) = Rect::from_ltrb(left, top, right, bottom) else {
+            return Ok(());
+        };
+        let reach = (shadow.dx.abs() + shadow.dy.abs()) * self.scale;
+        let resources = self.resources;
+        let mut glyphs = std::mem::take(self.glyphs);
+        let outcome = self.paint_shadow_layer(
+            bounds,
+            reach,
+            shadow,
+            color,
+            placed,
+            clip,
+            |scratch, local| {
+                font::paint_lines_highlight(
+                    scratch,
+                    resources,
+                    &mut glyphs,
+                    lines,
+                    local,
+                    None,
+                    false,
+                )
+            },
+        );
+        *self.glyphs = glyphs;
+        outcome
     }
 
     #[allow(clippy::too_many_arguments)]

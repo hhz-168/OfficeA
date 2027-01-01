@@ -358,6 +358,7 @@ fn composed_chart(base: ShapeBase, chart: &ChartSpace) -> Primitive {
             }],
             lines: Vec::new(),
             overflow: false,
+            clip_text: false,
             transform: Transform::default(),
         })
     });
@@ -431,6 +432,7 @@ fn text_primitive(
             .collect(),
         lines: Vec::new(),
         overflow: false,
+        clip_text: false,
         transform,
     }
 }

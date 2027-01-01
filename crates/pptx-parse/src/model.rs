@@ -1095,6 +1095,9 @@ pub struct RunProperties {
     /// `a:rPr/a:effectLst`: the shadow PowerPoint draws behind the glyphs.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub effects: Option<ShapeEffects>,
+    /// `a:rPr/a:highlight`: the colour painted behind the glyphs.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub highlight: Option<ColorValue>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]

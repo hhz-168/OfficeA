@@ -2698,7 +2698,9 @@ mod tests {
         let process_deck = diagram_deck_without_drawing(data, Some(process_layout), true);
         let process_package = parse_pptx(&process_deck).unwrap();
         assert_eq!(process_package.diagram_drawings.len(), 1);
-        assert_eq!(process_package.diagram_drawings[0].shapes.len(), 4);
+        // A process whose steps carry sub-points synthesizes one column per
+        // step, with the sub-points as bullet paragraphs inside it.
+        assert_eq!(process_package.diagram_drawings[0].shapes.len(), 2);
         assert_untouched_save_round_trip(&process_deck);
     }
 }

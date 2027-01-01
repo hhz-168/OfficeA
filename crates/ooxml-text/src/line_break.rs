@@ -141,7 +141,34 @@ pub fn break_allowed_between(before: char, after: char) -> bool {
 /// slide takes this set instead: the UAX-14 opportunities plus one after every
 /// hyphen that a digit follows.
 pub fn presentation_break_opportunities(text: &str) -> Vec<BreakOpportunity> {
-    let mut opportunities = break_opportunities(text);
+    // PowerPoint does not break a URL at its slashes or query punctuation:
+    // one that fits on its own line moves there whole, and one longer than
+    // the line breaks by character instead.
+    let mut url_spans: Vec<(usize, usize)> = Vec::new();
+    for (index, _) in text.match_indices("://") {
+        let start = text[..index]
+            .rfind(char::is_whitespace)
+            .map_or(0, |space| space + 1);
+        let end = text[index..]
+            .find(char::is_whitespace)
+            .map_or(text.len(), |space| index + space);
+        url_spans.push((start, end));
+    }
+    let mut opportunities: Vec<BreakOpportunity> = break_opportunities(text)
+        .into_iter()
+        .filter(|opportunity| {
+            opportunity.mandatory
+                || opportunity.byte_index == 0
+                || opportunity.byte_index >= text.len()
+                || !url_spans.iter().any(|(start, end)| {
+                    opportunity.byte_index > *start && opportunity.byte_index < *end
+                })
+                || !matches!(
+                    text[..opportunity.byte_index].chars().next_back(),
+                    Some('/' | '?' | '=' | '&' | '_')
+                )
+        })
+        .collect();
     let mut extra: Vec<usize> = Vec::new();
     for (byte_index, character) in text.char_indices() {
         if !matches!(character, '-' | '\u{2010}') {

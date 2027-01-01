@@ -246,6 +246,15 @@ pub(crate) fn layout_basic_diagram(
     if nodes.is_empty() {
         return Ok(Vec::new());
     }
+    // A process whose steps carry sub-points is drawn as columns of text,
+    // not as a row of chevrons holding every point.
+    let kind = if matches!(kind, BasicLayout::Process)
+        && nodes.iter().any(|node| !node.children.is_empty())
+    {
+        BasicLayout::List
+    } else {
+        kind
+    };
     let boxes = build_diagram_boxes(&nodes, kind);
     if boxes.is_empty() {
         return Ok(Vec::new());
@@ -585,7 +594,13 @@ fn layout_linear(
         .min(182_880.0)
         .min(frame_width * 0.5 / (count + 1.0));
     let width = ((frame_width - gap * (count + 1.0)) / count).max(1.0);
-    let height = (frame_height * 0.45).max(1.0);
+    let height = if matches!(kind, BasicLayout::List)
+        && items.iter().any(|item| item.paragraphs.len() > 1)
+    {
+        (frame_height * 0.92).max(1.0)
+    } else {
+        (frame_height * 0.45).max(1.0)
+    };
     let y = ((frame_height - height) / 2.0).max(0.0);
     let shape_type = if matches!(kind, BasicLayout::Process) {
         "chevron"
@@ -756,8 +771,8 @@ fn fallback_shape(
                 line_space_reduction: None,
             }),
             wrap: Some(true),
-            vertical_overflow: None,
-            horizontal_overflow: None,
+            vertical_overflow: Some(TextOverflow::Clip),
+            horizontal_overflow: Some(TextOverflow::Clip),
             num_col: None,
             spc_col: None,
             rtl_col: None,
@@ -2355,6 +2370,7 @@ pub(crate) fn parse_run_properties(element: Option<&XmlElement>) -> RunPropertie
             .child("uFill")
             .is_some_and(|fill| fill.child("noFill").is_some()),
         effects: parse_effects(element),
+        highlight: element.child("highlight").and_then(parse_color_container),
     }
 }
 

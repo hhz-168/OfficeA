@@ -266,6 +266,9 @@ fn inherited_text_style(
         spacing_pt: direct.spacing_pt.or(fallback.spacing_pt),
         baseline_pct: direct.baseline_pct.or(fallback.baseline_pct),
         caps: direct.caps.or(fallback.caps),
+        highlight: direct.highlight.clone().or_else(|| {
+            resolve_color_value_to_hex_with_theme(fallback.highlight.as_ref(), Some(theme))
+        }),
     }
 }
 
@@ -746,6 +749,34 @@ pub fn find_placeholder<'a>(nodes: &'a [ShapeNode], target: &Placeholder) -> Opt
     None
 }
 
+/// The master placeholder a slide placeholder inherits from. A layout may
+/// number its body slots freely; the master carries one placeholder per type,
+/// so an index that matches nothing there still inherits by type.
+pub fn find_master_placeholder<'a>(
+    nodes: &'a [ShapeNode],
+    target: &Placeholder,
+) -> Option<&'a ShapeNode> {
+    find_placeholder(nodes, target).or_else(|| {
+        let wanted = normalize_placeholder_type(target.placeholder_type.as_deref());
+        fn search<'a>(nodes: &'a [ShapeNode], wanted: &str) -> Option<&'a ShapeNode> {
+            for node in nodes {
+                if shape_base(node).placeholder.as_ref().is_some_and(|value| {
+                    normalize_placeholder_type(value.placeholder_type.as_deref()) == wanted
+                }) {
+                    return Some(node);
+                }
+                if let ShapeNode::Group(group) = node
+                    && let Some(found) = search(&group.children, wanted)
+                {
+                    return Some(found);
+                }
+            }
+            None
+        }
+        search(nodes, wanted)
+    })
+}
+
 /// A placeholder type with its synonyms folded: `ctrTitle` is `title`, `obj` and an absent type
 /// are `body`.
 pub fn normalize_placeholder_type(value: Option<&str>) -> &str {
@@ -787,7 +818,11 @@ pub(crate) fn shape_cascade<'a>(
     ParagraphCascade {
         primary,
         layout: parents.layout.and_then(|layout| inherited(&layout.shapes)),
-        master: parents.master.and_then(|master| inherited(&master.shapes)),
+        master: parents.master.and_then(|master| {
+            placeholder
+                .and_then(|value| find_master_placeholder(&master.shapes, value))
+                .and_then(node_text)
+        }),
         master_slide: parents.master,
         default_style: &presentation.default_text_style,
         default_paragraph: presentation.default_text_paragraph.as_deref(),
@@ -1077,9 +1112,13 @@ impl ParagraphCascade<'_> {
                 .get_or_insert_with(RunProperties::default)
                 .color = Some(color.clone());
         }
-        for body in [self.master, self.layout, self.primary]
-            .into_iter()
-            .flatten()
+        for (is_primary, body) in [
+            (false, self.master),
+            (false, self.layout),
+            (true, self.primary),
+        ]
+        .into_iter()
+        .filter_map(|(is_primary, body)| body.map(|body| (is_primary, body)))
         {
             if let Some(source) = &body.default_list_style {
                 merge_paragraph_properties(&mut properties, source);
@@ -1087,12 +1126,17 @@ impl ParagraphCascade<'_> {
             if let Some(source) = body.list_style.get(level as usize) {
                 merge_paragraph_properties(&mut properties, source);
             }
-            if let Some(source) = body
-                .paragraphs
-                .get(index)
-                .or_else(|| body.paragraphs.get(level as usize))
-                .map(|paragraph| &paragraph.properties)
-            {
+            // A layout or master placeholder's paragraphs are its level
+            // templates, so they are read by level, never by the slide
+            // paragraph's index.
+            let source = if is_primary {
+                body.paragraphs
+                    .get(index)
+                    .or_else(|| body.paragraphs.get(level as usize))
+            } else {
+                body.paragraphs.get(level as usize)
+            };
+            if let Some(source) = source.map(|paragraph| &paragraph.properties) {
                 merge_paragraph_properties(&mut properties, source);
             }
         }

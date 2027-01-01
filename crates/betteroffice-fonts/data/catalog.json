@@ -2029,6 +2029,50 @@
     "fs jack": {
       "family": "Calibri",
       "digitAdvances": {}
+    },
+    "candara": {
+      "family": "Calibri",
+      "digitAdvances": {}
+    },
+    "constantia": {
+      "family": "Times New Roman",
+      "digitAdvances": {}
+    },
+    "ebrima": {
+      "family": "Calibri",
+      "digitAdvances": {}
+    },
+    "perpetua": {
+      "family": "Times New Roman",
+      "digitAdvances": {}
+    },
+    "baskerville old face": {
+      "family": "Times New Roman",
+      "digitAdvances": {}
+    },
+    "lucida sans": {
+      "family": "Calibri",
+      "digitAdvances": {}
+    },
+    "lubalin graph": {
+      "family": "Arial",
+      "digitAdvances": {}
+    },
+    "tahoma": {
+      "family": "Arial",
+      "digitAdvances": {}
+    },
+    "lubalin graph medium": {
+      "family": "Arial",
+      "digitAdvances": {}
+    },
+    "helveticaneue lt 45 light": {
+      "family": "Arial",
+      "digitAdvances": {}
+    },
+    "helvetica neue": {
+      "family": "Arial",
+      "digitAdvances": {}
     }
   },
   "emulatedSymbolFamilies": [

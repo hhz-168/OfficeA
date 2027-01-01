@@ -408,6 +408,10 @@ pub enum Primitive {
         lines: Vec<PositionedTextLine>,
         #[serde(default, skip_serializing_if = "is_false")]
         overflow: bool,
+        /// `vertOverflow`/`horzOverflow` ask for the glyphs to be clipped to
+        /// the box; by default they paint outside it.
+        #[serde(default, skip_serializing_if = "is_false")]
+        clip_text: bool,
         #[serde(default, skip_serializing_if = "Transform::is_identity")]
         transform: Transform,
     },
@@ -609,6 +613,9 @@ pub struct PositionedTextRun {
     #[serde(default, skip_serializing_if = "is_unstruck")]
     pub strike: Option<String>,
     pub color: String,
+    /// `a:highlight`: colour painted behind the glyphs.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub highlight: Option<String>,
     /// Tracking between clusters in pixels.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub letter_spacing_px: f32,
