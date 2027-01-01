@@ -49,4 +49,5 @@ files/utils/textSelection.api.d.ts
 files/utils/units.api.d.ts
 files/wasm/loadWasmAsset.api.d.ts
 files/wasm/pureColor.api.d.ts
+files/wasm/pureTableSplit.api.d.ts
 files/wasm/pureUtils.api.d.ts

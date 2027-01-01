@@ -73,6 +73,20 @@ type Engine = Pick<
   | 'pure_merge_text_formatting'
   | 'pure_merge_style_run_formatting'
   | 'pure_merge_paragraph_formatting'
+  | 'pure_sum_column_widths'
+  | 'pure_redistribute_column_widths'
+  | 'pure_compute_split_layout'
+  | 'pure_build_anchor_maps'
+  | 'pure_compute_split_dialog_defaults'
+  | 'pure_create_default_list_state'
+  | 'pure_create_bullet_list_state'
+  | 'pure_create_numbered_list_state'
+  | 'pure_is_bullet_list_state'
+  | 'pure_is_numbered_list_state'
+  | 'pure_is_any_list_state'
+  | 'pure_get_next_indent_level'
+  | 'pure_get_previous_indent_level'
+  | 'pure_toggle_list_type'
   | 'parse_docx_relationships'
   | 'parse_docx_s2'
   | 'parse_docx_s3'
@@ -187,6 +201,20 @@ export const pure_merge_font_family = binding.pure_merge_font_family;
 export const pure_merge_text_formatting = binding.pure_merge_text_formatting;
 export const pure_merge_style_run_formatting = binding.pure_merge_style_run_formatting;
 export const pure_merge_paragraph_formatting = binding.pure_merge_paragraph_formatting;
+export const pure_sum_column_widths = binding.pure_sum_column_widths;
+export const pure_redistribute_column_widths = binding.pure_redistribute_column_widths;
+export const pure_compute_split_layout = binding.pure_compute_split_layout;
+export const pure_build_anchor_maps = binding.pure_build_anchor_maps;
+export const pure_compute_split_dialog_defaults = binding.pure_compute_split_dialog_defaults;
+export const pure_create_default_list_state = binding.pure_create_default_list_state;
+export const pure_create_bullet_list_state = binding.pure_create_bullet_list_state;
+export const pure_create_numbered_list_state = binding.pure_create_numbered_list_state;
+export const pure_is_bullet_list_state = binding.pure_is_bullet_list_state;
+export const pure_is_numbered_list_state = binding.pure_is_numbered_list_state;
+export const pure_is_any_list_state = binding.pure_is_any_list_state;
+export const pure_get_next_indent_level = binding.pure_get_next_indent_level;
+export const pure_get_previous_indent_level = binding.pure_get_previous_indent_level;
+export const pure_toggle_list_type = binding.pure_toggle_list_type;
 export const parse_docx_relationships = binding.parse_docx_relationships;
 export const parse_docx_s2 = binding.parse_docx_s2;
 export const parse_docx_s3 = binding.parse_docx_s3;

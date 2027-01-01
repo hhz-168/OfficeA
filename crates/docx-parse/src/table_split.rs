@@ -6,8 +6,8 @@
 //! out-of-range inputs the TS original tolerates. The one identity check
 //! in the original (`anchor === target`) becomes an explicit
 //! `target_index`: `Some(i)` skips `anchors[i]`, `None` skips nothing
-//! (target not present in the list). TS call sites stay until a resident
-//! WASM facade can serve them synchronously; parity is pinned by
+//! (target not present in the list). Served to TS through the resident
+//! WASM facade (`pureTableSplit.ts`, D7 follow-up); parity is pinned by
 //! `tests/table_list_formatting_parity.rs`.
 
 use crate::pure_utils::js_max;
@@ -302,4 +302,169 @@ pub fn compute_split_dialog_defaults(rowspan: f64, colspan: f64) -> SplitDialogD
         initial_rows: rowspan,
         initial_cols: if is_merged { colspan } else { colspan + 1.0 },
     }
+}
+
+// ---------------------------------------------------------------------------
+// Resident facade boundary (stage 2-3 D7 follow-up): geometry crosses as
+// flat `f64` slices so `NaN`/`Infinity`/`-0` keep their exact JS values
+// (JSON would turn them into `null`/`0`). The opaque `CellAnchor::data`
+// payload and the `createSplitCellData` callback never cross: the facade
+// strips `data`, identifies the target by index (the JS `anchor ===
+// target` check), and reattaches payloads by the source descriptors
+// returned here, so payload reference identity and callback order are
+// preserved. Plain `table_split_*` functions serve the native bindings;
+// `pure_*` wasm wrappers follow the D7 naming.
+//
+// `compute_split_layout` flat input:
+//   [target_index (-1 = target not in anchors), target row, col,
+//    rowspan, colspan, rows, cols, total_rows, then per anchor
+//    row, col, rowspan, colspan]
+// Flat output:
+//   [delta_rows, delta_cols, new_row_count, then per output anchor
+//    kind (0 = existing anchor, 1 = new split cell), source (anchor
+//    index for kind 0; is_original 0/1 for kind 1), row_offset,
+//    col_offset, row, col, rowspan, colspan]
+// Malformed flat input (out of contract; the facade always encodes
+// well-formed geometry) yields an empty output.
+//
+// `build_anchor_maps` flat input is per-anchor row/col/rowspan/colspan;
+// the output is JSON `{"byStart":[[key,index],...],
+// "byCoveredSlot":[[key,index],...]}` in JS `Map` insertion order
+// (keys are JS-formatted numbers, plain ASCII, so JSON is lossless).
+// The facade rebuilds real `Map`s holding the caller's anchor objects.
+// ---------------------------------------------------------------------------
+
+pub fn table_split_layout_flat(input: &[f64]) -> Vec<f64> {
+    if input.len() < 8 || (input.len() - 8) % 4 != 0 {
+        return Vec::new();
+    }
+    let target_index = if input[0] >= 0.0 {
+        Some(input[0] as usize)
+    } else {
+        None
+    };
+    let target = CellAnchor {
+        data: (false, 0.0, 0.0, usize::MAX),
+        row: input[1],
+        col: input[2],
+        rowspan: input[3],
+        colspan: input[4],
+    };
+    let (rows, cols, total_rows) = (input[5], input[6], input[7]);
+    let anchors: Vec<CellAnchor<(bool, f64, f64, usize)>> = input[8..]
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .enumerate()
+        .map(|(index, fields)| CellAnchor {
+            data: (false, 0.0, 0.0, index),
+            row: fields[0],
+            col: fields[1],
+            rowspan: fields[2],
+            colspan: fields[3],
+        })
+        .collect();
+    let result = compute_split_layout(
+        &anchors,
+        target_index,
+        &target,
+        rows,
+        cols,
+        total_rows,
+        |is_original, row_offset, col_offset| (true, row_offset, col_offset, is_original as usize),
+    );
+    let mut output = Vec::with_capacity(3 + result.anchors.len() * 8);
+    output.push(result.delta_rows);
+    output.push(result.delta_cols);
+    output.push(result.new_row_count);
+    for anchor in &result.anchors {
+        let (is_split, row_offset, col_offset, source) = anchor.data;
+        output.push(if is_split { 1.0 } else { 0.0 });
+        output.push(source as f64);
+        output.push(row_offset);
+        output.push(col_offset);
+        output.push(anchor.row);
+        output.push(anchor.col);
+        output.push(anchor.rowspan);
+        output.push(anchor.colspan);
+    }
+    output
+}
+
+pub fn table_anchor_maps_json(input: &[f64]) -> String {
+    if input.len() % 4 != 0 {
+        return "{\"byStart\":[],\"byCoveredSlot\":[]}".to_owned();
+    }
+    let anchors: Vec<CellAnchor<()>> = input
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .map(|fields| CellAnchor {
+            data: (),
+            row: fields[0],
+            col: fields[1],
+            rowspan: fields[2],
+            colspan: fields[3],
+        })
+        .collect();
+    let (by_start, by_covered_slot) = build_anchor_maps(&anchors);
+    let entries = |map: &AnchorMap| {
+        map.entries()
+            .iter()
+            .map(|(key, index)| serde_json::json!([key, index]))
+            .collect::<Vec<_>>()
+    };
+    serde_json::json!({
+        "byStart": entries(&by_start),
+        "byCoveredSlot": entries(&by_covered_slot),
+    })
+    .to_string()
+}
+
+pub fn table_split_dialog_defaults_flat(rowspan: f64, colspan: f64) -> Vec<f64> {
+    let defaults = compute_split_dialog_defaults(rowspan, colspan);
+    vec![
+        defaults.min_rows,
+        defaults.min_cols,
+        defaults.initial_rows,
+        defaults.initial_cols,
+    ]
+}
+
+#[cfg(feature = "wasm")]
+use wasm_bindgen::prelude::*;
+
+#[cfg(feature = "wasm")]
+#[wasm_bindgen]
+pub fn pure_sum_column_widths(widths: &[f64], start: f64, span: f64) -> f64 {
+    sum_column_widths(widths, start, span)
+}
+
+#[cfg(feature = "wasm")]
+#[wasm_bindgen]
+pub fn pure_redistribute_column_widths(
+    existing: &[f64],
+    start_col: f64,
+    current_span: f64,
+    target_span: f64,
+) -> Vec<f64> {
+    redistribute_column_widths(existing, start_col, current_span, target_span)
+}
+
+#[cfg(feature = "wasm")]
+#[wasm_bindgen]
+pub fn pure_compute_split_layout(input: &[f64]) -> Vec<f64> {
+    table_split_layout_flat(input)
+}
+
+#[cfg(feature = "wasm")]
+#[wasm_bindgen]
+pub fn pure_build_anchor_maps(input: &[f64]) -> String {
+    table_anchor_maps_json(input)
+}
+
+#[cfg(feature = "wasm")]
+#[wasm_bindgen]
+pub fn pure_compute_split_dialog_defaults(rowspan: f64, colspan: f64) -> Vec<f64> {
+    table_split_dialog_defaults_flat(rowspan, colspan)
 }

@@ -4955,6 +4955,101 @@ pub fn pure_merge_paragraph_formatting(target_json: String, source_json: String)
     docx_parse::formatting_merge::formatting_merge_paragraph_json(&target_json,&source_json)
 }
 
+// Table-split/list-state facade exports (stage 2-3 D7 follow-up): native
+// counterparts of the `pure_*` wasm exports in
+// `docx_parse::{table_split,list_state}`; flat-`f64` marshalling matches
+// the wasm boundary.
+
+#[napi(catch_unwind, js_name = "pure_sum_column_widths")]
+pub fn pure_sum_column_widths(widths: Float64Array, start: f64, span: f64) -> f64 {
+    docx_parse::table_split::sum_column_widths(&widths, start, span)
+}
+
+#[napi(catch_unwind, js_name = "pure_redistribute_column_widths")]
+pub fn pure_redistribute_column_widths(
+    existing: Float64Array,
+    start_col: f64,
+    current_span: f64,
+    target_span: f64,
+) -> Vec<f64> {
+    docx_parse::table_split::redistribute_column_widths(
+        &existing,
+        start_col,
+        current_span,
+        target_span,
+    )
+}
+
+#[napi(catch_unwind, js_name = "pure_compute_split_layout")]
+pub fn pure_compute_split_layout(input: Float64Array) -> Vec<f64> {
+    docx_parse::table_split::table_split_layout_flat(&input)
+}
+
+#[napi(catch_unwind, js_name = "pure_build_anchor_maps")]
+pub fn pure_build_anchor_maps(input: Float64Array) -> String {
+    docx_parse::table_split::table_anchor_maps_json(&input)
+}
+
+#[napi(catch_unwind, js_name = "pure_compute_split_dialog_defaults")]
+pub fn pure_compute_split_dialog_defaults(rowspan: f64, colspan: f64) -> Vec<f64> {
+    docx_parse::table_split::table_split_dialog_defaults_flat(rowspan, colspan)
+}
+
+#[napi(catch_unwind, js_name = "pure_create_default_list_state")]
+pub fn pure_create_default_list_state() -> Vec<f64> {
+    docx_parse::list_state::list_state_create_default_flat()
+}
+
+#[napi(catch_unwind, js_name = "pure_create_bullet_list_state")]
+pub fn pure_create_bullet_list_state(level: f64, num_id: Option<f64>) -> Vec<f64> {
+    docx_parse::list_state::list_state_create_bullet_flat(level, num_id)
+}
+
+#[napi(catch_unwind, js_name = "pure_create_numbered_list_state")]
+pub fn pure_create_numbered_list_state(level: f64, num_id: Option<f64>) -> Vec<f64> {
+    docx_parse::list_state::list_state_create_numbered_flat(level, num_id)
+}
+
+#[napi(catch_unwind, js_name = "pure_is_bullet_list_state")]
+pub fn pure_is_bullet_list_state(state_type: Option<String>) -> bool {
+    docx_parse::list_state::list_state_is_bullet(state_type.as_deref())
+}
+
+#[napi(catch_unwind, js_name = "pure_is_numbered_list_state")]
+pub fn pure_is_numbered_list_state(state_type: Option<String>) -> bool {
+    docx_parse::list_state::list_state_is_numbered(state_type.as_deref())
+}
+
+#[napi(catch_unwind, js_name = "pure_is_any_list_state")]
+pub fn pure_is_any_list_state(is_in_list_strict: bool) -> bool {
+    docx_parse::list_state::list_state_is_any(is_in_list_strict)
+}
+
+#[napi(catch_unwind, js_name = "pure_get_next_indent_level")]
+pub fn pure_get_next_indent_level(current_level: f64) -> f64 {
+    docx_parse::list_state::get_next_indent_level(current_level)
+}
+
+#[napi(catch_unwind, js_name = "pure_get_previous_indent_level")]
+pub fn pure_get_previous_indent_level(current_level: f64) -> f64 {
+    docx_parse::list_state::get_previous_indent_level(current_level)
+}
+
+#[napi(catch_unwind, js_name = "pure_toggle_list_type")]
+pub fn pure_toggle_list_type(
+    state_type: Option<String>,
+    state_level: f64,
+    state_is_in_list_truthy: bool,
+    target_type: Option<String>,
+) -> Vec<f64> {
+    docx_parse::list_state::list_state_toggle_flat(
+        state_type.as_deref(),
+        state_level,
+        state_is_in_list_truthy,
+        target_type.as_deref(),
+    )
+}
+
 #[napi(catch_unwind, js_name = "sanitizeOoxml")]
 pub fn sanitize_ooxml(env: Env, data: Uint8Array, expected_format: String) -> Result<Uint8Array> {
     let _call = EngineCall::function(env);

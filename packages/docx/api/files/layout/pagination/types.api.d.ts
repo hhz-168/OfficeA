@@ -159,6 +159,8 @@ export type RunFormatting = {
     modernEffects?: import('../../types/formatting').TextModernEffects;
     /** Hyperlink info if this run is a link */
     hyperlink?: HyperlinkInfo;
+    /** Character style id (w:rStyle), for STYLEREF fields */
+    characterStyleId?: string;
     /** Footnote reference ID (if this run contains a footnote reference) */
     footnoteRefId?: number;
     /** Endnote reference ID (if this run contains an endnote reference) */

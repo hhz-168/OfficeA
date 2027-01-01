@@ -113,6 +113,7 @@ files/wasm/fontDecoder.api.d.ts
 files/wasm/generated/edit/docx_edit.api.d.ts
 files/wasm/loadWasmAsset.api.d.ts
 files/wasm/pureColor.api.d.ts
+files/wasm/pureTableSplit.api.d.ts
 files/wasm/pureUtils.api.d.ts
 files/yrs/cellRefusal.api.d.ts
 files/yrs/cellSelectionFormatting.api.d.ts

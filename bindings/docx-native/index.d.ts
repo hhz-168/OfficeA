@@ -398,6 +398,20 @@ export declare function pure_merge_font_family(targetJson: string, sourceJson: s
 export declare function pure_merge_text_formatting(targetJson: string, sourceJson: string): string | null
 export declare function pure_merge_style_run_formatting(targetJson: string, sourceJson: string): string | null
 export declare function pure_merge_paragraph_formatting(targetJson: string, sourceJson: string): string | null
+export declare function pure_sum_column_widths(widths: Float64Array, start: number, span: number): number
+export declare function pure_redistribute_column_widths(existing: Float64Array, startCol: number, currentSpan: number, targetSpan: number): Array<number>
+export declare function pure_compute_split_layout(input: Float64Array): Array<number>
+export declare function pure_build_anchor_maps(input: Float64Array): string
+export declare function pure_compute_split_dialog_defaults(rowspan: number, colspan: number): Array<number>
+export declare function pure_create_default_list_state(): Array<number>
+export declare function pure_create_bullet_list_state(level: number, numId?: number | undefined | null): Array<number>
+export declare function pure_create_numbered_list_state(level: number, numId?: number | undefined | null): Array<number>
+export declare function pure_is_bullet_list_state(stateType?: string | undefined | null): boolean
+export declare function pure_is_numbered_list_state(stateType?: string | undefined | null): boolean
+export declare function pure_is_any_list_state(isInListStrict: boolean): boolean
+export declare function pure_get_next_indent_level(currentLevel: number): number
+export declare function pure_get_previous_indent_level(currentLevel: number): number
+export declare function pure_toggle_list_type(stateType: string | undefined | null, stateLevel: number, stateIsInListTruthy: boolean, targetType?: string | undefined | null): Array<number>
 
 export declare function parse_docx_relationships(data: Uint8Array): string
 
