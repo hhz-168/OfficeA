@@ -22,6 +22,7 @@ downscale = ["dep:image", "dep:jpeg-decoder"]
 tiny-skia = "0.12"
 png = "0.18"
 flate2 = "1"
+betteroffice-fonts.workspace = true
 ooxml-drawingml.workspace = true
 ooxml-text.workspace = true
 image = { version = "0.25", default-features = false, features = ["jpeg", "png"], optional = true }

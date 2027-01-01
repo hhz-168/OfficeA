@@ -329,6 +329,51 @@ pub fn metafile_fontdb(fonts: &ooxml_text::FontStore) -> Arc<usvg::fontdb::Datab
             fontdb.load_font_data(bytes.to_vec());
         }
     }
+    // The metafile player names the metric-compatible substitutes below, but
+    // the store only holds faces the document text already resolved, so a
+    // serif metafile in a sans document would fall back to a wrong family.
+    // Pre-register the bundled substitutes the player can name.
+    let loaded_families: Vec<String> = fontdb
+        .faces()
+        .flat_map(|face| face.families.iter().map(|(name, _)| name.clone()))
+        .collect();
+    if let Ok(manager) = betteroffice_fonts::FontManager::new(
+        &betteroffice_fonts::FontSource::default(),
+        betteroffice_fonts::FontLoading::OnDemand,
+    ) {
+        for family in [
+            "Liberation Sans",
+            "Liberation Serif",
+            "Liberation Mono",
+            "Carlito",
+            "Caladea",
+        ] {
+            if loaded_families
+                .iter()
+                .any(|name| name.eq_ignore_ascii_case(family))
+            {
+                continue;
+            }
+            for bold in [false, true] {
+                for italic in [false, true] {
+                    let faces = manager.resolve(
+                        family,
+                        bold,
+                        italic,
+                        &[],
+                        betteroffice_fonts::LastResortOffice::PowerPoint,
+                    );
+                    if let Some(face) = faces
+                        .iter()
+                        .find(|face| face.family.eq_ignore_ascii_case(family))
+                        && let Ok(bytes) = face.load()
+                    {
+                        fontdb.load_font_data(bytes);
+                    }
+                }
+            }
+        }
+    }
     // The metafile player names metric-compatible substitutes plus a generic
     // family; without generic mappings fontdb resolves serif/sans-serif to
     // its built-in defaults, which are not loaded, and usvg drops the text.

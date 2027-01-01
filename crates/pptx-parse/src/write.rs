@@ -3580,6 +3580,10 @@ fn segment_matches(element: &XmlElement, segment: &RunSegment<'_>, theme: Option
             .east_asian_font_family
             .as_ref()
             .is_none_or(|ea| source.east_asian_font_family.as_ref() == Some(ea))
+        && target
+            .complex_script_font_family
+            .as_ref()
+            .is_none_or(|cs| source.complex_script_font_family.as_ref() == Some(cs))
         && resolve_color_value_to_hex_with_theme(source.color.as_ref(), theme)
             == resolve_color_value_to_hex_with_theme(target.color.as_ref(), theme)
 }
@@ -4238,6 +4242,9 @@ fn apply_run_properties(
     if let Some(family) = &properties.east_asian_font_family {
         set_typeface_child(base, "ea", family, &POST_LATIN_ELEMENTS[1..], prefixes);
     }
+    if let Some(family) = &properties.complex_script_font_family {
+        set_typeface_child(base, "cs", family, &POST_LATIN_ELEMENTS[2..], prefixes);
+    }
 }
 
 fn set_typeface_child(
@@ -4408,6 +4415,12 @@ fn run_properties_element(properties: &RunProperties, prefixes: &Prefixes) -> Op
     if let Some(family) = &properties.east_asian_font_family {
         element = element.with_child(
             XmlElement::new(prefixes.drawing("ea")).with_attribute("typeface", family.clone()),
+        );
+        present = true;
+    }
+    if let Some(family) = &properties.complex_script_font_family {
+        element = element.with_child(
+            XmlElement::new(prefixes.drawing("cs")).with_attribute("typeface", family.clone()),
         );
         present = true;
     }

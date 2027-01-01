@@ -1774,6 +1774,53 @@ impl FontRequests {
                         scripts.push(script);
                     }
                 }
+                // Complex-script text draws with the cs typeface (cascade
+                // default, else the theme minor cs slot), so its script
+                // fallback registers ahead of the latin face's.
+                let complex: Vec<String> = scripts
+                    .iter()
+                    .filter(|script| {
+                        matches!(
+                            script.as_str(),
+                            "arabic"
+                                | "hebrew"
+                                | "thai"
+                                | "lao"
+                                | "khmer"
+                                | "myanmar"
+                                | "devanagari"
+                                | "bengali"
+                                | "gurmukhi"
+                                | "gujarati"
+                                | "oriya"
+                                | "tamil"
+                                | "telugu"
+                                | "kannada"
+                                | "malayalam"
+                                | "sinhala"
+                                | "armenian"
+                                | "georgian"
+                                | "ethiopic"
+                                | "tibetan"
+                                | "mongolian"
+                                | "syriac"
+                                | "thaana"
+                        )
+                    })
+                    .cloned()
+                    .collect();
+                if !complex.is_empty() {
+                    let family = fallback
+                        .and_then(|value| value.complex_script_font_family.as_deref())
+                        .filter(|family| family.len() <= 256)
+                        .map(|family| resolve_font_family(theme, family))
+                        .unwrap_or_else(|| resolve_theme_font_ref(Some(theme), "+mn-cs"));
+                    if !family.trim().is_empty() {
+                        let mut request = resolve_font_request(theme, &run.style, fallback);
+                        request.family = family;
+                        self.record(request, &complex);
+                    }
+                }
                 self.record(resolve_font_request(theme, &run.style, fallback), &scripts);
             }
             if paragraph_marker(source.paragraph, &source.properties, &mut numbering).is_some()
@@ -6979,14 +7026,24 @@ fn mirror_line(
     line_width: f32,
 ) {
     let mirror = 2.0 * line_x + line_width;
-    let strong: Vec<Option<bool>> = runs.iter().map(|run| direction(&run.text)).collect();
-    let ltr: Vec<bool> = (0..runs.len())
-        .map(|position| match strong[position] {
-            Some(rtl) => !rtl,
-            None => {
-                let before = strong[..position].iter().rev().find_map(|value| *value);
-                let after = strong[position + 1..].iter().find_map(|value| *value);
-                before == Some(false) && after == Some(false)
+    // Classify each run by its UBA embedding level in the line's logical
+    // text (numbers and neutrals resolve by context, not by script alone).
+    let logical: String = runs.iter().map(|run| run.text.as_str()).collect();
+    let paragraphs = ooxml_text::bidi_paragraphs(&logical, ooxml_text::BaseDirection::Rtl);
+    let mut offset = 0_usize;
+    let ltr: Vec<bool> = runs
+        .iter()
+        .map(|run| {
+            let start = offset;
+            offset += run.text.len();
+            let level = paragraphs
+                .iter()
+                .flat_map(|paragraph| &paragraph.runs)
+                .find(|bidi| bidi.start <= start && start < bidi.end)
+                .map(|bidi| bidi.level);
+            match level {
+                Some(level) => !ooxml_text::level_is_rtl(level),
+                None => direction(&run.text) == Some(false),
             }
         })
         .collect();
