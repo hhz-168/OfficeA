@@ -236,7 +236,7 @@ type HeldInput = (
   | { kind: 'text' | 'composition'; text: string }
   | { kind: 'tab'; shift: boolean }
   | { kind: 'split' }
-  | { kind: 'delete'; direction: 'backward' | 'forward' }
+  | { kind: 'delete'; direction: 'backward' | 'forward'; byWord?: boolean }
   | { kind: 'delete-selection'; cut?: CutCopy }
   | { kind: 'select-all' }
   | { kind: 'copy'; apply: (session: YrsSession) => void | Promise<void>; onDropped: () => void }
@@ -1130,12 +1130,103 @@ const YrsInputComponent = forwardRef<YrsInputRef, YrsInputProps>(function YrsInp
     ]
   );
 
+  const deleteWord = useCallback(
+    (direction: 'backward' | 'forward'): void => {
+      if (!session || readOnly || replicaReadyRef?.current === false) return;
+      if (deleteSelected()) {
+        finishMutation();
+        return;
+      }
+      const current = ensureSelection();
+      const activeStory = current?.head.story;
+      const map = activeStory ? inputPositionMap(activeStory) : null;
+      if (!current || !activeStory || !map) return;
+      const caret = current.head;
+      const tableTarget = tableBoundaryDeleteTarget({
+        paragraphSpans: story => session.paragraphSpans(story),
+        paragraphSegments: (story, indices) => session.storySegmentUnits(story, indices),
+      }, caret, direction);
+      if (tableTarget) {
+        session.setSelection(tableTarget);
+        finishMutation();
+        return;
+      }
+      const paragraphs = session.paragraphs(activeStory);
+      const index = paragraphs.findIndex((paragraph) => paragraph.paraId === caret.paraId);
+      if (index < 0) return;
+      const text = unitText(session, activeStory, caret.paraId);
+      if (direction === 'backward') {
+        if (caret.offset > 0) {
+          const start = previousWordOffset(text, caret.offset);
+          if (start >= caret.offset) return;
+          const landed = session.deleteRange(
+            {
+              story: activeStory,
+              start: { paraId: caret.paraId, offset: start },
+              end: { paraId: caret.paraId, offset: caret.offset },
+            },
+            suggestingAuthor()
+          ).range;
+          session.setSelection(
+            landed ? { story: landed.story, ...landed.start } : { ...caret, offset: start }
+          );
+        } else if (index > 0) {
+          const previous = paragraphs[index - 1];
+          const offset = inputPositionMap(activeStory)?.paragraphs.find(
+            (entry) => entry.paraId === previous.paraId
+          )?.length;
+          session.mergeParagraphs(activeStory, previous.paraId, suggestingAuthor());
+          session.setSelection({
+            story: activeStory,
+            paraId: previous.paraId,
+            offset: offset ?? previous.text.length,
+          });
+        } else {
+          return;
+        }
+      } else if (caret.offset < text.length) {
+        const end = nextWordOffset(text, caret.offset);
+        if (end <= caret.offset) return;
+        const landed = session.deleteRange(
+          {
+            story: activeStory,
+            start: { paraId: caret.paraId, offset: caret.offset },
+            end: { paraId: caret.paraId, offset: end },
+          },
+          suggestingAuthor()
+        ).range;
+        session.setSelection(landed ? { story: landed.story, ...landed.start } : caret);
+      } else if (index + 1 < paragraphs.length) {
+        session.mergeParagraphs(activeStory, caret.paraId, suggestingAuthor());
+        session.setSelection(caret);
+      } else {
+        return;
+      }
+      finishMutation();
+    },
+    [
+      deleteSelected,
+      ensureSelection,
+      finishMutation,
+      inputPositionMap,
+      readOnly,
+      replicaReadyRef,
+      session,
+      suggestingAuthor,
+    ]
+  );
+
   // Deletes queued behind busy input join one batch, applied with one layout.
   const deleteDirection = useCallback(
-    (direction: 'backward' | 'forward'): void => {
-      if (holdOperation({ kind: 'delete', direction })) return;
+    (direction: 'backward' | 'forward', byWord = false): void => {
+      if (holdOperation({ kind: 'delete', direction, byWord })) return;
       verticalCaretGoalRef.current.reset();
       dispatchCaretInput();
+      if (byWord) {
+        pendingResidentDeleteRef.current = null;
+        enqueueInputOperation(() => deleteWord(direction), 'mutation');
+        return;
+      }
       if (heldReplayBatchRef.current) {
         enqueueInputOperation(() => deleteUnits(direction, 1), 'mutation');
         return;
@@ -1152,7 +1243,7 @@ const YrsInputComponent = forwardRef<YrsInputRef, YrsInputProps>(function YrsInp
       }, 'mutation');
       pendingResidentDeleteRef.current = batch;
     },
-    [deleteUnits, dispatchCaretInput, enqueueInputOperation, holdOperation]
+    [deleteUnits, deleteWord, dispatchCaretInput, enqueueInputOperation, holdOperation]
   );
 
   const splitParagraph = useCallback((): void => {
@@ -1491,7 +1582,7 @@ const YrsInputComponent = forwardRef<YrsInputRef, YrsInputProps>(function YrsInp
     else if (entry.kind === 'text' || entry.kind === 'composition') handlers.insertText(entry.text);
     else if (entry.kind === 'tab') handlers.handleTab(entry.shift, true);
     else if (entry.kind === 'split') handlers.splitParagraph();
-    else if (entry.kind === 'delete') handlers.deleteDirection(entry.direction);
+    else if (entry.kind === 'delete') handlers.deleteDirection(entry.direction, entry.byWord);
     else if (entry.kind === 'delete-selection') handlers.deleteSelection(true, entry.cut);
     else if (entry.kind === 'select-all') handlers.selectAll();
     else if (entry.kind === 'copy') handlers.enqueueInputOperation(
@@ -1625,6 +1716,28 @@ const YrsInputComponent = forwardRef<YrsInputRef, YrsInputProps>(function YrsInp
     },
     [deleteDirection, insertText, splitParagraph]
   );
+
+  // React's onBeforeInput only fires for text insertion, so word deletion
+  // listens natively.
+  useEffect(() => {
+    const textarea = textareaRef.current;
+    if (!textarea) return;
+    const onBeforeInput = (event: InputEvent): void => {
+      if (event.inputType !== 'deleteWordBackward' && event.inputType !== 'deleteWordForward') {
+        return;
+      }
+      if (discardedCompositionRef.current) {
+        event.preventDefault();
+        textarea.value = '';
+        return;
+      }
+      if (composingRef.current || event.isComposing || compositionPendingRef.current) return;
+      event.preventDefault();
+      deleteDirection(event.inputType === 'deleteWordBackward' ? 'backward' : 'forward', true);
+    };
+    textarea.addEventListener('beforeinput', onBeforeInput);
+    return () => textarea.removeEventListener('beforeinput', onBeforeInput);
+  }, [deleteDirection, enabled]);
 
   // Browsers only run a copy shortcut over a non-empty native selection, so
   // the textarea holds the selected text until the shortcut has run.
@@ -1772,13 +1885,13 @@ const YrsInputComponent = forwardRef<YrsInputRef, YrsInputProps>(function YrsInp
         event.preventDefault();
       } else if (event.key === 'Backspace') {
         event.preventDefault();
-        deleteDirection('backward');
+        deleteDirection('backward', event.ctrlKey || event.altKey);
       } else if (event.key === 'Delete' && event.shiftKey && !mod && !event.altKey && !readOnly) {
         event.preventDefault();
         cutOrDeleteForward();
       } else if (event.key === 'Delete') {
         event.preventDefault();
-        deleteDirection('forward');
+        deleteDirection('forward', event.ctrlKey || event.altKey);
       } else if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
         event.preventDefault();
         moveSelection(

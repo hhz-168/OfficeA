@@ -1524,24 +1524,20 @@ export const PeerlessDocxEditor = forwardRef<DocxEditorRef, DocxEditorProps>(fun
     const shown = [...reviewItems];
     void (async () => {
       const snapshot = controller.reviewSnapshot() ?? (await controller.query<'reviewSnapshot'>({ kind: 'reviewSnapshot' })).value;
-      const nativeIds = new Map(snapshot?.revisions.map(revision => [yrsIdToNumericId(revision.revisionId), revision.revisionId]));
+      if (!snapshot) throw new Error(`${decision === 'accepted' ? 'Accept' : 'Reject'} all could not read the review snapshot`);
+      const nativeIds = new Map(snapshot.revisions.map(revision => [yrsIdToNumericId(revision.revisionId), revision.revisionId]));
       const revisions = shown.filter(item => !item.review!.proposalId);
       const unresolved = revisions.filter(item => !reviewRevisionIds(item.review!.change).some(id => nativeIds.has(id)));
-      for (const id of new Set(revisions.flatMap(item => reviewRevisionIds(item.review!.change)))) {
-        const revisionId = nativeIds.get(id);
-        if (revisionId) {
-          const result = await controller.commands.store.execute(decision === 'accepted' ? 'reviewAccept' : 'reviewReject', { revisionId });
-          if (!result.ok) throw new Error(result.failure.message);
-        }
-      }
-      const proposals = [...new Set(shown.flatMap(item => item.review!.proposalId ? [item.review!.proposalId] : []))];
-      if (proposals.length) {
-        const current = await controller.ref.getProposals();
-        const result = await controller.ref.setProposalStates({ expectVersion: current.version, expectPreviewVersion: current.previewVersion,
-          changes: proposals.map(id => ({ id, state: decision })) });
-        if (!result.ok) throw new Error(result.failure.message ?? result.failure.code);
-      }
       if (unresolved.length) throw new Error(`${decision === 'accepted' ? 'Accept' : 'Reject'} all could not resolve revisions ${unresolved.map(item => item.review!.change.revisionId).join(', ')}`);
+      const revisionIds = [...new Set(revisions.flatMap(item => reviewRevisionIds(item.review!.change))
+        .flatMap(id => nativeIds.get(id) ?? []))];
+      const proposalIds = [...new Set(shown.flatMap(item => item.review!.proposalId ? [item.review!.proposalId] : []))];
+      if (revisionIds.length === 0 && proposalIds.length === 0) return;
+      const result = await controller.submit({ kind: 'resolveRevisions', payload: {
+        decision, revisionIds, proposalIds,
+        expectVersion: snapshot.version, expectPreviewVersion: snapshot.previewVersion,
+      } }, { hostProposal: true });
+      if (!result.ok) throw new Error(result.failure.message);
     })().catch(reportRecoverableError);
   }, [reviewItems, controller, reportRecoverableError]);
   const acceptAllReviewItems = useCallback(() => resolveAllReviewItems('accepted'), [resolveAllReviewItems]);

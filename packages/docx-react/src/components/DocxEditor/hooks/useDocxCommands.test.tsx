@@ -213,6 +213,22 @@ function heldReplica(
 }
 
 describe('editor command binding', () => {
+  test('font size steps execute through the toolbar adapter at the next preset', async () => {
+    const { session } = await newSession();
+    const editor = mount(session);
+    const format = spyOn(editor.bridge, 'format').mockImplementation((action) => {
+      const map = createYrsInputPositionMap('body', session.paragraphs('body').map((paragraph) => ({
+        paraId: paragraph.paraId, length: paragraph.text.length,
+      })));
+      return applyYrsToolbarFormatting(session, map, action);
+    });
+    expect(await editor.store.execute('fontSize', { points: 11 })).toEqual({ ok: true, status: 'executed' });
+    expect(await editor.store.execute('increaseFontSize', null)).toEqual({ ok: true, status: 'executed' });
+    expect(format).toHaveBeenLastCalledWith({ type: 'fontSize', value: 12 });
+    expect(await editor.store.execute('decreaseFontSize', null)).toEqual({ ok: true, status: 'executed' });
+    expect(format).toHaveBeenLastCalledWith({ type: 'fontSize', value: 11 });
+  });
+
   test('paragraphSpacing executes through the toolbar adapter and exposes the changed spacing', async () => {
     const { session } = await newSession();
     const editor = mount(session);

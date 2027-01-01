@@ -353,6 +353,11 @@
         "left": "Gauche",
         "center": "Centre",
         "right": "Droite"
+      },
+      "layoutLabel": "Disposition",
+      "layoutOptions": {
+        "autofit": "Ajustement automatique",
+        "fixed": "Fixe"
       }
     },
     "footnoteProperties": {
@@ -478,7 +483,19 @@
         "keyboardShortcuts": "Raccourcis clavier",
         "keyboardShortcutsDescription": "Afficher cette boîte d'aide",
         "insertLink": "Insérer un lien",
-        "insertLinkDescription": "Insérer ou modifier un lien"
+        "insertLinkDescription": "Insérer ou modifier un lien",
+        "heading1Description": "Appliquer le style Titre 1",
+        "heading2Description": "Appliquer le style Titre 2",
+        "heading3Description": "Appliquer le style Titre 3",
+        "normalStyleDescription": "Appliquer le style Normal",
+        "lineSpacingOneHalf": "Interligne 1,5",
+        "lineSpacingDescription": "Définir l'interligne du paragraphe",
+        "increaseFontSizeDescription": "Augmenter la taille de la police",
+        "decreaseFontSizeDescription": "Diminuer la taille de la police",
+        "bulletListDescription": "Activer ou désactiver la liste à puces",
+        "addCommentDescription": "Ajouter un commentaire à la sélection",
+        "deleteWord": "Supprimer le mot",
+        "deleteWordDescription": "Supprimer le mot précédent ou suivant"
       },
       "noResults": "Aucun raccourci trouvé pour « {query} »",
       "pressEscToClose": "Appuyez sur {key} pour fermer",
@@ -693,7 +710,17 @@
     "tableAlignment": "Alignement du tableau",
     "alignTableLeft": "Aligner le tableau à gauche",
     "alignTableCenter": "Centrer le tableau",
-    "alignTableRight": "Aligner le tableau à droite"
+    "alignTableRight": "Aligner le tableau à droite",
+    "cellMargins": "Marges de cellule (twips)",
+    "textDirection": "Direction du texte",
+    "textDirectionHorizontal": "Horizontal",
+    "textDirectionVerticalRl": "Vertical, de droite à gauche",
+    "textDirectionVerticalLr": "Vertical, de gauche à droite",
+    "rowHeight": "Hauteur de ligne (twips)",
+    "rowHeightAuto": "Automatique",
+    "tableLayout": "Disposition du tableau",
+    "layoutAutofit": "Ajustement automatique",
+    "layoutFixed": "Fixe"
   },
   "imageTransform": {
     "tooltip": "Transformer",
@@ -865,6 +892,7 @@
       "unsupportedSelection": "Cette sélection ne peut pas être modifiée avec cette commande.",
       "unsupportedStory": "Non disponible pendant la modification d’un en-tête, d’un pied de page ou d’une note.",
       "cannotOutdent": "Ce paragraphe n’a aucun retrait à diminuer.",
+      "mixedFontSize": "La sélection contient plusieurs tailles de police.",
       "nothingToUndo": "Il n’y a rien à annuler.",
       "nothingToRedo": "Il n’y a rien à rétablir.",
       "imageRequired": "Sélectionnez d’abord une image.",

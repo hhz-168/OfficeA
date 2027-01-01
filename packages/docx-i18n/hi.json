@@ -353,6 +353,11 @@
         "left": "बाएं",
         "center": "केंद्र",
         "right": "दाएं"
+      },
+      "layoutLabel": "लेआउट",
+      "layoutOptions": {
+        "autofit": "स्वतः फिट",
+        "fixed": "स्थिर"
       }
     },
     "footnoteProperties": {
@@ -478,7 +483,19 @@
         "keyboardShortcuts": "कीबोर्ड शॉर्टकट",
         "keyboardShortcutsDescription": "यह सहायता संवाद दिखाएं",
         "insertLink": "लिंक डालें",
-        "insertLinkDescription": "हाइपरलिंक डालें या संपादित करें"
+        "insertLinkDescription": "हाइपरलिंक डालें या संपादित करें",
+        "heading1Description": "शीर्षक 1 शैली लागू करें",
+        "heading2Description": "शीर्षक 2 शैली लागू करें",
+        "heading3Description": "शीर्षक 3 शैली लागू करें",
+        "normalStyleDescription": "सामान्य शैली लागू करें",
+        "lineSpacingOneHalf": "1.5 पंक्ति अंतर",
+        "lineSpacingDescription": "पैराग्राफ़ पंक्ति अंतर सेट करें",
+        "increaseFontSizeDescription": "फ़ॉन्ट आकार बढ़ाएं",
+        "decreaseFontSizeDescription": "फ़ॉन्ट आकार घटाएं",
+        "bulletListDescription": "बुलेट सूची चालू या बंद करें",
+        "addCommentDescription": "चयन पर टिप्पणी जोड़ें",
+        "deleteWord": "शब्द हटाएं",
+        "deleteWordDescription": "पिछला या अगला शब्द हटाएं"
       },
       "noResults": "\"{query}\" से मेल खाने वाला कोई शॉर्टकट नहीं मिला",
       "pressEscToClose": "बंद करने के लिए {key} दबाएं",
@@ -693,7 +710,17 @@
     "tableAlignment": "तालिका संरेखण",
     "alignTableLeft": "तालिका को बाएं संरेखित करें",
     "alignTableCenter": "तालिका को केंद्रित करें",
-    "alignTableRight": "तालिका को दाएं संरेखित करें"
+    "alignTableRight": "तालिका को दाएं संरेखित करें",
+    "cellMargins": "सेल मार्जिन (ट्विप)",
+    "textDirection": "पाठ दिशा",
+    "textDirectionHorizontal": "क्षैतिज",
+    "textDirectionVerticalRl": "लंबवत, दाएँ से बाएँ",
+    "textDirectionVerticalLr": "लंबवत, बाएँ से दाएँ",
+    "rowHeight": "पंक्ति ऊंचाई (ट्विप)",
+    "rowHeightAuto": "स्वचालित",
+    "tableLayout": "तालिका लेआउट",
+    "layoutAutofit": "स्वतः फिट",
+    "layoutFixed": "स्थिर"
   },
   "imageTransform": {
     "tooltip": "रूपांतरित करें",
@@ -865,6 +892,7 @@
       "unsupportedSelection": "इस चयन को इस कमांड से बदला नहीं जा सकता।",
       "unsupportedStory": "हेडर, फ़ुटर या नोट का संपादन करते समय उपलब्ध नहीं है।",
       "cannotOutdent": "इस पैराग्राफ़ में घटाने के लिए कोई इंडेंट नहीं है।",
+      "mixedFontSize": "चयन में एक से अधिक फ़ॉन्ट आकार हैं।",
       "nothingToUndo": "पूर्ववत करने के लिए कुछ नहीं है।",
       "nothingToRedo": "पुनः करने के लिए कुछ नहीं है।",
       "imageRequired": "पहले एक चित्र चुनें।",

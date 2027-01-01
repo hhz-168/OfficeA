@@ -353,6 +353,11 @@
         "left": "左",
         "center": "置中",
         "right": "右"
+      },
+      "layoutLabel": "版面配置",
+      "layoutOptions": {
+        "autofit": "自動調整",
+        "fixed": "固定"
       }
     },
     "footnoteProperties": {
@@ -478,7 +483,19 @@
         "keyboardShortcuts": "鍵盤快速鍵",
         "keyboardShortcutsDescription": "顯示此說明對話方塊",
         "insertLink": "插入連結",
-        "insertLinkDescription": "插入或編輯超連結"
+        "insertLinkDescription": "插入或編輯超連結",
+        "heading1Description": "套用標題 1 樣式",
+        "heading2Description": "套用標題 2 樣式",
+        "heading3Description": "套用標題 3 樣式",
+        "normalStyleDescription": "套用內文樣式",
+        "lineSpacingOneHalf": "1.5 倍行距",
+        "lineSpacingDescription": "設定段落行距",
+        "increaseFontSizeDescription": "放大字型",
+        "decreaseFontSizeDescription": "縮小字型",
+        "bulletListDescription": "切換項目符號清單",
+        "addCommentDescription": "為選取範圍新增註解",
+        "deleteWord": "刪除詞",
+        "deleteWordDescription": "刪除前一個或下一個詞"
       },
       "noResults": "找不到與「{query}」相符的快速鍵",
       "pressEscToClose": "按 {key} 關閉",
@@ -693,7 +710,17 @@
     "tableAlignment": "表格對齊方式",
     "alignTableLeft": "將表格靠左對齊",
     "alignTableCenter": "將表格置中對齊",
-    "alignTableRight": "將表格靠右對齊"
+    "alignTableRight": "將表格靠右對齊",
+    "cellMargins": "儲存格邊距（緹）",
+    "textDirection": "文字方向",
+    "textDirectionHorizontal": "水平",
+    "textDirectionVerticalRl": "垂直（由右至左）",
+    "textDirectionVerticalLr": "垂直（由左至右）",
+    "rowHeight": "列高（緹）",
+    "rowHeightAuto": "自動",
+    "tableLayout": "表格版面配置",
+    "layoutAutofit": "自動調整",
+    "layoutFixed": "固定"
   },
   "imageTransform": {
     "tooltip": "變形",
@@ -865,6 +892,7 @@
       "unsupportedSelection": "此選取範圍無法以此命令變更。",
       "unsupportedStory": "編輯頁首、頁尾或附註時無法使用。",
       "cannotOutdent": "此段落沒有可減少的縮排。",
+      "mixedFontSize": "選取範圍包含多種字型大小。",
       "nothingToUndo": "沒有可復原的動作。",
       "nothingToRedo": "沒有可取消復原的動作。",
       "imageRequired": "請先選取圖片。",

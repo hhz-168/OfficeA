@@ -677,10 +677,11 @@ function residentEngineSession(clientId: number): ResidentEngineSession {
       JSON.parse(session.revision_stamps_json(JSON.stringify(ids))) as ReturnType<
         NonNullable<DocxProposalSession['revisionStamps']>
       >,
-    settleRevisions: (accept, reject) => {
+    settleRevisions: (accept, reject, options) => {
+      if (options?.history === 'separate') ensureUndo();
       const since = storiesChangedSince(Number.MAX_SAFE_INTEGER).revision;
       const settled = JSON.parse(
-        session.settle_revisions_json(JSON.stringify({ accept, reject }))
+        session.settle_revisions_json(JSON.stringify({ accept, reject, ...options }))
       ) as { ok: true } | DocxEditRefusal;
       markProjectionStories(storiesChangedSince(since).stories);
       return settled.ok ? undefined : settled.failure;
@@ -977,7 +978,7 @@ function residentEngineSession(clientId: number): ResidentEngineSession {
     setColumnWidth: (at, width) => applyCommandMutation(at.story, () =>
       JSON.parse(session.set_column_width(JSON.stringify(at), width))),
     setRowHeight: (at, height, rule) => applyCommandMutation(at.story, () =>
-      JSON.parse(session.set_row_height(JSON.stringify(at), height, rule))),
+      JSON.parse(session.set_row_height(JSON.stringify(at), height ?? undefined, rule))),
     setRowHeader: (at, header) => applyCommandMutation(at.story, () =>
       JSON.parse(session.set_row_header(JSON.stringify(at), header))),
     setCellTextFormat: (range, patch) => applyCommandMutation(range.anchor.story, () => {

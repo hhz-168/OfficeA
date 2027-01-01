@@ -54,8 +54,8 @@ test('a read-only state applies granted host proposals and refuses ungranted pro
   const arm = await openCommandEngine(['Alpha beta', 'Second']);
   arm.state.proposals = createProposalRegistry(arm.engine.proposalEngine);
   arm.state.readOnly = true;
-  const paragraph = arm.engine.paragraphIdentities().paragraphs[0]!.session!;
-  const proposals = [{ id: 'one', paragraph, op: 'replaceText' as const, search: 'Alpha', replaceWith: 'Omega', suggest: { author: 'Ada', date: '2026-01-01' } }];
+  const paragraph = arm.engine.paragraphIdentities().paragraphs[1]!.session!;
+  const proposals = [{ id: 'one', paragraph, op: 'replaceText' as const, search: 'Second', replaceWith: 'Next', suggest: { author: 'Ada', date: '2026-01-01' } }];
   const version = () => arm.engine.proposalEngine.version();
   const before = snapshot(arm);
   expect(execute(arm, command(arm, 'propose', { expectVersion: version(), proposals }))).toMatchObject({ status: 'refused', reason: 'read-only' });
@@ -130,4 +130,106 @@ test('review navigation steps from the selection in document order and wraps lik
   expect(step({ anchor: caret(6).anchor, focus: caret(9).focus }, 'next')).toBe(two);
   expect(step(caret(12), 'next', [two!])).toBe(one);
   expect(step(caret(12), 'next', [one!, two!])).toBeUndefined();
+}, TIMEOUT);
+
+test('resolveRevisions settles revisions and proposals together, and one undo restores the revisions', async () => {
+  const arm = await openCommandEngine(['Alpha beta', 'Second']);
+  arm.state.proposals = createProposalRegistry(arm.engine.proposalEngine);
+  const version = () => arm.engine.proposalEngine.version();
+  execute(arm, command(arm, 'insertText', { text: '!', suggesting: { name: 'Ada', date: '2026-01-01' } }));
+  const paragraph = arm.engine.paragraphIdentities().paragraphs[1]!.session!;
+  expect(execute(arm, command(arm, 'propose', {
+    expectVersion: version(),
+    proposals: [{ id: 'one', paragraph, op: 'replaceText', search: 'Second', replaceWith: 'Next', suggest: { author: 'Ada', date: '2026-01-01' } }],
+  }))).toMatchObject({ status: 'applied' });
+  const proposed = arm.state.proposals.snapshot();
+  const owned = new Set(proposed.proposals.flatMap(entry => entry.revisionIds));
+  const revisionIds = [...new Set(arm.engine.geometryReader.listRevisions().map(revision => revision.revisionId))]
+    .filter(id => !owned.has(id));
+  expect(revisionIds.length).toBeGreaterThan(0);
+
+  expect(execute(arm, command(arm, 'resolveRevisions', {
+    decision: 'accepted', revisionIds, proposalIds: ['one'],
+    expectVersion: version(), expectPreviewVersion: proposed.previewVersion,
+  }))).toMatchObject({ status: 'applied' });
+  expect(arm.state.proposals.snapshot().proposals[0]!.state).toBe('accepted');
+  const remaining = new Set(arm.engine.geometryReader.listRevisions().map(revision => revision.revisionId));
+  expect(revisionIds.some(id => remaining.has(id))).toBe(false);
+  expect([...owned].every(id => remaining.has(id))).toBe(true);
+
+  expect(execute(arm, command(arm, 'undo', {}))).toMatchObject({ status: 'applied' });
+  const restored = new Set(arm.engine.geometryReader.listRevisions().map(revision => revision.revisionId));
+  expect(revisionIds.every(id => restored.has(id))).toBe(true);
+}, TIMEOUT);
+
+test('resolveRevisions with an unknown id resolves nothing', async () => {
+  const arm = await openCommandEngine(['Alpha beta', 'Second']);
+  arm.state.proposals = createProposalRegistry(arm.engine.proposalEngine);
+  const version = () => arm.engine.proposalEngine.version();
+  execute(arm, command(arm, 'insertText', { text: '!', suggesting: { name: 'Ada', date: '2026-01-01' } }));
+  const paragraph = arm.engine.paragraphIdentities().paragraphs[1]!.session!;
+  expect(execute(arm, command(arm, 'propose', {
+    expectVersion: version(),
+    proposals: [{ id: 'one', paragraph, op: 'replaceText', search: 'Second', replaceWith: 'Next', suggest: { author: 'Ada', date: '2026-01-01' } }],
+  }))).toMatchObject({ status: 'applied' });
+  const proposed = arm.state.proposals.snapshot();
+  const owned = new Set(proposed.proposals.flatMap(entry => entry.revisionIds));
+  const revisionIds = [...new Set(arm.engine.geometryReader.listRevisions().map(revision => revision.revisionId))]
+    .filter(id => !owned.has(id));
+  const before = snapshot(arm);
+  const revisionsBefore = arm.engine.geometryReader.listRevisions().map(revision => revision.revisionId);
+
+  expect(execute(arm, command(arm, 'resolveRevisions', {
+    decision: 'rejected', revisionIds: [...revisionIds, 'missing'], proposalIds: ['one'],
+    expectVersion: version(), expectPreviewVersion: proposed.previewVersion,
+  }))).toMatchObject({ status: 'refused', reason: 'unknown-revision' });
+  expect(execute(arm, command(arm, 'resolveRevisions', {
+    decision: 'rejected', revisionIds, proposalIds: ['missing'],
+    expectVersion: version(), expectPreviewVersion: proposed.previewVersion,
+  }))).toMatchObject({ status: 'refused', reason: 'unknown-proposal' });
+  expect(snapshot(arm)).toEqual(before);
+  expect(arm.engine.geometryReader.listRevisions().map(revision => revision.revisionId)).toEqual(revisionsBefore);
+  expect(arm.state.proposals.snapshot().proposals[0]!.state).toBe('proposed');
+}, TIMEOUT);
+
+test('resolveRevisions settles an inserted table row with the other revisions', async () => {
+  const bodyXml = '<w:p w14:paraId="00000001"><w:r><w:t>Before</w:t></w:r>' +
+    '<w:ins w:id="9" w:author="Ada" w:date="2026-01-01T00:00:00Z"><w:r><w:t> added</w:t></w:r></w:ins></w:p>' +
+    '<w:tbl><w:tblGrid><w:gridCol w:w="2400"/></w:tblGrid>' +
+    '<w:tr><w:tc><w:p w14:paraId="00000002"><w:r><w:t>Kept</w:t></w:r></w:p></w:tc></w:tr>' +
+    '<w:tr><w:trPr><w:ins w:id="7" w:author="Ada" w:date="2026-01-01T00:00:00Z"/></w:trPr>' +
+    '<w:tc><w:p w14:paraId="00000003"><w:r><w:t>New row</w:t></w:r></w:p></w:tc></w:tr></w:tbl>' +
+    '<w:p w14:paraId="00000004"><w:r><w:t>After</w:t></w:r></w:p>';
+  const arm = await openCommandEngine([], { bodyXml });
+  const revisions = arm.engine.geometryReader.listRevisions();
+  expect(revisions.map(revision => revision.kind).sort()).toEqual(['insertion', 'trIns']);
+  const revisionIds = [...new Set(revisions.map(revision => revision.revisionId))];
+
+  expect(execute(arm, command(arm, 'resolveRevisions', {
+    decision: 'accepted', revisionIds, expectVersion: arm.engine.proposalEngine.version(),
+  }))).toMatchObject({ status: 'applied' });
+  expect(arm.engine.geometryReader.listRevisions()).toEqual([]);
+  expect(execute(arm, command(arm, 'undo', {}))).toMatchObject({ status: 'applied' });
+  expect(arm.engine.geometryReader.listRevisions().map(revision => revision.kind).sort())
+    .toEqual(['insertion', 'trIns']);
+}, TIMEOUT);
+
+test('a suggesting author on an unsupported kind refuses before anything applies', async () => {
+  const arm = await openCommandEngine(['Alpha beta']);
+  const suggesting = { name: 'Ada', date: '2026-01-01' };
+  const before = snapshot(arm);
+  for (const intent of [
+    command(arm, 'insertPageBreak', { suggesting }),
+    command(arm, 'mergeTableCells', { suggesting }),
+    command(arm, 'setTableProperties', { op: 'patch', patch: { justification: 'center' }, suggesting }),
+    command(arm, 'moveEmbed', {
+      handle: 'image', expectVersion: arm.engine.proposalEngine.version(), suggesting,
+      drop: { page: { pageId: '1', pageIndex: 0 }, x: 0, y: 0, frameEpoch: 0, layoutRevision: 0, clickCount: 1, modifiers: { shift: false, alt: false, ctrl: false, meta: false } },
+    }),
+    command(arm, 'undo', { suggesting } as never),
+    command(arm, 'select', { selection: arm.state.selection!, suggesting } as never),
+  ]) {
+    expect(execute(arm, intent)).toMatchObject({ status: 'refused', reason: 'unsupported-suggesting' });
+  }
+  expect(snapshot(arm)).toEqual(before);
 }, TIMEOUT);

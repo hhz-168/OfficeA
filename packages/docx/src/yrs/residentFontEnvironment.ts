@@ -98,7 +98,7 @@ const FALLBACK_SCRIPT_TEXT = /[\u0590-\u06ff\u0750-\u077f\u0870-\u08ff\u1100-\u1
  * either. A remote merge can also integrate updates held back for a missing dependency.
  */
 const FONT_RESHAPING_COMMANDS = new Set(['pasteFragment', 'replacePasteFragment', 'undo', 'redo', 'toggleMark', 'formatSelection', 'formatRange',
-  'clearFormatting', 'applyParagraphStyle', 'acceptRevision', 'rejectRevision', 'setProposalStates', 'applyRemoteUpdate',
+  'clearFormatting', 'applyParagraphStyle', 'acceptRevision', 'rejectRevision', 'resolveRevisions', 'setProposalStates', 'applyRemoteUpdate',
   'applyRemoteUpdateChunks', 'collabPipe']);
 
 /** Fallback-script text in a string field, or a paragraph style set by a step such as `setParagraphStyle`. */

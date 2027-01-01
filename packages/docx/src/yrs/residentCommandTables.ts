@@ -13,7 +13,7 @@ export type TableCommandKind =
   | 'insertTableRow' | 'insertTableColumn'
   | 'deleteTableRow' | 'deleteTableColumn' | 'deleteTable'
   | 'mergeTableCells' | 'splitTableCell' | 'setTableCellShading' | 'setTableBorders' | 'setTableProperties'
-  | 'setTableCellFormat' | 'toggleTableCellNoWrap' | 'toggleTableHeaderRow' | 'distributeTableColumns';
+  | 'setTableCellFormat' | 'setTableRowHeight' | 'toggleTableCellNoWrap' | 'toggleTableHeaderRow' | 'distributeTableColumns';
 
 export type TableCommandIntent = Extract<DocxCommandIntent, { kind: TableCommandKind }>;
 
@@ -27,7 +27,7 @@ export interface DocxTableCommandTarget {
 const TABLE_COMMANDS = {
   insertTableRow: true, insertTableColumn: true, deleteTableRow: true, deleteTableColumn: true,
   deleteTable: true, mergeTableCells: true, splitTableCell: true, setTableCellShading: true, setTableBorders: true, setTableProperties: true,
-  setTableCellFormat: true, toggleTableCellNoWrap: true, toggleTableHeaderRow: true, distributeTableColumns: true,
+  setTableCellFormat: true, setTableRowHeight: true, toggleTableCellNoWrap: true, toggleTableHeaderRow: true, distributeTableColumns: true,
 } satisfies Record<TableCommandKind, true>;
 
 export function isTableCommandKind(kind: string): kind is TableCommandKind {
@@ -318,6 +318,9 @@ export function applyTableCommand(
       break;
     case 'setTableCellFormat':
       engine.setCellTextFormat(target.range, command.payload.patch);
+      break;
+    case 'setTableRowHeight':
+      engine.setRowHeight(target.focused, command.payload.height, command.payload.rule ?? 'atLeast');
       break;
     case 'toggleTableCellNoWrap': {
       const payload = engine.tablePayload(target.table.story, target.table.tableIndex) as TablePayload | null;

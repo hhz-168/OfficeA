@@ -7,7 +7,7 @@
  * revisions stay in the document, and the document version and history are untouched until the
  * host withdraws the proposals.
  */
-import type { DocxEditFailure, DocxEditFailureCode, DocxEditReceipt, DocxEditRequest, DocxEditResult, DocxEditSuggestion, DocxFindTextRequest, DocxFindTextResult, DocxReadParagraphsRequest, DocxReadParagraphsResult } from './edits';
+import type { DocxEditFailure, DocxEditFailureCode, DocxEditReceipt, DocxEditRequest, DocxEditResult, DocxEditSuggestion, DocxSettleRevisionsOptions, DocxFindTextRequest, DocxFindTextResult, DocxReadParagraphsRequest, DocxReadParagraphsResult } from './edits';
 import type { DocxParagraphAnchor, DocxParagraphAnchorResult, DocxSessionParagraphAnchor } from './paragraphIdentity';
 export type DocxProposalState = 'proposed' | 'accepted' | 'rejected';
 /** Which non-overlapping matches of a search a proposal replaces; numbers count from 1. */
@@ -118,10 +118,11 @@ export interface DocxProposalSession {
         date: string;
     }[]>;
     /**
-     * Accepts and rejects revisions for good, outside undo history; unknown ids are skipped. Returns
-     * the refusal, with the document unchanged, while it holds remote updates not integrated yet.
+     * Accepts and rejects revisions for good, atomically; outside undo history and skipping
+     * unknown ids unless `options` says otherwise. Returns the refusal, with the document
+     * unchanged, while it holds remote updates not integrated yet.
      */
-    settleRevisions(accept: readonly string[], reject: readonly string[]): DocxEditFailure | undefined;
+    settleRevisions(accept: readonly string[], reject: readonly string[], options?: DocxSettleRevisionsOptions): DocxEditFailure | undefined;
     /** Runs `read` with story projections shared across its reads; omitted, reads run unshared. */
     sharedReads?<R>(read: () => R): R;
 }

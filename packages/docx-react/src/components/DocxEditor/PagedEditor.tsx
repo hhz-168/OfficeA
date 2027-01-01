@@ -1399,7 +1399,7 @@ const PagedEditorComponent = forwardRef<PagedEditorRef, PagedEditorProps>(
               at.offset > 0
                 ? {
                     story: at.story,
-                    paraId: session.splitParagraph(at).secondParaId,
+                    paraId: session.splitParagraph(at, structuralAuthor).secondParaId,
                     offset: 0,
                   }
                 : at;
@@ -1424,16 +1424,14 @@ const PagedEditorComponent = forwardRef<PagedEditorRef, PagedEditorProps>(
           } else if (command.type === 'tableProperties') {
             const target = currentYrsTableTarget(session);
             if (!target) return false;
-            if (
-              !setYrsTableProperty(
-                session,
-                { story: target.focused.story, tableIndex: target.focused.tableIndex },
-                'tblPr',
-                command.properties
-              )
-            ) {
-              return false;
-            }
+            session.setTableProperties(
+              { story: target.focused.story, tableIndex: target.focused.tableIndex },
+              command.properties
+            );
+          } else if (command.type === 'tableSetRowHeight') {
+            const target = currentYrsTableTarget(session);
+            if (!target) return false;
+            session.setRowHeight(target.focused, command.height, command.rule ?? 'atLeast');
           } else if (command.type === 'tableRowHeight') {
             const table = positionProjection.tableAtStart(command.pmStart);
             if (!table || command.deltaTwips === 0) return false;

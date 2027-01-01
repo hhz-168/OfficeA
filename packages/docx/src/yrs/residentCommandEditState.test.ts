@@ -445,3 +445,38 @@ test('edit state reads the caret paragraph alone, not every paragraph or revisio
     spans.mockRestore(); revisions.mockRestore();
   }
 }, TIMEOUT);
+
+test('worker_table_context_reports_focused_cell_and_row_formatting', async () => {
+  const bodyXml =
+    '<w:p w14:paraId="00000001"><w:r><w:t>Before</w:t></w:r></w:p>' +
+    '<w:tbl><w:tblPr><w:tblLayout w:type="fixed"/></w:tblPr><w:tblGrid><w:gridCol w:w="2400"/><w:gridCol w:w="2400"/></w:tblGrid>' +
+    '<w:tr><w:trPr><w:tblHeader/><w:trHeight w:val="720" w:hRule="atLeast"/></w:trPr>' +
+    '<w:tc><w:tcPr><w:vAlign w:val="center"/><w:noWrap/><w:textDirection w:val="tbRl"/>' +
+    '<w:tcMar><w:top w:w="54" w:type="dxa"/><w:left w:w="108" w:type="dxa"/>' +
+    '<w:bottom w:w="54" w:type="dxa"/><w:right w:w="108" w:type="dxa"/></w:tcMar></w:tcPr>' +
+    '<w:p w14:paraId="00000002"><w:r><w:t>Cell A</w:t></w:r></w:p></w:tc>' +
+    '<w:tc><w:p w14:paraId="00000003"><w:r><w:t>Cell B</w:t></w:r></w:p></w:tc></w:tr>' +
+    '<w:tr><w:tc><w:p w14:paraId="00000004"><w:r><w:t>Cell C</w:t></w:r></w:p></w:tc>' +
+    '<w:tc><w:p w14:paraId="00000005"><w:r><w:t>Cell D</w:t></w:r></w:p></w:tc></w:tr></w:tbl>';
+  const arm = await openCommandEngine([], { editState: true, bodyXml });
+  const storyA = arm.engine.geometryReader.storyIds().find((story) => arm.engine.paragraphs(story)[0]?.text === 'Cell A')!;
+  const idA = arm.engine.paragraphs(storyA)[0]!.paraId;
+  expect(execute(arm, command(arm, 'select', { selection: selection(idA, 0, 0, storyA) })).status).toBe('noop');
+  expect(projectDocxEditState(arm.engine, arm.state).tableContext).toMatchObject({
+    verticalAlign: 'center',
+    noWrap: true,
+    isHeaderRow: true,
+    tableLayout: 'fixed',
+    textDirection: 'tbRl',
+    cellMargins: { top: 54, bottom: 54, left: 108, right: 108 },
+    rowHeight: 720,
+    rowHeightRule: 'atLeast',
+  });
+  const storyC = arm.engine.geometryReader.storyIds().find((story) => arm.engine.paragraphs(story)[0]?.text === 'Cell C')!;
+  const idC = arm.engine.paragraphs(storyC)[0]!.paraId;
+  expect(execute(arm, command(arm, 'select', { selection: selection(idC, 0, 0, storyC) })).status).toBe('noop');
+  const secondRow = projectDocxEditState(arm.engine, arm.state).tableContext;
+  expect(secondRow).toMatchObject({ isHeaderRow: false, noWrap: false, tableLayout: 'fixed' });
+  expect(secondRow?.rowHeight).toBeUndefined();
+  expect(secondRow?.verticalAlign).toBeUndefined();
+}, TIMEOUT);

@@ -39,7 +39,9 @@ import type {
 } from '../collaboration/types';
 import { requireUnreservedClientId } from '../collaboration/protocol';
 import type {
+  DocxEditFailure,
   DocxEditRefusal,
+  DocxSettleRevisionsOptions,
   DocxEditRequest,
   DocxEditResult,
   DocxFindTextRequest,
@@ -1435,7 +1437,8 @@ export interface YrsSession extends CollaborationReplica {
   setCellShading(range: YrsTableRange, color: string | null): YrsTableReceipt;
   /**
    * Merges an OOXML-shaped patch into selected cells' `tcPr`. JSON `null`
-   * clears a property; merge/split-owned span keys are rejected.
+   * clears a property; a `margins` object merges side by side into each
+   * cell's current margins. Merge/split-owned span keys are rejected.
    */
   setCellTextFormat(
     range: YrsTableRange,
@@ -1449,8 +1452,15 @@ export interface YrsSession extends CollaborationReplica {
   /** Sets one authored grid-column width in twips. */
   setColumnWidth(at: YrsCellLoc, widthTwips: number): YrsTableReceipt;
   /** Sets the table-wide preferred width in twips. */
-  /** Sets the height and `w:hRule` of the row holding `at`. */
-  setRowHeight(at: YrsCellLoc, heightTwips: number, rule: 'atLeast' | 'exact'): YrsTableReceipt;
+  /**
+   * Sets the height and `w:hRule` of the row holding `at`. A `null` height or
+   * the `auto` rule clears both, returning the row to automatic height.
+   */
+  setRowHeight(
+    at: YrsCellLoc,
+    heightTwips: number | null,
+    rule: 'auto' | 'atLeast' | 'exact'
+  ): YrsTableReceipt;
   /** Sets whether the row holding `at` repeats as a header row (`w:tblHeader`). */
   setRowHeader(at: YrsCellLoc, header: boolean): YrsTableReceipt;
   setTableWidth(table: YrsTableLoc, widthTwips: number): YrsTableReceipt;
@@ -1561,6 +1571,18 @@ export interface YrsSession extends CollaborationReplica {
    * mark joins back with the following paragraph, a `pPrDel` mark clears.
    */
   rejectChange(target: YrsChangeTarget): YrsResolveReceipt;
+  /**
+   * Resolves tracked changes by revision id in one atomic settle: `accept` ids apply and
+   * `reject` ids roll back, or nothing changes. Outside undo history and skipping unknown
+   * ids unless `options` says otherwise; `history: 'separate'` makes it one undo step and
+   * `strict` fails on an unknown id. Returns the refusal, with nothing settled, while the
+   * document holds remote updates not integrated yet or a strict id matches nothing.
+   */
+  settleRevisions(
+    accept: readonly string[],
+    reject: readonly string[],
+    options?: DocxSettleRevisionsOptions
+  ): DocxEditFailure | undefined;
 
   // -- read queries --
 

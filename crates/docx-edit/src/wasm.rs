@@ -1732,7 +1732,8 @@ impl EditSession {
     }
 
     /// Merges the JSON object `patch_json` into every selected cell's `tcPr`;
-    /// a `null` value removes that key. `range_json` is a [`TableRange`].
+    /// a `null` value removes that key and a `margins` object merges side by
+    /// side into the cell's current margins. `range_json` is a [`TableRange`].
     /// Always a plain local edit. Errors when the patch touches `rowspan`,
     /// `colspan`, `gridSpan` or `vMerge`, which only merge and split may set.
     pub fn set_cell_text_format(
@@ -1769,12 +1770,14 @@ impl EditSession {
     }
 
     /// Sets the height, in twips, and the `w:hRule` of the row holding the cell
-    /// `at_json` ([`CellLoc`]) names. Always a plain local edit. Errors unless
-    /// `height_twips` is finite and positive and `rule` is `atLeast` or `exact`.
+    /// `at_json` ([`CellLoc`]) names. An absent height or the `auto` rule
+    /// clears both. Always a plain local edit. Errors unless a present
+    /// `height_twips` is finite and positive and `rule` is `auto`, `atLeast`
+    /// or `exact`.
     pub fn set_row_height(
         &self,
         at_json: &str,
-        height_twips: f64,
+        height_twips: Option<f64>,
         rule: &str,
     ) -> Result<String, JsValue> {
         self.core

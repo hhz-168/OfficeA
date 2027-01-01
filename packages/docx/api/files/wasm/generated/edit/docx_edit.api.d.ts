@@ -1227,7 +1227,8 @@ export class EditSession {
     set_cell_shading(range_json: string, color?: string | null): string;
     /**
      * Merges the JSON object `patch_json` into every selected cell's `tcPr`;
-     * a `null` value removes that key. `range_json` is a [`TableRange`].
+     * a `null` value removes that key and a `margins` object merges side by
+     * side into the cell's current margins. `range_json` is a [`TableRange`].
      * Always a plain local edit. Errors when the patch touches `rowspan`,
      * `colspan`, `gridSpan` or `vMerge`, which only merge and split may set.
      */
@@ -1351,10 +1352,12 @@ export class EditSession {
     set_row_header(at_json: string, header: boolean): string;
     /**
      * Sets the height, in twips, and the `w:hRule` of the row holding the cell
-     * `at_json` ([`CellLoc`]) names. Always a plain local edit. Errors unless
-     * `height_twips` is finite and positive and `rule` is `atLeast` or `exact`.
+     * `at_json` ([`CellLoc`]) names. An absent height or the `auto` rule
+     * clears both. Always a plain local edit. Errors unless a present
+     * `height_twips` is finite and positive and `rule` is `auto`, `atLeast`
+     * or `exact`.
      */
-    set_row_height(at_json: string, height_twips: number, rule: string): string;
+    set_row_height(at_json: string, height_twips: number | null | undefined, rule: string): string;
     set_section_margins(section: string, json: string): boolean;
     /**
      * Stores this peer's anchor and head as sticky positions, replacing any
@@ -2341,7 +2344,7 @@ export interface InitOutput {
     readonly editsession_set_part_metadata: (a: number, b: number, c: number, d: number, e: number) => [number, number, number];
     readonly editsession_set_partial_document: (a: number, b: number) => void;
     readonly editsession_set_row_header: (a: number, b: number, c: number, d: number) => [number, number, number, number];
-    readonly editsession_set_row_height: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number, number, number];
+    readonly editsession_set_row_height: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => [number, number, number, number];
     readonly editsession_set_section_margins: (a: number, b: number, c: number, d: number, e: number) => [number, number, number];
     readonly editsession_set_selection: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => [number, number];
     readonly editsession_set_style_language: (a: number, b: number, c: number, d: number, e: number) => [number, number, number];

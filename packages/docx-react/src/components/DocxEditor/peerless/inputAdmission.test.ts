@@ -1100,23 +1100,46 @@ test('suggesting mode leaves comment and object commands without text suggestion
   admission.dispose();
 });
 
-test('inline picture moves keep their captured drop behind composition and stamp the suggesting author', () => {
+test('inline picture moves keep their captured drop behind composition', () => {
   const { admission, submitted } = lane();
-  admission.setSuggesting!('Writer');
   const reservation = admission.reserveComposition();
   const payload = { handle: 'image', expectVersion: 'native', drop: {
     page: { pageId: '2', pageIndex: 1 }, x: 80, y: 40, frameEpoch: 7, layoutRevision: 8,
     clickCount: 1, modifiers: { shift: false, alt: false, ctrl: false, meta: false },
   } };
   expect(admitIntent(admission, { kind: 'moveEmbed', payload }).status).toBe('held');
-  admission.setSuggesting!('Next writer');
   admission.settleComposition(reservation.slot, { text: 'draft', target: reservation.target });
   expect(submitted.map(entry => entry.kind)).toEqual(['replaceSelection', 'moveEmbed']);
-  expect(submitted[1]!.payload).toEqual({ ...payload, suggesting: { name: 'Writer', date: expect.any(String) } });
+  expect(submitted[1]!.payload).toEqual(payload);
   expect(submitted[1]!.options).toMatchObject({ after: submitted[0]!.ticket, fence: true });
   expect(submitted[1]!.options.echo).toBeUndefined();
   admission.setReadOnly(true);
   expect(admitIntent(admission, { kind: 'moveEmbed', payload })).toEqual({ status: 'ignored', reason: 'read-only' });
+  admission.dispose();
+});
+
+test('suggesting mode refuses untracked structure instead of stamping it', () => {
+  const { admission, submitted } = lane();
+  admission.setSuggesting!('Writer');
+  const payload = { handle: 'image', expectVersion: 'native', drop: {
+    page: { pageId: '2', pageIndex: 1 }, x: 80, y: 40, frameEpoch: 7, layoutRevision: 8,
+    clickCount: 1, modifiers: { shift: false, alt: false, ctrl: false, meta: false },
+  } };
+  const intents: PeerlessInputIntent[] = [
+    { kind: 'moveEmbed', payload },
+    { kind: 'insertPageBreak', payload: {} },
+    { kind: 'insertSectionBreak', payload: { type: 'continuous' } },
+    { kind: 'mergeTableCells', payload: {} },
+    { kind: 'splitTableCell', payload: { rows: 1, columns: 2 } },
+    { kind: 'insertTableColumn', payload: { side: 'right' } },
+    { kind: 'setTableProperties', payload: { op: 'patch', patch: { justification: 'center' } } },
+  ];
+  for (const intent of intents) {
+    expect(admitIntent(admission, intent)).toEqual({ status: 'ignored', reason: 'unsupported-suggesting' });
+  }
+  expect(submitted).toEqual([]);
+  expect(admitIntent(admission, { kind: 'insertTable', payload: { rows: 1, columns: 1 } }).status).toBe('submitted');
+  expect(submitted[0]!.payload).toMatchObject({ rows: 1, columns: 1, suggesting: { name: 'Writer' } });
   admission.dispose();
 });
 

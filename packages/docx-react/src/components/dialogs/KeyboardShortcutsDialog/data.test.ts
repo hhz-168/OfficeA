@@ -31,9 +31,28 @@ describe('keyboard help', () => {
 
   test('omits commands without a binding', () => {
     const ids = DEFAULT_SHORTCUTS.map((shortcut) => shortcut.id);
-    for (const unbound of ['print', 'strikethrough', 'indent', 'outdent', 'zoom-in']) {
+    for (const unbound of ['strikethrough', 'zoom-in']) {
       expect(ids).not.toContain(unbound);
     }
+    expect(DEFAULT_SHORTCUTS.find((shortcut) => shortcut.id === 'heading-1')?.keys).toBe(
+      'Ctrl+Alt+1'
+    );
+    expect(DEFAULT_SHORTCUTS.find((shortcut) => shortcut.id === 'normal-style')?.keys).toBe(
+      'Ctrl+Shift+N'
+    );
+    expect(
+      DEFAULT_SHORTCUTS.find((shortcut) => shortcut.id === 'line-spacing-one-and-half')?.keys
+    ).toBe('Ctrl+5');
+    expect(DEFAULT_SHORTCUTS.find((shortcut) => shortcut.id === 'increase-font-size')?.keys).toBe(
+      'Ctrl+Shift+>'
+    );
+    expect(DEFAULT_SHORTCUTS.find((shortcut) => shortcut.id === 'decrease-font-size')?.keys).toBe(
+      'Ctrl+Shift+<'
+    );
+    expect(DEFAULT_SHORTCUTS.find((shortcut) => shortcut.id === 'delete-word')).toMatchObject({
+      keys: 'Ctrl+Backspace',
+      altKeys: 'Ctrl+Delete',
+    });
     expect(DEFAULT_SHORTCUTS.find((shortcut) => shortcut.id === 'redo')).toMatchObject({
       keys: 'Ctrl+Shift+Z',
       altKeys: 'Ctrl+Y',

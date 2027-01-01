@@ -64,7 +64,15 @@ export type YrsEditorCommand =
   | { type: 'tableMergeCells' }
   | { type: 'tableSplitCell'; rows?: number; columns?: number }
   | { type: 'tableCellShading'; color: string | null }
-  | { type: 'tableCellFormat'; patch: { verticalAlign?: 'top' | 'center' | 'bottom' } }
+  | {
+      type: 'tableCellFormat';
+      patch: {
+        verticalAlign?: 'top' | 'center' | 'bottom' | null;
+        margins?: { top?: number; bottom?: number; left?: number; right?: number } | null;
+        textDirection?: 'lrTb' | 'tbRl' | 'btLr' | null;
+      };
+    }
+  | { type: 'tableSetRowHeight'; height: number | null; rule?: 'auto' | 'atLeast' | 'exact' }
   | { type: 'tableToggleNoWrap' }
   | { type: 'tableToggleHeaderRow' }
   | { type: 'tableDistributeColumns' }
@@ -458,6 +466,20 @@ export function currentYrsTableContext(session: YrsSession): TableContextInfo | 
     : undefined;
   const justification = payload.tblPr?.justification;
   const backgroundColor = focusedCell?.tcPr?.backgroundColor;
+  const tcPr = focusedCell?.tcPr;
+  const focusedRow = focusedAnchor ? payload.rows[focusedAnchor.row]?.trPr : undefined;
+  const margins = tcPr?.margins;
+  const cellMargins =
+    margins && typeof margins === 'object' && !Array.isArray(margins)
+      ? Object.fromEntries(
+          ['top', 'bottom', 'left', 'right'].flatMap((side) => {
+            const value = (margins as Record<string, unknown>)[side];
+            return typeof value === 'number' && Number.isFinite(value) && value >= 0
+              ? [[side, value]]
+              : [];
+          })
+        )
+      : undefined;
   return {
     isInTable: true,
     table:
@@ -475,6 +497,28 @@ export function currentYrsTableContext(session: YrsSession): TableContextInfo | 
     cellBorderColor: cellBorderColor(focusedCell?.tcPr),
     cellBackgroundColor:
       typeof backgroundColor === 'string' ? backgroundColor.replace(/^#/, '') : undefined,
+    verticalAlign: ['top', 'center', 'bottom'].includes(String(tcPr?.verticalAlign))
+      ? (tcPr!.verticalAlign as 'top' | 'center' | 'bottom')
+      : undefined,
+    noWrap: tcPr?.noWrap === true,
+    isHeaderRow: focusedRow?.isHeader === true,
+    tableLayout: ['fixed', 'autofit'].includes(String(payload.tblPr?.tableLayout))
+      ? (payload.tblPr!.tableLayout as 'fixed' | 'autofit')
+      : undefined,
+    textDirection: ['lrTb', 'tbRl', 'btLr'].includes(String(tcPr?.textDirection))
+      ? (tcPr!.textDirection as 'lrTb' | 'tbRl' | 'btLr')
+      : undefined,
+    cellMargins:
+      cellMargins && Object.keys(cellMargins).length ? cellMargins : undefined,
+    rowHeight:
+      typeof focusedRow?.height === 'number' &&
+      Number.isFinite(focusedRow.height) &&
+      focusedRow.height > 0
+        ? focusedRow.height
+        : undefined,
+    rowHeightRule: ['auto', 'atLeast', 'exact'].includes(String(focusedRow?.heightRule))
+      ? (focusedRow!.heightRule as 'auto' | 'atLeast' | 'exact')
+      : undefined,
   };
 }
 

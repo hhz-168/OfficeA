@@ -3544,7 +3544,7 @@ impl EditSession {
         &self,
         env: Env,
         at_json: String,
-        height_twips: f64,
+        height_twips: Option<f64>,
         rule: String,
     ) -> Result<String> {
         let _call = EngineCall::new(env);

@@ -14,7 +14,12 @@ import type { PagedEditorRef } from '../PagedEditor';
 
 /** Commands whose shortcuts also work while a text field inside the editor has focus. */
 const FIELD_COMMANDS: ReadonlySet<DocxCommandId> = new Set(['save', 'open', 'find', 'replace']);
-const REPEATABLE: ReadonlySet<DocxCommandId> = new Set(['undo', 'redo']);
+const REPEATABLE: ReadonlySet<DocxCommandId> = new Set([
+  'undo',
+  'redo',
+  'increaseFontSize',
+  'decreaseFontSize',
+]);
 const FIND_REPLACE: ReadonlySet<DocxCommandId> = new Set(['find', 'replace']);
 
 const CLIPBOARD_ACTIONS: ReadonlySet<string> = new Set([

@@ -18,6 +18,7 @@ export interface TableProperties {
   width?: number | null;
   widthType?: string | null;
   justification?: 'left' | 'center' | 'right' | null;
+  tableLayout?: 'fixed' | 'autofit' | null;
 }
 
 export interface TablePropertiesDialogProps {
@@ -124,12 +125,16 @@ export function TablePropertiesDialog({
   const [justification, setJustification] = useState<string>(
     String(currentProps?.justification || 'left')
   );
+  const [tableLayout, setTableLayout] = useState<string>(
+    currentProps?.tableLayout === 'fixed' ? 'fixed' : 'autofit'
+  );
 
   useEffect(() => {
     if (isOpen) {
       setWidth(Number(currentProps?.width) || 0);
       setWidthType(String(currentProps?.widthType || 'auto'));
       setJustification(String(currentProps?.justification || 'left'));
+      setTableLayout(currentProps?.tableLayout === 'fixed' ? 'fixed' : 'autofit');
     }
   }, [isOpen, currentProps]);
 
@@ -143,9 +148,10 @@ export function TablePropertiesDialog({
       props.widthType = widthType;
     }
     props.justification = justification as 'left' | 'center' | 'right';
+    props.tableLayout = tableLayout as 'fixed' | 'autofit';
     onApply(props);
     onClose();
-  }, [width, widthType, justification, onApply, onClose]);
+  }, [width, widthType, justification, tableLayout, onApply, onClose]);
 
   const handleKeyDown = useCallback(
     (e: React.KeyboardEvent) => {
@@ -213,6 +219,19 @@ export function TablePropertiesDialog({
               <option value="left">{t('dialogs.tableProperties.alignOptions.left')}</option>
               <option value="center">{t('dialogs.tableProperties.alignOptions.center')}</option>
               <option value="right">{t('dialogs.tableProperties.alignOptions.right')}</option>
+            </select>
+          </div>
+
+          {/* Layout */}
+          <div style={rowStyle}>
+            <label style={labelStyle}>{t('dialogs.tableProperties.layoutLabel')}</label>
+            <select
+              style={selectStyle}
+              value={tableLayout}
+              onChange={(e) => setTableLayout(e.target.value)}
+            >
+              <option value="autofit">{t('dialogs.tableProperties.layoutOptions.autofit')}</option>
+              <option value="fixed">{t('dialogs.tableProperties.layoutOptions.fixed')}</option>
             </select>
           </div>
         </div>

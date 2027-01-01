@@ -353,6 +353,11 @@
         "left": "Do lewej",
         "center": "Do środka",
         "right": "Do prawej"
+      },
+      "layoutLabel": "Układ",
+      "layoutOptions": {
+        "autofit": "Autodopasowanie",
+        "fixed": "Stały"
       }
     },
     "footnoteProperties": {
@@ -478,7 +483,19 @@
         "keyboardShortcuts": "Skróty klawiaturowe",
         "keyboardShortcutsDescription": "Pokaż to okno pomocy",
         "insertLink": "Wstaw łącze",
-        "insertLinkDescription": "Wstaw lub edytuj hiperłącze"
+        "insertLinkDescription": "Wstaw lub edytuj hiperłącze",
+        "heading1Description": "Zastosuj styl Nagłówek 1",
+        "heading2Description": "Zastosuj styl Nagłówek 2",
+        "heading3Description": "Zastosuj styl Nagłówek 3",
+        "normalStyleDescription": "Zastosuj styl Normalny",
+        "lineSpacingOneHalf": "Interlinia 1,5",
+        "lineSpacingDescription": "Ustaw interlinię akapitu",
+        "increaseFontSizeDescription": "Zwiększ rozmiar czcionki",
+        "decreaseFontSizeDescription": "Zmniejsz rozmiar czcionki",
+        "bulletListDescription": "Włącz lub wyłącz listę punktowaną",
+        "addCommentDescription": "Dodaj komentarz do zaznaczenia",
+        "deleteWord": "Usuń słowo",
+        "deleteWordDescription": "Usuń poprzednie lub następne słowo"
       },
       "noResults": "Nie znaleziono skrótów pasujących do \"{query}\"",
       "pressEscToClose": "Naciśnij {key}, aby zamknąć",
@@ -693,7 +710,17 @@
     "tableAlignment": "Wyrównanie tabeli",
     "alignTableLeft": "Wyrównaj tabelę do lewej",
     "alignTableCenter": "Wyśrodkuj tabelę",
-    "alignTableRight": "Wyrównaj tabelę do prawej"
+    "alignTableRight": "Wyrównaj tabelę do prawej",
+    "cellMargins": "Marginesy komórki (twipy)",
+    "textDirection": "Kierunek tekstu",
+    "textDirectionHorizontal": "Poziomy",
+    "textDirectionVerticalRl": "Pionowy, od prawej do lewej",
+    "textDirectionVerticalLr": "Pionowy, od lewej do prawej",
+    "rowHeight": "Wysokość wiersza (twipy)",
+    "rowHeightAuto": "Automatyczna",
+    "tableLayout": "Układ tabeli",
+    "layoutAutofit": "Autodopasowanie",
+    "layoutFixed": "Stały"
   },
   "imageTransform": {
     "tooltip": "Przekształcanie",
@@ -865,6 +892,7 @@
       "unsupportedSelection": "Tego zaznaczenia nie można zmienić tym poleceniem.",
       "unsupportedStory": "Niedostępne podczas edycji nagłówka, stopki lub przypisu.",
       "cannotOutdent": "Ten akapit nie ma wcięcia do zmniejszenia.",
+      "mixedFontSize": "Zaznaczenie zawiera więcej niż jeden rozmiar czcionki.",
       "nothingToUndo": "Nie ma nic do cofnięcia.",
       "nothingToRedo": "Nie ma nic do ponowienia.",
       "imageRequired": "Najpierw zaznacz obraz.",

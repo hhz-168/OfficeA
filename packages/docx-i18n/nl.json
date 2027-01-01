@@ -353,6 +353,11 @@
         "left": "Links",
         "center": "Centreren",
         "right": "Rechts"
+      },
+      "layoutLabel": "Indeling",
+      "layoutOptions": {
+        "autofit": "Automatisch aanpassen",
+        "fixed": "Vast"
       }
     },
     "footnoteProperties": {
@@ -478,7 +483,19 @@
         "keyboardShortcuts": "Sneltoetsen",
         "keyboardShortcutsDescription": "Dit Help-dialoogvenster weergeven",
         "insertLink": "Koppeling invoegen",
-        "insertLinkDescription": "Hyperlink invoegen of bewerken"
+        "insertLinkDescription": "Hyperlink invoegen of bewerken",
+        "heading1Description": "Stijl Kop 1 toepassen",
+        "heading2Description": "Stijl Kop 2 toepassen",
+        "heading3Description": "Stijl Kop 3 toepassen",
+        "normalStyleDescription": "Stijl Standaard toepassen",
+        "lineSpacingOneHalf": "Regelafstand 1,5",
+        "lineSpacingDescription": "Regelafstand van alinea instellen",
+        "increaseFontSizeDescription": "Tekengrootte vergroten",
+        "decreaseFontSizeDescription": "Tekengrootte verkleinen",
+        "bulletListDescription": "Opsomming met opsommingstekens in- of uitschakelen",
+        "addCommentDescription": "Opmerking toevoegen aan selectie",
+        "deleteWord": "Woord verwijderen",
+        "deleteWordDescription": "Vorig of volgend woord verwijderen"
       },
       "noResults": "Geen sneltoetsen gevonden die overeenkomen met “{query}”",
       "pressEscToClose": "Druk op {key} om te sluiten",
@@ -693,7 +710,17 @@
     "tableAlignment": "Tabeluitlijning",
     "alignTableLeft": "Tabel links uitlijnen",
     "alignTableCenter": "Tabel centreren",
-    "alignTableRight": "Tabel rechts uitlijnen"
+    "alignTableRight": "Tabel rechts uitlijnen",
+    "cellMargins": "Celmarges (twips)",
+    "textDirection": "Tekstrichting",
+    "textDirectionHorizontal": "Horizontaal",
+    "textDirectionVerticalRl": "Verticaal, rechts naar links",
+    "textDirectionVerticalLr": "Verticaal, links naar rechts",
+    "rowHeight": "Rijhoogte (twips)",
+    "rowHeightAuto": "Automatisch",
+    "tableLayout": "Tabelindeling",
+    "layoutAutofit": "Automatisch aanpassen",
+    "layoutFixed": "Vast"
   },
   "imageTransform": {
     "tooltip": "Transformeren",
@@ -865,6 +892,7 @@
       "unsupportedSelection": "Deze selectie kan niet met deze opdracht worden gewijzigd.",
       "unsupportedStory": "Niet beschikbaar tijdens het bewerken van een koptekst, voettekst of notitie.",
       "cannotOutdent": "Deze alinea heeft geen inspringing om te verkleinen.",
+      "mixedFontSize": "De selectie heeft meer dan één tekengrootte.",
       "nothingToUndo": "Er valt niets ongedaan te maken.",
       "nothingToRedo": "Er valt niets opnieuw uit te voeren.",
       "imageRequired": "Selecteer eerst een afbeelding.",

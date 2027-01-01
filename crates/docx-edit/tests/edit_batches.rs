@@ -5901,7 +5901,7 @@ fn pending_updates_make_settling_unsupported() {
     let (version, texts, revisions) = (doc.version(), accepted(&doc), revision_ids(&doc));
 
     let refused = doc
-        .settle_revisions(&[], &replaced, &undo)
+        .settle_revisions(&[], &replaced, &undo, EditHistory::None, false)
         .unwrap()
         .unwrap_err();
     assert_eq!(refused.failure.code, EditFailureCode::Unsupported);
@@ -6485,6 +6485,8 @@ fn settled_revisions_apply_outside_undo_history() {
             inserted,
             &[replaced.clone(), vec!["404".to_owned()]].concat(),
             &undo,
+            EditHistory::None,
+            false,
         )
         .unwrap()
         .unwrap();
@@ -6507,6 +6509,126 @@ fn settled_revisions_apply_outside_undo_history() {
     assert_eq!(accepted(&doc)[0], "Alpha beta gamma");
     assert!(accepted(&doc)[3].ends_with('!'));
     assert!(!accepted(&doc)[1].contains('?'));
+}
+
+#[test]
+fn strict_settling_with_an_unknown_id_settles_nothing() {
+    let doc = basic();
+    let undo = UndoSession::new();
+    let mut proposed = request(
+        &doc,
+        vec![suggested(
+            replace(search("beta", "00000001"), "delta"),
+            "Ann",
+        )],
+    );
+    proposed.history = EditHistory::None;
+    let replaced = apply_request(&doc, &undo, &proposed).receipts[0]
+        .revision_ids
+        .clone();
+    let version = doc.version();
+    let before = accepted(&doc);
+
+    let error = doc
+        .settle_revisions(
+            &[replaced.clone(), vec!["404".to_owned()]].concat(),
+            &[],
+            &undo,
+            EditHistory::Separate,
+            true,
+        )
+        .unwrap_err();
+    assert!(matches!(error, docx_edit::OpError::UnknownChange(id) if id == "404"));
+    assert_eq!(doc.version(), version);
+    assert_eq!(accepted(&doc), before);
+    assert_eq!(
+        doc.list_revisions()
+            .unwrap()
+            .into_iter()
+            .map(|revision| revision.change.revision_id)
+            .collect::<std::collections::BTreeSet<_>>(),
+        replaced.iter().cloned().collect()
+    );
+    assert!(!undo.can_undo());
+}
+
+#[test]
+fn separate_settling_undoes_in_one_step() {
+    let doc = basic();
+    let undo = UndoSession::new();
+    let mut proposed = request(
+        &doc,
+        vec![
+            suggested(replace(search("beta", "00000001"), "delta"), "Ann"),
+            suggested(
+                insert(
+                    TextTarget::Paragraph(body("00000004")),
+                    TargetEdge::End,
+                    "!",
+                ),
+                "Ann",
+            ),
+        ],
+    );
+    proposed.history = EditHistory::None;
+    let receipts = apply_request(&doc, &undo, &proposed).receipts;
+    let [replaced, inserted] = [&receipts[0].revision_ids, &receipts[1].revision_ids];
+    type_text(&doc, &undo, "00000002", "?");
+    let before = accepted(&doc);
+    let revision_ids = |doc: &EditingDoc| {
+        doc.list_revisions()
+            .unwrap()
+            .into_iter()
+            .map(|revision| revision.change.revision_id)
+            .collect::<std::collections::BTreeSet<_>>()
+    };
+    let pending = revision_ids(&doc);
+
+    doc.settle_revisions(inserted, replaced, &undo, EditHistory::Separate, true)
+        .unwrap()
+        .unwrap();
+    assert!(doc.list_revisions().unwrap().is_empty());
+    assert_eq!(accepted(&doc)[0], "Alpha beta gamma");
+    assert!(accepted(&doc)[3].ends_with('!'));
+
+    assert!(undo.undo());
+    assert_eq!(revision_ids(&doc), pending);
+    assert_eq!(accepted(&doc), before);
+    assert!(undo.can_undo());
+    assert!(undo.undo());
+    assert!(!accepted(&doc)[1].contains('?'));
+    assert!(!undo.can_undo());
+}
+
+#[test]
+fn strict_separate_settling_resolves_an_inserted_row() {
+    let table = concat!(
+        "<w:tbl><w:tblGrid><w:gridCol w:w=\"2000\"/></w:tblGrid>",
+        "<w:tr><w:tc><w:p><w:r><w:t>Kept</w:t></w:r></w:p></w:tc></w:tr>",
+        "<w:tr><w:trPr><w:ins w:id=\"7\" w:author=\"Ann\" w:date=\"2026-09-24T12:00:00Z\"/></w:trPr>",
+        "<w:tc><w:p><w:r><w:t>New row</w:t></w:r></w:p></w:tc></w:tr></w:tbl>"
+    );
+    let doc = open(&format!(
+        "{}{table}{}",
+        p("00000001", &r("Before")),
+        p("00000002", &r("After"))
+    ));
+    let undo = UndoSession::new();
+    let revisions = doc.list_revisions().unwrap();
+    assert_eq!(revisions.len(), 1);
+    assert_eq!(
+        revisions[0].change.kind,
+        docx_edit::ChangeKind::TableRowInsertion
+    );
+    let id = revisions[0].change.revision_id.clone();
+
+    doc.settle_revisions(&[id], &[], &undo, EditHistory::Separate, true)
+        .unwrap()
+        .unwrap();
+    assert!(doc.list_revisions().unwrap().is_empty());
+    assert!(undo.undo());
+    assert_eq!(doc.list_revisions().unwrap().len(), 1);
+    assert!(!undo.can_undo());
 }
 
 #[test]
@@ -6541,7 +6663,7 @@ fn settling_keeps_another_paragraphs_format_revision_undoable() {
         .revision_ids;
     assert_eq!(styled.len(), 1);
 
-    doc.settle_revisions(&[], &replaced, &undo)
+    doc.settle_revisions(&[], &replaced, &undo, EditHistory::None, false)
         .unwrap()
         .unwrap();
     let ids = |doc: &EditingDoc| {

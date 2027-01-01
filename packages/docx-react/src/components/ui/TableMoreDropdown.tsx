@@ -28,6 +28,14 @@ export interface TableMoreDropdownProps {
     canSplitCell?: boolean;
     hasMultiCellSelection?: boolean;
     table?: { attrs?: { justification?: string } };
+    verticalAlign?: 'top' | 'center' | 'bottom' | null;
+    noWrap?: boolean;
+    isHeaderRow?: boolean;
+    tableLayout?: 'fixed' | 'autofit' | null;
+    textDirection?: 'lrTb' | 'tbRl' | 'btLr' | null;
+    cellMargins?: { top?: number; bottom?: number; left?: number; right?: number } | null;
+    rowHeight?: number | null;
+    rowHeightRule?: 'auto' | 'atLeast' | 'exact' | null;
   } | null;
 }
 
@@ -91,7 +99,7 @@ export function TableMoreDropdown({
     icon: string,
     label: string,
     action: TableAction,
-    opts?: { danger?: boolean; itemDisabled?: boolean }
+    opts?: { danger?: boolean; itemDisabled?: boolean; checked?: boolean }
   ) => {
     const state = actionState?.(action);
     const isItemDisabled = disabled || (state ? !state.enabled : opts?.itemDisabled);
@@ -100,7 +108,8 @@ export function TableMoreDropdown({
       <button
         key={id}
         type="button"
-        role="menuitem"
+        role={opts?.checked === undefined ? 'menuitem' : 'menuitemcheckbox'}
+        aria-checked={opts?.checked}
         title={reason}
         style={{
           ...menuItemStyles,
@@ -131,6 +140,7 @@ export function TableMoreDropdown({
           className={opts?.danger && !isItemDisabled ? 'text-destructive' : ''}
         />
         <span style={{ flex: 1 }}>{label}</span>
+        {opts?.checked && <MaterialSymbol name="check" size={16} />}
       </button>
     );
   };
@@ -229,10 +239,12 @@ export function TableMoreDropdown({
                 center: 'tableAdvanced.middle' as const,
                 bottom: 'tableAdvanced.bottom' as const,
               };
+              const isActive = (tableContext?.verticalAlign ?? 'top') === align;
               return (
                 <button
                   key={align}
                   type="button"
+                  aria-pressed={isActive}
                   style={{
                     display: 'flex',
                     alignItems: 'center',
@@ -241,16 +253,21 @@ export function TableMoreDropdown({
                     height: 28,
                     border: '1px solid var(--doc-border)',
                     borderRadius: 4,
-                    backgroundColor: 'transparent',
+                    backgroundColor: isActive ? 'var(--doc-primary-light)' : 'transparent',
+                    borderColor: isActive ? 'var(--doc-primary)' : 'var(--doc-border)',
+                    color: isActive ? 'var(--doc-primary)' : 'var(--doc-text)',
                     cursor: 'pointer',
                   }}
                   onMouseDown={(e) => e.preventDefault()}
                   onMouseEnter={(e) => {
-                    (e.currentTarget as HTMLButtonElement).style.backgroundColor =
-                      'var(--doc-bg-hover)';
+                    if (!isActive)
+                      (e.currentTarget as HTMLButtonElement).style.backgroundColor =
+                        'var(--doc-bg-hover)';
                   }}
                   onMouseLeave={(e) => {
-                    (e.currentTarget as HTMLButtonElement).style.backgroundColor = 'transparent';
+                    (e.currentTarget as HTMLButtonElement).style.backgroundColor = isActive
+                      ? 'var(--doc-primary-light)'
+                      : 'transparent';
                   }}
                   disabled={actionState ? !actionState({ type: 'cellVerticalAlign', align }).enabled : false}
                   title={
@@ -314,19 +331,118 @@ export function TableMoreDropdown({
 
           <div style={separatorStyles} role="separator" />
 
+          {/* Cell margins */}
+          <div style={sectionLabelStyles}>{t('tableAdvanced.cellMargins')}</div>
+          {[0, 54, 108, 216].map((preset) =>
+            menuItem(
+              `cellMargins-${preset}`,
+              'border_outer',
+              `${preset}`,
+              {
+                type: 'cellMargins',
+                margins: { top: preset, bottom: preset, left: preset, right: preset },
+              },
+              {
+                checked:
+                  tableContext?.cellMargins?.top === preset &&
+                  tableContext?.cellMargins?.bottom === preset &&
+                  tableContext?.cellMargins?.left === preset &&
+                  tableContext?.cellMargins?.right === preset,
+              }
+            )
+          )}
+
+          <div style={separatorStyles} role="separator" />
+
+          {/* Text direction */}
+          <div style={sectionLabelStyles}>{t('tableAdvanced.textDirection')}</div>
+          {(
+            [
+              ['lrTb', 'tableAdvanced.textDirectionHorizontal'],
+              ['tbRl', 'tableAdvanced.textDirectionVerticalRl'],
+              ['btLr', 'tableAdvanced.textDirectionVerticalLr'],
+            ] as const
+          ).map(([direction, labelKey]) =>
+            menuItem(
+              `textDirection-${direction}`,
+              'text_rotation_none',
+              t(labelKey),
+              { type: 'cellTextDirection', direction },
+              { checked: (tableContext?.textDirection ?? 'lrTb') === direction }
+            )
+          )}
+
+          <div style={separatorStyles} role="separator" />
+
+          {/* Row height */}
+          <div style={sectionLabelStyles}>{t('tableAdvanced.rowHeight')}</div>
+          {menuItem(
+            'rowHeight-auto',
+            'height',
+            t('tableAdvanced.rowHeightAuto'),
+            { type: 'rowHeight', height: null, rule: 'auto' },
+            { checked: tableContext?.rowHeight == null }
+          )}
+          {[360, 720, 1080, 1440].map((preset) =>
+            menuItem(
+              `rowHeight-${preset}`,
+              'height',
+              `${preset}`,
+              { type: 'rowHeight', height: preset, rule: 'atLeast' },
+              {
+                checked:
+                  tableContext?.rowHeight === preset &&
+                  tableContext?.rowHeightRule === 'atLeast',
+              }
+            )
+          )}
+
+          <div style={separatorStyles} role="separator" />
+
+          {/* Table layout */}
+          <div style={sectionLabelStyles}>{t('tableAdvanced.tableLayout')}</div>
+          {(
+            [
+              ['autofit', 'tableAdvanced.layoutAutofit'],
+              ['fixed', 'tableAdvanced.layoutFixed'],
+            ] as const
+          ).map(([layout, labelKey]) =>
+            menuItem(
+              `tableLayout-${layout}`,
+              'table_chart',
+              t(labelKey),
+              { type: 'tableProperties', props: { tableLayout: layout } },
+              { checked: tableContext?.tableLayout === layout }
+            )
+          )}
+
+          <div style={separatorStyles} role="separator" />
+
           {/* Other options */}
-          {menuItem('headerRow', 'table_rows', t('tableAdvanced.toggleHeaderRow'), {
-            type: 'toggleHeaderRow',
-          })}
+          {menuItem(
+            'headerRow',
+            'table_rows',
+            t('tableAdvanced.toggleHeaderRow'),
+            { type: 'toggleHeaderRow' },
+            { checked: tableContext?.isHeaderRow === true }
+          )}
           {menuItem('distribute', 'view_column', t('tableAdvanced.distributeColumns'), {
             type: 'distributeColumns',
           })}
-          {menuItem('autoFit', 'fit_width', t('tableAdvanced.autoFit'), {
-            type: 'autoFitContents',
-          })}
-          {menuItem('noWrap', 'wrap_text', t('tableAdvanced.toggleNoWrap'), {
-            type: 'toggleNoWrap',
-          })}
+          {menuItem(
+            'autoFit',
+            'fit_width',
+            t('tableAdvanced.autoFit'),
+            { type: 'autoFitContents' },
+            { checked: tableContext?.tableLayout === 'autofit' }
+          )}
+          {menuItem(
+            'noWrap',
+            'wrap_text',
+            t('tableAdvanced.toggleNoWrap'),
+            { type: 'toggleNoWrap' },
+            { checked: tableContext?.noWrap === true }
+          )}
 
           <div style={separatorStyles} role="separator" />
 

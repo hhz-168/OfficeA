@@ -550,10 +550,11 @@ export function wrapSession(
     applyEdits: (request) => facade.applyEdits(request),
     listRevisions: () => facade.listRevisions(),
     revisionStamps: (ids) => JSON.parse(session.revision_stamps_json(JSON.stringify(ids))),
-    settleRevisions: (accept, reject) => {
+    settleRevisions: (accept, reject, options) => {
+      if (options?.history === 'separate') ensureUndo();
       const since = facade.storiesChangedSince(Number.MAX_SAFE_INTEGER).revision;
       const settled = JSON.parse(
-        session.settle_revisions_json(JSON.stringify({ accept, reject }))
+        session.settle_revisions_json(JSON.stringify({ accept, reject, ...options }))
       ) as { ok: true } | DocxEditRefusal;
       markDirty(facade.storiesChangedSince(since).stories);
       return settled.ok ? undefined : settled.failure;
@@ -1219,7 +1220,7 @@ export function wrapSession(
       return mutate(
         () =>
           markReceiptStories(
-            JSON.parse(session.set_row_height(JSON.stringify(at), heightTwips, rule)) as YrsTableReceipt
+            JSON.parse(session.set_row_height(JSON.stringify(at), heightTwips ?? undefined, rule)) as YrsTableReceipt
           )
       );
     },
@@ -1578,6 +1579,15 @@ export function wrapSession(
         proposals.reconcile();
         for (const registry of detachedProposals) registry.reconcile();
         return receipt;
+      });
+    },
+    settleRevisions: (accept, reject, options) => {
+      markDirty('all');
+      return mutate(() => {
+        const failure = proposalHooks.settleRevisions(accept, reject, options);
+        proposals.reconcile();
+        for (const registry of detachedProposals) registry.reconcile();
+        return failure;
       });
     },
 

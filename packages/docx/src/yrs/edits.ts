@@ -39,6 +39,14 @@ export type DocxEditSource = 'host' | 'agent';
 /** `separate`: exactly one undo step. `none`: outside undo history, keeping existing entries. */
 export type DocxEditHistory = 'separate' | 'none';
 
+/** Options for settling tracked changes by revision id, atomically. */
+export interface DocxSettleRevisionsOptions {
+  /** Defaults to `none`; `separate` makes the whole settle one undo step. */
+  history?: DocxEditHistory;
+  /** An unknown revision id fails the settle with nothing resolved, instead of being skipped. */
+  strict?: boolean;
+}
+
 export interface DocxParagraphTarget {
   story: string;
   paraId: string;

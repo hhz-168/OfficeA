@@ -353,6 +353,11 @@
         "left": "左揃え",
         "center": "中央揃え",
         "right": "右揃え"
+      },
+      "layoutLabel": "レイアウト",
+      "layoutOptions": {
+        "autofit": "自動調整",
+        "fixed": "固定"
       }
     },
     "footnoteProperties": {
@@ -478,7 +483,19 @@
         "keyboardShortcuts": "キーボード ショートカット",
         "keyboardShortcutsDescription": "このヘルプ ダイアログを表示",
         "insertLink": "リンクの挿入",
-        "insertLinkDescription": "ハイパーリンクを挿入または編集"
+        "insertLinkDescription": "ハイパーリンクを挿入または編集",
+        "heading1Description": "見出し 1 スタイルを適用",
+        "heading2Description": "見出し 2 スタイルを適用",
+        "heading3Description": "見出し 3 スタイルを適用",
+        "normalStyleDescription": "標準スタイルを適用",
+        "lineSpacingOneHalf": "1.5 行間隔",
+        "lineSpacingDescription": "段落の行間隔を設定",
+        "increaseFontSizeDescription": "フォント サイズを大きくする",
+        "decreaseFontSizeDescription": "フォント サイズを小さくする",
+        "bulletListDescription": "箇条書きのオン/オフを切り替え",
+        "addCommentDescription": "選択範囲にコメントを追加",
+        "deleteWord": "単語を削除",
+        "deleteWordDescription": "前または次の単語を削除"
       },
       "noResults": "「{query}」に一致するショートカットは見つかりません",
       "pressEscToClose": "{key} を押して閉じる",
@@ -693,7 +710,17 @@
     "tableAlignment": "表の配置",
     "alignTableLeft": "表を左揃え",
     "alignTableCenter": "表を中央揃え",
-    "alignTableRight": "表を右揃え"
+    "alignTableRight": "表を右揃え",
+    "cellMargins": "セルの余白（twip）",
+    "textDirection": "文字列の方向",
+    "textDirectionHorizontal": "横書き",
+    "textDirectionVerticalRl": "縦書き（右から左）",
+    "textDirectionVerticalLr": "縦書き（左から右）",
+    "rowHeight": "行の高さ（twip）",
+    "rowHeightAuto": "自動",
+    "tableLayout": "表のレイアウト",
+    "layoutAutofit": "自動調整",
+    "layoutFixed": "固定"
   },
   "imageTransform": {
     "tooltip": "変形",
@@ -865,6 +892,7 @@
       "unsupportedSelection": "この選択範囲はこのコマンドで変更できません。",
       "unsupportedStory": "ヘッダー、フッター、または注を編集中は使用できません。",
       "cannotOutdent": "この段落には減らせるインデントがありません。",
+      "mixedFontSize": "選択範囲に複数のフォント サイズが含まれています。",
       "nothingToUndo": "元に戻す操作はありません。",
       "nothingToRedo": "やり直す操作はありません。",
       "imageRequired": "画像を先に選択してください。",

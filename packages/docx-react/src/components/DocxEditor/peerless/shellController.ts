@@ -1,4 +1,5 @@
 import { paragraphSpacingAttrs } from '../../../commands/paragraphSpacing';
+import { nextFontSize } from '../../../commands/fontSize';
 import { createT, deepMerge } from '@betteroffice/docx-i18n/runtime';
 import { en } from '@betteroffice/docx-i18n/en';
 import type { LocaleStrings } from '@betteroffice/docx-i18n';
@@ -55,7 +56,7 @@ const PROPOSAL_FAILURES = {
   'limit-exceeded': true, 'stale-preview': true, 'unknown-proposal': true, 'proposal-id-conflict': true,
 } satisfies Record<Extract<DocxProposalResult, { ok: false }>['failure']['code'], true>;
 
-const FORMATTING_COMMANDS = new Set<DocxCommandId>(['bold', 'italic', 'underline', 'fontFamily', 'fontSize', 'textColor', 'highlightColor',
+const FORMATTING_COMMANDS = new Set<DocxCommandId>(['bold', 'italic', 'underline', 'fontFamily', 'fontSize', 'increaseFontSize', 'decreaseFontSize', 'textColor', 'highlightColor',
   'strikethrough', 'superscript', 'subscript', 'clearFormatting', 'alignment', 'lineSpacing', 'paragraphSpacing', 'setLtr', 'setRtl',
   'bulletList', 'numberedList', 'indent', 'outdent', 'paragraphStyle']);
 
@@ -230,7 +231,7 @@ export function createPeerlessShellController(initial: Options) {
         'addColumnRight', 'deleteRow', 'deleteColumn', 'deleteTable', 'mergeCells', 'splitCell', 'cellFillColor',
         'borderAll', 'borderOutside', 'borderInside', 'borderNone', 'borderTop', 'borderBottom', 'borderLeft', 'borderRight',
         'borderColor', 'borderWidth', 'cellBorder', 'applyTableStyle', 'tableProperties', 'openTableProperties',
-        'cellVerticalAlign', 'toggleHeaderRow', 'distributeColumns', 'autoFitContents', 'toggleNoWrap']),
+        'cellVerticalAlign', 'cellMargins', 'cellTextDirection', 'rowHeight', 'toggleHeaderRow', 'distributeColumns', 'autoFitContents', 'toggleNoWrap']),
       canUndo: view?.editState?.canUndo ?? false, canRedo: view?.editState?.canRedo ?? false,
       selection: toolbar ? { context: toolbar, fontFamily: toolbar.fontFamily ?? null,
         fontSize: view?.editState?.effectiveFormatting?.fontSizePt ?? null } : null,
@@ -423,9 +424,11 @@ export function createPeerlessShellController(initial: Options) {
   };
   const settleCommand = async (current: PeerlessEditSessionBinding, held: PeerlessAdmissionResult): Promise<DocxCommandResult> =>
     (await settleTicket(current, held)).result;
-  const submit = (intent: PeerlessInputIntent): Promise<DocxCommandResult> => {
+  const submit = (intent: PeerlessInputIntent, submitOptions: { hostProposal?: boolean } = {}): Promise<DocxCommandResult> => {
     const current = ready();
-    return settleCommand(current, current.commands.submit(intent, { fence: true }));
+    const hostProposal = submitOptions.hostProposal === true && options.allowHostProposals === true;
+    return settleCommand(current, current.commands.submit(intent,
+      { fence: true, ...(hostProposal ? { hostProposal: true } : {}) }));
   };
   const format = (intent: PeerlessFormattingIntent): Promise<DocxCommandResult> => {
     const current = ready();
@@ -591,11 +594,19 @@ export function createPeerlessShellController(initial: Options) {
             return { ok: true, status: 'opened' };
           }
           case 'tableProperties': {
-            const props = (args as { props: { width?: number | null; widthType?: string | null; justification?: 'left' | 'center' | 'right' | null } }).props;
+            const props = (args as { props: { width?: number | null; widthType?: string | null; justification?: 'left' | 'center' | 'right' | null; tableLayout?: 'fixed' | 'autofit' | null } }).props;
             return submit({ kind: 'setTableProperties', payload: { op: 'patch', patch: props } });
           }
           case 'cellVerticalAlign':
             return submit({ kind: 'setTableCellFormat', payload: { patch: { verticalAlign: (args as { align: 'top' | 'center' | 'bottom' }).align } } });
+          case 'cellMargins':
+            return submit({ kind: 'setTableCellFormat', payload: { patch: { margins: (args as { margins: { top?: number; bottom?: number; left?: number; right?: number } }).margins } } });
+          case 'cellTextDirection':
+            return submit({ kind: 'setTableCellFormat', payload: { patch: { textDirection: (args as { direction: 'lrTb' | 'tbRl' | 'btLr' | null }).direction } } });
+          case 'rowHeight': {
+            const action = args as { height: number | null; rule?: 'auto' | 'atLeast' | 'exact' };
+            return submit({ kind: 'setTableRowHeight', payload: { height: action.height, rule: action.rule } });
+          }
           case 'toggleNoWrap':
             return submit({ kind: 'toggleTableCellNoWrap', payload: {} });
           case 'toggleHeaderRow':
@@ -634,6 +645,14 @@ export function createPeerlessShellController(initial: Options) {
       if (id === 'bold' || id === 'italic' || id === 'underline') {
         const current = ready();
         return settleCommand(current, current.commands.format({ kind: 'toggleMark', payload: { mark: { type: id } } }, { fence: true }));
+      }
+      if (id === 'increaseFontSize' || id === 'decreaseFontSize') {
+        const size = _env.selection && _env.selection !== 'unsupported' ? _env.selection.fontSize : null;
+        if (size == null) return { ok: true, status: 'noop' };
+        const points = nextFontSize(size, id === 'increaseFontSize' ? 'increase' : 'decrease');
+        if (points === size) return { ok: true, status: 'noop' };
+        const current = ready();
+        return settleCommand(current, current.commands.format({ kind: 'formatRange', payload: { delta: { fontSize: points } } }, { fence: true }));
       }
       if (id === 'fontFamily' || id === 'fontSize') {
         const current = ready();

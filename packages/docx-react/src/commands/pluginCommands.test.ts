@@ -237,7 +237,8 @@ describe('contributed commands', () => {
     expect(BUILT_IN_CHORDS.has(normalizeChord('Mod++')!)).toBe(true);
     expect(BUILT_IN_CHORDS.has(normalizeChord('Mod+Shift++')!)).toBe(true);
     expect(BUILT_IN_CHORDS.has('Mod+b')).toBe(true);
-    expect(BUILT_IN_CHORDS.has(normalizeChord('Mod+Shift+M')!)).toBe(false);
+    expect(BUILT_IN_CHORDS.has(normalizeChord('Mod+Shift+M')!)).toBe(true);
+    expect(BUILT_IN_CHORDS.has(normalizeChord('Mod+Shift+Q')!)).toBe(false);
     const ids: unknown[] = ['plugin:acme/mark', 'plugin:acme/', 'plugin:/x', 'bold'];
     expect(ids.map(isPluginCommandId)).toEqual([true, false, false, false]);
     const builtIn: DocxCommandId = 'bold';

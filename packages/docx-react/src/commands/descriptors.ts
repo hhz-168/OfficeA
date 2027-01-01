@@ -57,9 +57,20 @@ export const DOCX_COMMAND_DESCRIPTORS: DescriptorTable = Object.freeze({
     { chord: 'Mod+Space', args: null, platform: 'other' },
     { chord: 'Mod+\\', args: null, platform: 'mac' },
   ]),
-  paragraphStyle: descriptor('paragraphStyle', 'commands.paragraphStyle', true),
+  paragraphStyle: descriptor('paragraphStyle', 'commands.paragraphStyle', true, [
+    { chord: 'Mod+Alt+1', args: { styleId: 'Heading1' } },
+    { chord: 'Mod+Alt+2', args: { styleId: 'Heading2' } },
+    { chord: 'Mod+Alt+3', args: { styleId: 'Heading3' } },
+    { chord: 'Mod+Shift+N', args: { styleId: 'Normal' } },
+  ]),
   fontFamily: descriptor('fontFamily', 'commands.fontFamily', true),
   fontSize: descriptor('fontSize', 'fontSize.label', true),
+  increaseFontSize: descriptor('increaseFontSize', 'fontSize.increase', true, [
+    plain('Mod+Shift+>'),
+  ]),
+  decreaseFontSize: descriptor('decreaseFontSize', 'fontSize.decrease', true, [
+    plain('Mod+Shift+<'),
+  ]),
   textColor: descriptor('textColor', 'formattingBar.fontColor', true),
   highlightColor: descriptor('highlightColor', 'formattingBar.highlightColor', true),
   alignment: descriptor('alignment', 'formattingBar.groups.alignment', true, [
@@ -68,7 +79,11 @@ export const DOCX_COMMAND_DESCRIPTORS: DescriptorTable = Object.freeze({
     { chord: 'Mod+R', args: { value: 'right' } },
     { chord: 'Mod+J', args: { value: 'both' } },
   ]),
-  lineSpacing: descriptor('lineSpacing', 'lineSpacing.label', true),
+  lineSpacing: descriptor('lineSpacing', 'lineSpacing.label', true, [
+    { chord: 'Mod+1', args: { value: 240 } },
+    { chord: 'Mod+2', args: { value: 480 } },
+    { chord: 'Mod+5', args: { value: 360 } },
+  ]),
   paragraphSpacing: descriptor('paragraphSpacing', 'lineSpacing.paragraphSpacing', true),
   paragraphSpacingDialog: descriptor('paragraphSpacingDialog', 'lineSpacing.options', true),
   bulletList: descriptor('bulletList', 'lists.bulletList', true, [plain('Mod+Shift+L')]),

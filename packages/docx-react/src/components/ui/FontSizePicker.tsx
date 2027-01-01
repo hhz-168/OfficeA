@@ -16,6 +16,7 @@ import { MaterialSymbol } from './MaterialSymbol';
 import { cn } from '../../lib/utils';
 import { useFixedDropdown } from '../../hooks/useFixedDropdown';
 import { useTranslation } from '../../i18n';
+import { FONT_SIZES, nextFontSize } from '../../commands/fontSize';
 import { useDisabledDescription } from './disabledDescription';
 
 // ============================================================================
@@ -40,7 +41,7 @@ export interface FontSizePickerProps {
 // CONSTANTS
 // ============================================================================
 
-const DEFAULT_SIZES: number[] = [8, 9, 10, 11, 12, 14, 16, 18, 20, 24, 28, 36, 48, 72];
+const DEFAULT_SIZES: number[] = [...FONT_SIZES];
 const DEFAULT_MIN_SIZE = 1;
 const DEFAULT_MAX_SIZE = 400;
 
@@ -52,30 +53,12 @@ const DEFAULT_MAX_SIZE = 400;
 // React FontSizePicker keeps its existing import surface.
 export { halfPointsToPoints, pointsToHalfPoints } from '@betteroffice/docx/utils/units';
 
-/**
- * Find the next size in the preset list (going up)
- */
 function getNextSize(currentSize: number, sizes: number[], maxSize: number): number {
-  for (const size of sizes) {
-    if (size > currentSize) {
-      return size;
-    }
-  }
-  // If current size is beyond preset list, increment by 1
-  return Math.min(currentSize + 1, maxSize);
+  return nextFontSize(currentSize, 'increase', sizes, DEFAULT_MIN_SIZE, maxSize);
 }
 
-/**
- * Find the previous size in the preset list (going down)
- */
 function getPrevSize(currentSize: number, sizes: number[], minSize: number): number {
-  for (let i = sizes.length - 1; i >= 0; i--) {
-    if (sizes[i] < currentSize) {
-      return sizes[i];
-    }
-  }
-  // If current size is below preset list, decrement by 1
-  return Math.max(currentSize - 1, minSize);
+  return nextFontSize(currentSize, 'decrease', sizes, minSize, DEFAULT_MAX_SIZE);
 }
 
 // ============================================================================

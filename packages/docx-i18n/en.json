@@ -353,6 +353,11 @@
         "left": "Left",
         "center": "Center",
         "right": "Right"
+      },
+      "layoutLabel": "Layout",
+      "layoutOptions": {
+        "autofit": "Autofit",
+        "fixed": "Fixed"
       }
     },
     "footnoteProperties": {
@@ -478,7 +483,19 @@
         "keyboardShortcuts": "Keyboard Shortcuts",
         "keyboardShortcutsDescription": "Show this help dialog",
         "insertLink": "Insert Link",
-        "insertLinkDescription": "Insert or edit hyperlink"
+        "insertLinkDescription": "Insert or edit hyperlink",
+        "heading1Description": "Apply the Heading 1 style",
+        "heading2Description": "Apply the Heading 2 style",
+        "heading3Description": "Apply the Heading 3 style",
+        "normalStyleDescription": "Apply the Normal style",
+        "lineSpacingOneHalf": "1.5 line spacing",
+        "lineSpacingDescription": "Set paragraph line spacing",
+        "increaseFontSizeDescription": "Increase the font size",
+        "decreaseFontSizeDescription": "Decrease the font size",
+        "bulletListDescription": "Toggle a bulleted list",
+        "addCommentDescription": "Add a comment to the selection",
+        "deleteWord": "Delete Word",
+        "deleteWordDescription": "Delete the previous or next word"
       },
       "noResults": "No shortcuts found matching \"{query}\"",
       "pressEscToClose": "Press {key} to close",
@@ -693,7 +710,17 @@
     "tableAlignment": "Table alignment",
     "alignTableLeft": "Align table left",
     "alignTableCenter": "Align table center",
-    "alignTableRight": "Align table right"
+    "alignTableRight": "Align table right",
+    "cellMargins": "Cell margins (twips)",
+    "textDirection": "Text direction",
+    "textDirectionHorizontal": "Horizontal",
+    "textDirectionVerticalRl": "Vertical, right to left",
+    "textDirectionVerticalLr": "Vertical, left to right",
+    "rowHeight": "Row height (twips)",
+    "rowHeightAuto": "Automatic",
+    "tableLayout": "Table layout",
+    "layoutAutofit": "Autofit",
+    "layoutFixed": "Fixed"
   },
   "imageTransform": {
     "tooltip": "Transform",
@@ -865,6 +892,7 @@
       "unsupportedSelection": "This selection can't be changed with this command.",
       "unsupportedStory": "Not available while editing a header, footer, or note.",
       "cannotOutdent": "This paragraph has no indentation to decrease.",
+      "mixedFontSize": "The selection has more than one font size.",
       "nothingToUndo": "There is nothing to undo.",
       "nothingToRedo": "There is nothing to redo.",
       "imageRequired": "Select an image first.",

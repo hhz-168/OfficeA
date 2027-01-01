@@ -353,6 +353,11 @@
         "left": "Links",
         "center": "Zentriert",
         "right": "Rechts"
+      },
+      "layoutLabel": "Layout",
+      "layoutOptions": {
+        "autofit": "Automatisch anpassen",
+        "fixed": "Fest"
       }
     },
     "footnoteProperties": {
@@ -478,7 +483,19 @@
         "keyboardShortcuts": "Tastenkombinationen",
         "keyboardShortcutsDescription": "Dieses Hilfedialogfeld anzeigen",
         "insertLink": "Link einfügen",
-        "insertLinkDescription": "Hyperlink einfügen oder bearbeiten"
+        "insertLinkDescription": "Hyperlink einfügen oder bearbeiten",
+        "heading1Description": "Formatvorlage Überschrift 1 anwenden",
+        "heading2Description": "Formatvorlage Überschrift 2 anwenden",
+        "heading3Description": "Formatvorlage Überschrift 3 anwenden",
+        "normalStyleDescription": "Formatvorlage Standard anwenden",
+        "lineSpacingOneHalf": "1,5-zeiliger Abstand",
+        "lineSpacingDescription": "Zeilenabstand des Absatzes festlegen",
+        "increaseFontSizeDescription": "Schriftgrad vergrößern",
+        "decreaseFontSizeDescription": "Schriftgrad verkleinern",
+        "bulletListDescription": "Aufzählungsliste umschalten",
+        "addCommentDescription": "Kommentar zur Auswahl hinzufügen",
+        "deleteWord": "Wort löschen",
+        "deleteWordDescription": "Vorheriges oder nächstes Wort löschen"
       },
       "noResults": "Keine Tastenkombinationen für „{query}“ gefunden",
       "pressEscToClose": "{key} drücken, um zu schließen",
@@ -693,7 +710,17 @@
     "tableAlignment": "Tabellenausrichtung",
     "alignTableLeft": "Tabelle links ausrichten",
     "alignTableCenter": "Tabelle zentrieren",
-    "alignTableRight": "Tabelle rechts ausrichten"
+    "alignTableRight": "Tabelle rechts ausrichten",
+    "cellMargins": "Zellenränder (Twips)",
+    "textDirection": "Textrichtung",
+    "textDirectionHorizontal": "Horizontal",
+    "textDirectionVerticalRl": "Vertikal, rechts nach links",
+    "textDirectionVerticalLr": "Vertikal, links nach rechts",
+    "rowHeight": "Zeilenhöhe (Twips)",
+    "rowHeightAuto": "Automatisch",
+    "tableLayout": "Tabellenlayout",
+    "layoutAutofit": "Automatisch anpassen",
+    "layoutFixed": "Fest"
   },
   "imageTransform": {
     "tooltip": "Transformieren",
@@ -865,6 +892,7 @@
       "unsupportedSelection": "Diese Auswahl kann mit diesem Befehl nicht geändert werden.",
       "unsupportedStory": "Nicht verfügbar, während Sie eine Kopfzeile, Fußzeile oder Notiz bearbeiten.",
       "cannotOutdent": "Dieser Absatz hat keinen Einzug, der verkleinert werden könnte.",
+      "mixedFontSize": "Die Auswahl hat mehr als einen Schriftgrad.",
       "nothingToUndo": "Es gibt nichts rückgängig zu machen.",
       "nothingToRedo": "Es gibt nichts zu wiederholen.",
       "imageRequired": "Wählen Sie zuerst ein Bild aus.",

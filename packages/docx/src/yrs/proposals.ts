@@ -14,6 +14,7 @@ import type {
   DocxEditResult,
   DocxEditStep,
   DocxEditSuggestion,
+  DocxSettleRevisionsOptions,
   DocxFindTextRequest,
   DocxFindTextResult,
   DocxReadParagraphsRequest,
@@ -132,10 +133,15 @@ export interface DocxProposalSession {
   listRevisions(): readonly { revisionId: string; kind: string }[];
   revisionStamps?(ids: readonly string[]): Record<string, readonly { author: string; date: string }[]>;
   /**
-   * Accepts and rejects revisions for good, outside undo history; unknown ids are skipped. Returns
-   * the refusal, with the document unchanged, while it holds remote updates not integrated yet.
+   * Accepts and rejects revisions for good, atomically; outside undo history and skipping
+   * unknown ids unless `options` says otherwise. Returns the refusal, with the document
+   * unchanged, while it holds remote updates not integrated yet.
    */
-  settleRevisions(accept: readonly string[], reject: readonly string[]): DocxEditFailure | undefined;
+  settleRevisions(
+    accept: readonly string[],
+    reject: readonly string[],
+    options?: DocxSettleRevisionsOptions
+  ): DocxEditFailure | undefined;
   /** Runs `read` with story projections shared across its reads; omitted, reads run unshared. */
   sharedReads?<R>(read: () => R): R;
 }

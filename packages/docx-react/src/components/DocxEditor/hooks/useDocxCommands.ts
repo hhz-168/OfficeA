@@ -12,10 +12,7 @@ import type { ColorValue, Document, Theme } from '@betteroffice/docx/types/docum
 import { resolveParagraphStyleOptions } from '@betteroffice/docx/utils/stylePreview';
 import {
   sameYrsSelection,
-  type YrsChangeTarget,
-  type YrsRevisionInfo,
   type YrsSession,
-  type YrsStoryRange,
 } from '@betteroffice/docx/yrs';
 import {
   createDocxCommandController,
@@ -40,6 +37,7 @@ import type {
   DocxCommandResult,
   DocxTableAction,
 } from '../../../commands/types';
+import { nextFontSize } from '../../../commands/fontSize';
 import type { useFindReplace } from '../../dialogs/FindReplaceDialog';
 import type { useHyperlinkDialog } from '../../dialogs/HyperlinkDialog';
 import { openReportIssue } from '../../reportIssue';
@@ -313,77 +311,6 @@ function revisionIndex(session: YrsSession, version: string): RevisionIndex {
   return { session, version, ids, navigation, spans };
 }
 
-function listedReviewStamp(stamp: unknown, ids: ReadonlySet<string>): boolean {
-  if (!stamp || typeof stamp !== 'object' || Array.isArray(stamp)) return false;
-  const value = stamp as Record<string, unknown>;
-  const identity = 'info' in value ? value.info : value;
-  if (!identity || typeof identity !== 'object' || Array.isArray(identity)) return false;
-  const fields = identity as Record<string, unknown>;
-  const id = 'id' in fields ? fields.id : fields.revisionId;
-  if (typeof id === 'string') return ids.has(id);
-  return typeof id === 'number' && Number.isSafeInteger(id) && !Object.is(id, -0) && ids.has(String(id));
-}
-
-function listedReviewPropertyChanges(changes: unknown, ids: ReadonlySet<string>): boolean {
-  return Array.isArray(changes) && changes.every((stamp) => listedReviewStamp(stamp, ids));
-}
-
-function fullReviewRange(
-  session: YrsSession,
-  story: string,
-  revisions: readonly YrsRevisionInfo[]
-): YrsStoryRange | null {
-  // Structural deletions can move paragraph boundaries or discard cell stories between accepts.
-  if (revisions.some(({ kind }) => kind === 'pPrDel' || kind === 'trDel' || kind === 'tableDel')) {
-    return null;
-  }
-  const ids = new Set(revisions.map(({ revisionId }) => revisionId));
-  const segments = session.storySegments(story);
-  const last = segments.at(-1);
-  if (last?.kind !== 'pilcrow') return null;
-
-  let first: string | undefined;
-  let offset = 0;
-  for (const segment of segments) {
-    const { attributes } = segment;
-    if (
-      ('ins' in attributes && !listedReviewStamp(attributes.ins, ids)) ||
-      ('del' in attributes && !listedReviewStamp(attributes.del, ids)) ||
-      ('rPrChange' in attributes && !listedReviewPropertyChanges(attributes.rPrChange, ids))
-    ) return null;
-
-    if (segment.kind === 'pilcrow') {
-      const { paraId, properties } = segment;
-      if (
-        !paraId || 'del' in attributes || 'pPrDel' in properties ||
-        ('pPrIns' in properties && !listedReviewStamp(properties.pPrIns, ids)) ||
-        ('pPrChange' in properties && !listedReviewPropertyChanges(properties.pPrChange, ids))
-      ) return null;
-
-      if (segment === last) {
-        // The range ends before the final paragraph mark.
-        if ('ins' in attributes || 'pPrIns' in properties || 'pPrChange' in properties) return null;
-        break;
-      }
-      if (paraId === last.paraId) return null;
-      first ??= paraId;
-      offset = 0;
-    } else if (segment.kind === 'text') {
-      offset += segment.text.length;
-    } else {
-      // Table and inline control payloads can carry nested revisions.
-      if (segment.embedKind === 'table' || segment.embedKind === 'sdt') return null;
-      offset += 1;
-    }
-  }
-  if (first === undefined && offset === 0) return null;
-  return {
-    story,
-    start: { paraId: first ?? last.paraId, offset: 0 },
-    end: { paraId: last.paraId, offset },
-  };
-}
-
 function selectionEnvironment(
   toolbar: YrsToolbarSelection,
   inputs: DocxCommandInputs
@@ -649,6 +576,14 @@ export function useDocxCommandBinding(inputs: DocxCommandInputs, showTableGridli
           return format({ type: 'fontFamily', value: (args as DocxCommandArgs['fontFamily']).family });
         case 'fontSize':
           return format({ type: 'fontSize', value: (args as DocxCommandArgs['fontSize']).points });
+        case 'increaseFontSize':
+        case 'decreaseFontSize': {
+          const size =
+            env.selection && env.selection !== 'unsupported' ? env.selection.fontSize : null;
+          if (size == null) return executed(false);
+          const points = nextFontSize(size, id === 'increaseFontSize' ? 'increase' : 'decrease');
+          return points === size ? executed(false) : format({ type: 'fontSize', value: points });
+        }
         case 'textColor': {
           const { color } = args as DocxCommandArgs['textColor'];
           return format({
@@ -1063,72 +998,27 @@ export function useDocxCommandBinding(inputs: DocxCommandInputs, showTableGridli
           ) return;
 
           const sidebarIds = new Map<number, string>();
-          const stories = new Map<string, YrsRevisionInfo[]>();
           for (const revision of session.listRevisions()) {
             const sidebarId = yrsIdToNumericId(revision.revisionId);
             if (!sidebarIds.has(sidebarId)) sidebarIds.set(sidebarId, revision.revisionId);
-            const story = revision.range.story;
-            const listed = stories.get(story) ?? [];
-            listed.push(revision);
-            stories.set(story, listed);
           }
-          const requested = new Set<string>();
-          for (const sidebarId of revisionIds) {
-            const revisionId = sidebarIds.get(sidebarId);
-            if (revisionId !== undefined) requested.add(revisionId);
+          const unresolved = [...new Set(revisionIds)].filter((id) => !sidebarIds.has(id));
+          if (unresolved.length > 0) {
+            throw new Error(
+              `review${decision === 'accept' ? 'Accept' : 'Reject'} could not resolve revisions ${unresolved.join(', ')}`
+            );
           }
-          if (requested.size === 0) return;
-
+          const requested = [...new Set(revisionIds.map((id) => sidebarIds.get(id)!))];
           let changed = false;
-          const accept = (target: YrsChangeTarget) => {
-            try {
-              const receipt = decision === 'accept' ? session.acceptChange(target) : session.rejectChange(target);
-              if (receipt.revisionIds.length === 0) return false;
-              changed = true;
-              return true;
-            } catch (error) {
-              const message = error instanceof Error ? error.message : error;
-              if (
-                'revisionId' in target && typeof message === 'string' &&
-                /^tracked change ".*" was not found$/.test(message)
-              ) return false;
-              console.error(`[docx commands] review${decision === 'accept' ? 'Accept' : 'Reject'} failed`, error);
-              return false;
-            }
-          };
-          const byId = new Set<string>();
-          const undoMode = session.undoCaptureMode();
-          const grouped = undoMode !== 'manual';
-          session.beginUndoCapture();
-          if (grouped) {
-            session.addUndoBoundary();
-            session.setUndoCaptureMode('manual');
-          }
           try {
-            for (const [story, listed] of stories) {
-              try {
-                if (!session.hasStory(story)) continue;
-                if (listed.every(({ revisionId }) => requested.has(revisionId))) {
-                  const range = fullReviewRange(session, story, listed);
-                  if (range && accept(range)) continue;
-                }
-              } catch (error) {
-                console.error(`[docx commands] review${decision === 'accept' ? 'Accept' : 'Reject'} failed`, error);
-              }
-              for (const { revisionId } of listed) byId.add(revisionId);
-            }
-            for (const revisionId of requested) {
-              if (byId.has(revisionId)) accept({ revisionId });
-            }
+            const failure = session.settleRevisions(
+              decision === 'accept' ? requested : [],
+              decision === 'reject' ? requested : [],
+              { history: 'separate', strict: true }
+            );
+            if (failure) throw new Error(failure.message ?? failure.code);
+            changed = requested.length > 0;
           } finally {
-            if (grouped && latest.current.session === session) {
-              try {
-                session.setUndoCaptureMode(undoMode);
-                session.addUndoBoundary();
-              } catch (error) {
-                console.error(`[docx commands] review${decision === 'accept' ? 'Accept' : 'Reject'} failed`, error);
-              }
-            }
             const currentEditor = latest.current.pagedEditorRef.current;
             if (changed && currentEditor?.getYrsSession() === session) {
               try {

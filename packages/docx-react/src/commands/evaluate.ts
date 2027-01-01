@@ -4,6 +4,7 @@ import type { ParagraphAlignment } from '@betteroffice/docx/types/document';
 import type { YrsSelectionContext, YrsTriState } from '@betteroffice/docx/yrs';
 import type { TableContextInfo } from '../components/DocxEditor/types';
 import { EDITING_MODES, type EditorMode } from '../components/DocxEditor/internals/editing-modes';
+import { FONT_SIZES } from './fontSize';
 import type {
   CommandReason,
   DocxCommandArgs,
@@ -80,6 +81,7 @@ const REASON_KEYS: Record<DocxCommandFailureCode, TranslationKey> = {
   'unsupported-selection': 'commands.reasons.unsupportedSelection',
   'unsupported-story': 'commands.reasons.unsupportedStory',
   'cannot-outdent': 'commands.reasons.cannotOutdent',
+  'mixed-font-size': 'commands.reasons.mixedFontSize',
   'nothing-to-undo': 'commands.reasons.nothingToUndo',
   'nothing-to-redo': 'commands.reasons.nothingToRedo',
   'image-required': 'commands.reasons.imageRequired',
@@ -158,7 +160,6 @@ const IMAGE_WRAPS: ReadonlySet<string> = new Set<ImageLayoutTarget>([
 
 const IMAGE_TRANSFORMS: ReadonlySet<string> = new Set(['rotateCW', 'rotateCCW', 'flipH', 'flipV']);
 
-const FONT_SIZES = [8, 9, 10, 11, 12, 14, 16, 18, 20, 24, 28, 36, 48, 72];
 const ZOOM_LEVELS = [0.5, 0.75, 0.9, 1, 1.25, 1.5, 2];
 /** Accepted zoom range: 10% to 500%. */
 export const MIN_ZOOM = 0.1;
@@ -206,6 +207,9 @@ const SUPPORTED_TABLE_OBJECT_ACTIONS: ReadonlySet<string> = new Set([
   'openTableProperties',
   'applyTableStyle',
   'cellVerticalAlign',
+  'cellMargins',
+  'cellTextDirection',
+  'rowHeight',
   'toggleHeaderRow',
   'distributeColumns',
   'autoFitContents',
@@ -405,23 +409,99 @@ function validTableAction(value: unknown): boolean {
         hex(value.color)
       );
     case 'tableProperties':
-      return isRecord(value.props);
+      return (
+        isRecord(value.props) &&
+        Object.entries(value.props).every(([key, entry]) => {
+          switch (key) {
+            case 'width':
+              return entry === null || (finite(entry) && entry >= 0);
+            case 'widthType':
+              return entry === null || ['auto', 'dxa', 'pct', 'nil'].includes(String(entry));
+            case 'justification':
+              return entry === null || ['left', 'center', 'right'].includes(String(entry));
+            case 'tableLayout':
+              return entry === null || ['fixed', 'autofit'].includes(String(entry));
+            default:
+              return false;
+          }
+        })
+      );
     case 'applyTableStyle':
       return nonEmpty(value.styleId);
     case 'cellVerticalAlign':
       return ['top', 'center', 'bottom'].includes(String(value.align));
+    case 'cellMargins':
+      return (
+        isRecord(value.margins) &&
+        Object.entries(value.margins).every(
+          ([side, entry]) =>
+            ['top', 'bottom', 'left', 'right'].includes(side) &&
+            finite(entry) &&
+            entry >= 0 &&
+            entry <= 31680
+        )
+      );
+    case 'cellTextDirection':
+      return value.direction === null || ['lrTb', 'tbRl', 'btLr'].includes(String(value.direction));
+    case 'rowHeight':
+      return (
+        (value.height === null || (finite(value.height) && value.height > 0)) &&
+        (value.rule === undefined || ['auto', 'atLeast', 'exact'].includes(String(value.rule)))
+      );
     case 'toggleHeaderRow':
     case 'distributeColumns':
     case 'autoFitContents':
     case 'toggleNoWrap':
+    case 'openTableProperties':
       return true;
     default:
-      return true;
+      return false;
   }
 }
 
 function tableActionKey(action: DocxTableAction): string {
   return typeof action === 'string' ? action : action.type;
+}
+
+/** Whether a table action's checked state is on for the focused cell and row. */
+function tableActionActive(
+  table: TableContextInfo | null,
+  action: DocxTableAction
+): boolean | undefined {
+  if (!table?.isInTable || typeof action === 'string') return undefined;
+  switch (action.type) {
+    case 'cellVerticalAlign':
+      return (table.verticalAlign ?? 'top') === action.align;
+    case 'toggleNoWrap':
+      return table.noWrap === true;
+    case 'toggleHeaderRow':
+      return table.isHeaderRow === true;
+    case 'autoFitContents':
+      return table.tableLayout === 'autofit';
+    case 'cellMargins': {
+      const current = table.cellMargins;
+      return Object.entries(action.margins).every(
+        ([side, entry]) => current?.[side as keyof typeof current] === entry
+      );
+    }
+    case 'cellTextDirection':
+      return (table.textDirection ?? 'lrTb') === (action.direction ?? 'lrTb');
+    case 'rowHeight':
+      return action.height === null || action.rule === 'auto'
+        ? table.rowHeight === undefined
+        : table.rowHeight === action.height &&
+            (action.rule === undefined || table.rowHeightRule === action.rule);
+    case 'tableProperties':
+      if (action.props.justification !== undefined) {
+        return (table.table?.attrs?.justification ?? 'left') === action.props.justification;
+      }
+      if (action.props.tableLayout !== undefined) {
+        return (table.tableLayout ?? null) === action.props.tableLayout;
+      }
+      return undefined;
+    default:
+      return undefined;
+  }
 }
 
 function evaluateTableAction(env: DocxCommandEnvironment, action: DocxTableAction | undefined): Gate {
@@ -549,6 +629,11 @@ function evaluate<K extends DocxCommandId>(
         value: current?.fontSize ?? null,
         options: FONT_SIZES.map((points) => ({ args: { points }, label: String(points) })),
       });
+    case 'increaseFontSize':
+    case 'decreaseFontSize':
+      return {
+        gate: textGate(env) ?? (current?.fontSize == null ? 'mixed-font-size' : null),
+      };
     case 'textColor':
       return result<'textColor'>({ gate: textGate(env), value: context?.color ?? null });
     case 'highlightColor':
@@ -614,6 +699,7 @@ function evaluate<K extends DocxCommandId>(
     case 'insertImage':
       return { gate: bodyGate(env) };
     case 'insertTable':
+      return { gate: bodyGate(env) };
     case 'insertPageBreak':
     case 'insertSectionBreakNextPage':
     case 'insertSectionBreakContinuous':
@@ -647,8 +733,10 @@ function evaluate<K extends DocxCommandId>(
     case 'tableAction': {
       const table = env.table;
       const border = table?.cellBorderColor?.rgb;
+      const action = args as DocxTableAction | undefined;
       return result<'tableAction'>({
-        gate: evaluateTableAction(env, args as DocxTableAction | undefined),
+        gate: evaluateTableAction(env, action),
+        active: action === undefined ? undefined : tableActionActive(table, action),
         value:
           args === undefined
             ? table?.isInTable
@@ -656,6 +744,14 @@ function evaluate<K extends DocxCommandId>(
                   borderColor: typeof border === 'string' ? border.replace(/^#/, '') : null,
                   fillColor: table.cellBackgroundColor ?? null,
                   justification: table.table?.attrs?.justification ?? null,
+                  verticalAlign: table.verticalAlign ?? null,
+                  noWrap: table.noWrap === true,
+                  isHeaderRow: table.isHeaderRow === true,
+                  tableLayout: table.tableLayout ?? null,
+                  textDirection: table.textDirection ?? null,
+                  cellMargins: table.cellMargins ?? null,
+                  rowHeight: table.rowHeight ?? null,
+                  rowHeightRule: table.rowHeightRule ?? null,
                 }
               : null
             : undefined,

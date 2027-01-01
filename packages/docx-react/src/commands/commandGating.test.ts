@@ -65,11 +65,6 @@ const TABLE_ACTIONS: readonly DocxTableAction[] = [
   { type: 'autoFitContents' },
 ];
 
-const UNSUPPORTED_TABLE_ACTIONS = new Set([
-  'cellMargins',
-  'cellTextDirection',
-  'rowHeight',
-]);
 
 const SUGGESTING_TABLE_ACTIONS = new Set([
   'addRowAbove',
@@ -95,6 +90,27 @@ describe('command gate', () => {
     const toc = evaluateDocxCommand('insertTOC', undefined, env);
     expect(toc.enabled ? null : toc.disabledReason.message).toBe(
       'commands.reasons.tableOfContentsUnsupported'
+    );
+  });
+
+  test('font size steps need one known size and stay available while suggesting', () => {
+    const env = testEnvironment();
+    expect(codeOf('increaseFontSize', env)).toBeNull();
+    expect(codeOf('decreaseFontSize', env)).toBeNull();
+    expect(codeOf('increaseFontSize', testEnvironment({ mode: 'suggesting' }))).toBeNull();
+    const mixed = testEnvironment({
+      selection: { context: PLAIN_CONTEXT, fontFamily: 'Arial', fontSize: null },
+    });
+    expect(codeOf('increaseFontSize', mixed)).toBe('mixed-font-size');
+    expect(codeOf('decreaseFontSize', mixed)).toBe('mixed-font-size');
+    expect(codeOf('fontSize', mixed)).toBeNull();
+    const state = evaluateDocxCommand('increaseFontSize', undefined, mixed);
+    expect(state.enabled ? null : state.disabledReason.message).toBe(
+      'commands.reasons.mixedFontSize'
+    );
+    expect(codeOf('increaseFontSize', testEnvironment({ readOnly: true }))).toBe('read-only');
+    expect(codeOf('increaseFontSize', testEnvironment({ selection: null }))).toBe(
+      'selection-required'
     );
   });
 
@@ -130,13 +146,13 @@ describe('command gate', () => {
       'bulletList',
       'insertLink',
       'insertImage',
+      'insertTable',
       'undo',
       'reviewAccept',
     ] as const) {
       expect([id, codeOf(id, env)]).toEqual([id, null]);
     }
     for (const id of [
-      'insertTable',
       'insertPageBreak',
       'insertSectionBreakNextPage',
       'insertSectionBreakContinuous',
@@ -164,7 +180,6 @@ describe('command gate', () => {
         let expected: DocxCommandDisabledCode | null = null;
         if (mode === 'viewing' && !SELECTION_TABLE_ACTIONS.has(key)) expected = 'viewing-mode';
         else if (mode === 'read-only' && !SELECTION_TABLE_ACTIONS.has(key)) expected = 'read-only';
-        else if (UNSUPPORTED_TABLE_ACTIONS.has(key)) expected = 'unsupported-command';
         else if (mode === 'suggesting' && !SUGGESTING_TABLE_ACTIONS.has(key)) {
           expected = 'suggesting-unsupported';
         }
@@ -213,6 +228,95 @@ describe('command gate', () => {
       'table-required'
     );
     expect(codeOf('tableAction', testEnvironment({ bodyStory: false }))).toBe('unsupported-story');
+  });
+
+  test('table value and checked states follow the focused cell and row', () => {
+    const env = testEnvironment({
+      table: {
+        isInTable: true,
+        rowCount: 2,
+        columnCount: 2,
+        hasMultiCellSelection: false,
+        canSplitCell: true,
+        table: { attrs: { justification: 'center' } },
+        verticalAlign: 'center',
+        noWrap: true,
+        isHeaderRow: true,
+        tableLayout: 'fixed',
+        textDirection: 'tbRl',
+        cellMargins: { top: 54, bottom: 54, left: 108, right: 108 },
+        rowHeight: 720,
+        rowHeightRule: 'atLeast',
+      },
+    });
+    expect(evaluateDocxCommand('tableAction', undefined, env).value).toEqual({
+      borderColor: null,
+      fillColor: null,
+      justification: 'center',
+      verticalAlign: 'center',
+      noWrap: true,
+      isHeaderRow: true,
+      tableLayout: 'fixed',
+      textDirection: 'tbRl',
+      cellMargins: { top: 54, bottom: 54, left: 108, right: 108 },
+      rowHeight: 720,
+      rowHeightRule: 'atLeast',
+    });
+    const active = (action: DocxTableAction) =>
+      evaluateDocxCommand('tableAction', action, env).active;
+    expect(active({ type: 'cellVerticalAlign', align: 'center' })).toBe(true);
+    expect(active({ type: 'cellVerticalAlign', align: 'top' })).toBe(false);
+    expect(active({ type: 'toggleNoWrap' })).toBe(true);
+    expect(active({ type: 'toggleHeaderRow' })).toBe(true);
+    expect(active({ type: 'autoFitContents' })).toBe(false);
+    expect(active({ type: 'cellMargins', margins: { left: 108 } })).toBe(true);
+    expect(active({ type: 'cellMargins', margins: { left: 54 } })).toBe(false);
+    expect(active({ type: 'cellTextDirection', direction: 'tbRl' })).toBe(true);
+    expect(active({ type: 'cellTextDirection', direction: null })).toBe(false);
+    expect(active({ type: 'rowHeight', height: 720, rule: 'atLeast' })).toBe(true);
+    expect(active({ type: 'rowHeight', height: null, rule: 'auto' })).toBe(false);
+    expect(active({ type: 'tableProperties', props: { tableLayout: 'fixed' } })).toBe(true);
+    expect(active({ type: 'tableProperties', props: { justification: 'center' } })).toBe(true);
+    const plain = testEnvironment({
+      table: { isInTable: true, rowCount: 1, columnCount: 1, canSplitCell: true },
+    });
+    const plainActive = (action: DocxTableAction) =>
+      evaluateDocxCommand('tableAction', action, plain).active;
+    expect(plainActive({ type: 'cellVerticalAlign', align: 'top' })).toBe(true);
+    expect(plainActive({ type: 'cellTextDirection', direction: 'lrTb' })).toBe(true);
+    expect(plainActive({ type: 'rowHeight', height: null })).toBe(true);
+    expect(plainActive({ type: 'toggleNoWrap' })).toBe(false);
+  });
+
+  test('new table actions validate their arguments', () => {
+    const env = testEnvironment();
+    for (const action of [
+      { type: 'cellMargins', margins: { top: -1 } },
+      { type: 'cellMargins', margins: { start: 54 } },
+      { type: 'cellMargins', margins: { top: '54' } },
+      { type: 'cellTextDirection', direction: 'sideways' },
+      { type: 'rowHeight', height: 0 },
+      { type: 'rowHeight', height: -720 },
+      { type: 'rowHeight', height: 720, rule: 'sometimes' },
+      { type: 'tableProperties', props: { tableLayout: 'wide' } },
+      { type: 'tableProperties', props: { unknown: 1 } },
+      { type: 'unknownAction' },
+    ]) {
+      expect([action, codeOf('tableAction', env, action as never)]).toEqual([
+        action,
+        'invalid-arguments',
+      ]);
+    }
+    for (const action of [
+      { type: 'cellMargins', margins: { top: 0, left: 216 } },
+      { type: 'cellMargins', margins: {} },
+      { type: 'cellTextDirection', direction: null },
+      { type: 'rowHeight', height: null, rule: 'auto' },
+      { type: 'rowHeight', height: 720 },
+      { type: 'tableProperties', props: { tableLayout: null } },
+    ] as const) {
+      expect(codeOf('tableAction', env, action)).toBeNull();
+    }
   });
 
   test('document, selection and story gates come first', () => {

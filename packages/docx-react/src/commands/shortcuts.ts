@@ -28,22 +28,29 @@ import type {
 } from './types';
 
 /**
- * Ids of the alignment shortcuts, one per value, so each chord moves on its own.
+ * Ids of the parameterized shortcuts, one per value, so each chord moves on its own.
  * @experimental
  */
 export type DocxShortcutVariantId =
   | 'alignment.left'
   | 'alignment.center'
   | 'alignment.right'
-  | 'alignment.justify';
+  | 'alignment.justify'
+  | 'paragraphStyle.heading1'
+  | 'paragraphStyle.heading2'
+  | 'paragraphStyle.heading3'
+  | 'paragraphStyle.normal'
+  | 'lineSpacing.single'
+  | 'lineSpacing.oneAndHalf'
+  | 'lineSpacing.double';
 
 type DocxNullArgsCommandId = {
   [K in DocxCommandId]: null extends DocxCommandArgs[K] ? K : never;
 }[DocxCommandId];
 
 /**
- * Every id a host can bind: commands that run without arguments, alignment variants and plugin
- * commands.
+ * Every id a host can bind: commands that run without arguments, parameterized variants and
+ * plugin commands.
  * @experimental
  */
 export type DocxShortcutId = DocxNullArgsCommandId | DocxShortcutVariantId | DocxPluginCommandId;
@@ -57,13 +64,29 @@ export type DocxShortcutId = DocxNullArgsCommandId | DocxShortcutVariantId | Doc
  */
 export type DocxShortcuts = Readonly<Partial<Record<DocxShortcutId, ShortcutBinding>>>;
 
-const VARIANT_VALUES: Readonly<Record<DocxShortcutVariantId, string>> = {
-  'alignment.left': 'left',
-  'alignment.center': 'center',
-  'alignment.right': 'right',
-  'alignment.justify': 'both',
+interface VariantTarget {
+  command: DocxCommandId;
+  args: unknown;
+}
+
+const VARIANT_VALUES: Readonly<Record<DocxShortcutVariantId, VariantTarget>> = {
+  'alignment.left': { command: 'alignment', args: { value: 'left' } },
+  'alignment.center': { command: 'alignment', args: { value: 'center' } },
+  'alignment.right': { command: 'alignment', args: { value: 'right' } },
+  'alignment.justify': { command: 'alignment', args: { value: 'both' } },
+  'paragraphStyle.heading1': { command: 'paragraphStyle', args: { styleId: 'Heading1' } },
+  'paragraphStyle.heading2': { command: 'paragraphStyle', args: { styleId: 'Heading2' } },
+  'paragraphStyle.heading3': { command: 'paragraphStyle', args: { styleId: 'Heading3' } },
+  'paragraphStyle.normal': { command: 'paragraphStyle', args: { styleId: 'Normal' } },
+  'lineSpacing.single': { command: 'lineSpacing', args: { value: 240 } },
+  'lineSpacing.oneAndHalf': { command: 'lineSpacing', args: { value: 360 } },
+  'lineSpacing.double': { command: 'lineSpacing', args: { value: 480 } },
 };
 const VARIANT_IDS = Object.keys(VARIANT_VALUES) as DocxShortcutVariantId[];
+
+function variantIdsOf(command: DocxCommandId): DocxShortcutVariantId[] {
+  return VARIANT_IDS.filter((id) => VARIANT_VALUES[id].command === command);
+}
 
 /** Keys the text input moves or edits with, whatever the modifiers. */
 const INPUT_KEYS: ReadonlySet<string> = new Set([
@@ -91,13 +114,14 @@ function shortcutDefaults(mac: boolean): ShortcutDefault[] {
       shortcutMatchesPlatform(shortcut, mac)
     );
     if (shortcuts.length === 0) return [];
-    if (descriptor.id !== 'alignment') {
+    const variants = variantIdsOf(descriptor.id);
+    if (variants.length === 0) {
       return [{ id: descriptor.id, chords: shortcuts.map(({ chord }) => chord) }];
     }
-    return VARIANT_IDS.map((id) => ({
+    return variants.map((id) => ({
       id,
       chords: shortcuts
-        .filter(({ args }) => (args as { value: string }).value === VARIANT_VALUES[id])
+        .filter(({ args }) => JSON.stringify(args) === JSON.stringify(VARIANT_VALUES[id].args))
         .map(({ chord }) => chord),
     }));
   });
@@ -126,7 +150,7 @@ export function resolveDocxShortcuts(
 /** The command and arguments a shortcut id runs. */
 export function shortcutTarget(id: string): { id: DocxCommandId; args: unknown } {
   return isVariantId(id)
-    ? { id: 'alignment', args: { value: VARIANT_VALUES[id] } }
+    ? { id: VARIANT_VALUES[id].command, args: VARIANT_VALUES[id].args }
     : { id: id as DocxCommandId, args: null };
 }
 
@@ -135,7 +159,8 @@ export function effectiveCommandShortcuts(
   resolved: ResolvedShortcuts,
   id: DocxCommandId
 ): readonly DocxCommandShortcut[] {
-  const ids = id === 'alignment' ? VARIANT_IDS : [id];
+  const variants = variantIdsOf(id);
+  const ids: readonly string[] = variants.length > 0 ? variants : [id];
   return ids.flatMap((shortcutId) =>
     (resolved.chords.get(shortcutId) ?? []).map((chord) => ({
       chord,

@@ -12,11 +12,15 @@ export const reviewCommandKeys = {
   propose: ['proposals', 'expectVersion', 'expectPreviewVersion', 'hostProposal'],
   setProposalStates: ['changes', 'expectVersion', 'expectPreviewVersion', 'hostProposal'],
   withdrawProposals: ['ids', 'expectVersion', 'expectPreviewVersion', 'keepRevisions', 'hostProposal'],
+  resolveRevisions: ['decision', 'revisionIds', 'proposalIds', 'expectVersion', 'expectPreviewVersion', 'hostProposal'],
 };
 
 export type ReviewCommand = Extract<DocxCommandIntent, { kind: keyof typeof reviewCommandKeys }>;
 
 export function grantedHostProposal(command: ReviewCommand): boolean {
+  if (command.kind === 'resolveRevisions') {
+    return command.payload.hostProposal === true && command.payload.revisionIds.length === 0;
+  }
   return (command.kind === 'propose' || command.kind === 'setProposalStates' || command.kind === 'withdrawProposals') &&
     command.payload.hostProposal === true;
 }
@@ -45,6 +49,22 @@ export function preflightReviewCommand(engine: DocxWorkerCommandEngine, state: D
     !engine.listComments().some(comment => comment.id === command.payload.parentId)) return 'unknown-comment';
   if ('revisionId' in payload && state.proposals?.snapshot().proposals.some(proposal => proposal.revisionIds.includes(payload.revisionId))) return 'tracked-revision-conflict';
   if ('revisionId' in payload && !engine.geometryReader.listRevisions().some(revision => revision.revisionId === payload.revisionId)) return 'unknown-revision';
+  if (command.kind === 'resolveRevisions') {
+    const { revisionIds, proposalIds = [], expectPreviewVersion } = command.payload;
+    if (revisionIds.length === 0 && proposalIds.length === 0) return 'invalid-payload';
+    if (new Set(revisionIds).size !== revisionIds.length || new Set(proposalIds).size !== proposalIds.length) return 'invalid-payload';
+    const owned = new Set(state.proposals?.snapshot().proposals.flatMap(proposal => proposal.revisionIds));
+    if (revisionIds.some(id => owned.has(id))) return 'tracked-revision-conflict';
+    const pending = new Set(engine.geometryReader.listRevisions().map(revision => revision.revisionId));
+    if (revisionIds.some(id => !pending.has(id))) return 'unknown-revision';
+    if (proposalIds.length > 0) {
+      if (!state.proposals) return 'review-unavailable';
+      const snapshot = state.proposals.snapshot();
+      if (expectPreviewVersion !== snapshot.previewVersion) return 'stale-preview';
+      const known = new Set(snapshot.proposals.map(proposal => proposal.id));
+      if (proposalIds.some(id => !known.has(id))) return 'unknown-proposal';
+    }
+  }
   return null;
 }
 
@@ -60,6 +80,31 @@ export function applyReviewCommand(engine: DocxWorkerCommandEngine, state: DocxW
       : state.proposals.withdraw(request as DocxProposalWithdrawRequest);
     if (!result.ok) return { status: 'refused', reason: result.failure.code };
     return { status: JSON.stringify(before) === JSON.stringify(result.snapshot) ? 'noop' : 'applied' };
+  }
+  if (command.kind === 'resolveRevisions') {
+    const { decision, revisionIds, proposalIds = [], expectPreviewVersion } = command.payload;
+    if (revisionIds.length > 0) {
+      engine.beginUndoCapture();
+      const failure = engine.proposalEngine.settleRevisions(
+        decision === 'accepted' ? revisionIds : [],
+        decision === 'rejected' ? revisionIds : [],
+        { history: 'separate', strict: true }
+      );
+      if (failure) return { status: 'refused', reason: failure.code };
+    }
+    if (proposalIds.length > 0) {
+      if (!state.proposals) return { status: 'refused', reason: 'review-unavailable' };
+      const result = state.proposals.setStates({
+        expectVersion: engine.proposalEngine.version(),
+        expectPreviewVersion: expectPreviewVersion!,
+        changes: proposalIds.map(id => ({ id, state: decision })),
+      });
+      if (!result.ok) return { status: 'refused', reason: result.failure.code };
+    }
+    engine.markProjectionStories(engine.geometryReader.storyIds());
+    const changed = engine.proposalEngine.version() !== version ||
+      JSON.stringify(before) !== JSON.stringify(state.proposals?.snapshot());
+    return { status: changed ? 'applied' : 'noop' };
   }
   engine.beginUndoCapture();
   engine.addUndoBoundary();

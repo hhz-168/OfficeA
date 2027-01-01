@@ -54,6 +54,27 @@ export interface DocxCommandTableContext {
     justification?: string;
     cellBorderColor?: ColorValue;
     cellBackgroundColor?: string;
+    /** Focused cell's `tcPr.verticalAlign`; absent when unset (Word defaults to top). */
+    verticalAlign?: 'top' | 'center' | 'bottom';
+    /** Focused cell's `tcPr.noWrap`. */
+    noWrap?: boolean;
+    /** Whether the focused row repeats as a header row (`trPr.isHeader`). */
+    isHeaderRow?: boolean;
+    /** The table's `tblPr.tableLayout`; absent when unset. */
+    tableLayout?: 'fixed' | 'autofit';
+    /** Focused cell's `tcPr.textDirection`; absent when unset or not a menu direction. */
+    textDirection?: 'lrTb' | 'tbRl' | 'btLr';
+    /** Focused cell's authored `tcPr.margins` in twips, side by side. */
+    cellMargins?: {
+        top?: number;
+        bottom?: number;
+        left?: number;
+        right?: number;
+    };
+    /** Focused row's authored height in twips; absent when automatic. */
+    rowHeight?: number;
+    /** Focused row's `trPr.heightRule`; absent when automatic. */
+    rowHeightRule?: 'auto' | 'atLeast' | 'exact';
 }
 export type DocxEffectiveFormatting = Pick<YrsSelectionContext, 'bold' | 'italic' | 'underline' | 'strike' | 'superscript' | 'subscript' | 'fontFamily' | 'color' | 'highlight' | 'styleId' | 'alignment'> & {
     fontSizePt: number | null;
@@ -449,7 +470,20 @@ export interface DocxCommandPayloads {
     setTableCellFormat: DocxSelectionIntent & {
         patch: {
             verticalAlign?: 'top' | 'center' | 'bottom' | null;
+            /** Partial cell margins in twips; merged into each cell's current margins. */
+            margins?: {
+                top?: number;
+                bottom?: number;
+                left?: number;
+                right?: number;
+            } | null;
+            textDirection?: 'lrTb' | 'tbRl' | 'btLr' | null;
         };
+    };
+    /** Sets the focused row's height in twips; `null` height or the `auto` rule clears it. */
+    setTableRowHeight: DocxSelectionIntent & {
+        height: number | null;
+        rule?: 'auto' | 'atLeast' | 'exact';
     };
     toggleTableCellNoWrap: DocxSelectionIntent;
     toggleTableHeaderRow: DocxSelectionIntent;
@@ -538,6 +572,20 @@ export interface DocxCommandPayloads {
     rejectRevision: {
         revisionId: string;
         expectVersion: string;
+    };
+    /**
+     * Resolves every listed revision and host proposal with one decision, atomically: the
+     * revisions settle as one undo step and the proposals take the decision as their state.
+     * Any unknown id refuses the whole command with nothing resolved.
+     */
+    resolveRevisions: {
+        decision: 'accepted' | 'rejected';
+        revisionIds: readonly string[];
+        proposalIds?: readonly string[];
+        expectVersion: string;
+        /** Required with `proposalIds`: the proposal preview version they were read at. */
+        expectPreviewVersion?: number;
+        hostProposal?: boolean;
     };
     propose: DocxProposalRequest & DocxHostProposalGrant;
     setProposalStates: DocxProposalStateRequest & DocxHostProposalGrant;

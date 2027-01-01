@@ -353,6 +353,11 @@
         "left": "왼쪽",
         "center": "가운데",
         "right": "오른쪽"
+      },
+      "layoutLabel": "레이아웃",
+      "layoutOptions": {
+        "autofit": "자동 맞춤",
+        "fixed": "고정"
       }
     },
     "footnoteProperties": {
@@ -478,7 +483,19 @@
         "keyboardShortcuts": "바로 가기 키",
         "keyboardShortcutsDescription": "이 도움말 대화 상자 표시",
         "insertLink": "링크 삽입",
-        "insertLinkDescription": "하이퍼링크 삽입 또는 편집"
+        "insertLinkDescription": "하이퍼링크 삽입 또는 편집",
+        "heading1Description": "제목 1 스타일 적용",
+        "heading2Description": "제목 2 스타일 적용",
+        "heading3Description": "제목 3 스타일 적용",
+        "normalStyleDescription": "기본 스타일 적용",
+        "lineSpacingOneHalf": "1.5줄 간격",
+        "lineSpacingDescription": "단락 줄 간격 설정",
+        "increaseFontSizeDescription": "글꼴 크기 늘리기",
+        "decreaseFontSizeDescription": "글꼴 크기 줄이기",
+        "bulletListDescription": "글머리 기호 목록 켜기/끄기",
+        "addCommentDescription": "선택 영역에 메모 추가",
+        "deleteWord": "단어 삭제",
+        "deleteWordDescription": "이전 또는 다음 단어 삭제"
       },
       "noResults": "“{query}”와 일치하는 바로 가기 키를 찾을 수 없습니다",
       "pressEscToClose": "닫으려면 {key} 키를 누르세요",
@@ -693,7 +710,17 @@
     "tableAlignment": "표 맞춤",
     "alignTableLeft": "표 왼쪽 맞춤",
     "alignTableCenter": "표 가운데 맞춤",
-    "alignTableRight": "표 오른쪽 맞춤"
+    "alignTableRight": "표 오른쪽 맞춤",
+    "cellMargins": "셀 여백(twip)",
+    "textDirection": "텍스트 방향",
+    "textDirectionHorizontal": "가로",
+    "textDirectionVerticalRl": "세로, 오른쪽에서 왼쪽",
+    "textDirectionVerticalLr": "세로, 왼쪽에서 오른쪽",
+    "rowHeight": "행 높이(twip)",
+    "rowHeightAuto": "자동",
+    "tableLayout": "표 레이아웃",
+    "layoutAutofit": "자동 맞춤",
+    "layoutFixed": "고정"
   },
   "imageTransform": {
     "tooltip": "변형",
@@ -865,6 +892,7 @@
       "unsupportedSelection": "이 선택 영역은 이 명령으로 변경할 수 없습니다.",
       "unsupportedStory": "머리글, 바닥글 또는 각주/미주를 편집하는 동안에는 사용할 수 없습니다.",
       "cannotOutdent": "이 단락에는 줄일 들여쓰기가 없습니다.",
+      "mixedFontSize": "선택 영역에 글꼴 크기가 여러 개 있습니다.",
       "nothingToUndo": "실행 취소할 내용이 없습니다.",
       "nothingToRedo": "다시 실행할 내용이 없습니다.",
       "imageRequired": "먼저 이미지를 선택하세요.",

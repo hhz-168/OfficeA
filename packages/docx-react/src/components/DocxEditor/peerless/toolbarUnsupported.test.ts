@@ -80,8 +80,12 @@ test('worker table formatting gates match hybrid', () => {
   for (const action of [{ type: 'cellMargins', margins: { top: 100 } },
     { type: 'cellTextDirection', direction: 'btLr' }, { type: 'rowHeight', height: 400 }] as const) {
     expect(controller.commands.store.getState('tableAction', action as never))
-      .toMatchObject({ enabled: false, disabledReason: { code: 'unsupported-command' } });
+      .toMatchObject({ enabled: true });
   }
+  expect(controller.commands.store.getState('tableAction')).toMatchObject({
+    value: { verticalAlign: null, noWrap: false, isHeaderRow: false, tableLayout: null,
+      textDirection: null, cellMargins: null, rowHeight: null, rowHeightRule: null },
+  });
 });
 
 test('worker image properties need a selected image', () => {

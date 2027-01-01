@@ -55,7 +55,7 @@ export type DocxTableAction =
       type: 'cellMargins';
       margins: { top?: number; bottom?: number; left?: number; right?: number };
     }
-  | { type: 'cellTextDirection'; direction: string | null }
+  | { type: 'cellTextDirection'; direction: 'lrTb' | 'tbRl' | 'btLr' | null }
   | { type: 'toggleNoWrap' }
   | { type: 'rowHeight'; height: number | null; rule?: 'auto' | 'atLeast' | 'exact' }
   | { type: 'toggleHeaderRow' }
@@ -67,6 +67,7 @@ export type DocxTableAction =
         width?: number | null;
         widthType?: string | null;
         justification?: 'left' | 'center' | 'right' | null;
+        tableLayout?: 'fixed' | 'autofit' | null;
       };
     }
   | { type: 'openTableProperties' }
@@ -99,6 +100,22 @@ export type DocxTableValue = {
   /** RGB hex without `#`. */
   fillColor: string | null;
   justification: string | null;
+  /** Focused cell's vertical alignment; `null` when unset (Word defaults to top). */
+  verticalAlign: 'top' | 'center' | 'bottom' | null;
+  /** Focused cell's no-wrap flag. */
+  noWrap: boolean;
+  /** Whether the focused row repeats as a header row. */
+  isHeaderRow: boolean;
+  /** The table's layout mode; `null` when unset. */
+  tableLayout: 'fixed' | 'autofit' | null;
+  /** Focused cell's text direction; `null` when unset or not a menu direction. */
+  textDirection: 'lrTb' | 'tbRl' | 'btLr' | null;
+  /** Focused cell's authored cell margins in twips; `null` when none are authored. */
+  cellMargins: { top?: number; bottom?: number; left?: number; right?: number } | null;
+  /** Focused row's authored height in twips; `null` when automatic. */
+  rowHeight: number | null;
+  /** Focused row's height rule; `null` when automatic. */
+  rowHeightRule: 'auto' | 'atLeast' | 'exact' | null;
 };
 
 /**
@@ -119,6 +136,8 @@ export interface DocxCommandArgs {
   fontFamily: { family: string };
   /** Size in points. */
   fontSize: { points: number };
+  increaseFontSize: null;
+  decreaseFontSize: null;
   textColor: { color: DocxTextColor };
   /** A Word highlight name or RGB hex; `'none'` removes the highlight. */
   highlightColor: { color: string };
@@ -207,6 +226,8 @@ export interface DocxCommandValues {
   fontFamily: string | null;
   /** Points; `null` when mixed or unknown. */
   fontSize: number | null;
+  increaseFontSize: null;
+  decreaseFontSize: null;
   /** RGB hex without `#`, or a theme color name. */
   textColor: string | null;
   highlightColor: string | null;
@@ -270,6 +291,7 @@ export type DocxCommandDisabledCode =
   | 'unsupported-selection'
   | 'unsupported-story'
   | 'cannot-outdent'
+  | 'mixed-font-size'
   | 'nothing-to-undo'
   | 'nothing-to-redo'
   | 'image-required'

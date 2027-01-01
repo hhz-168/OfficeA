@@ -353,6 +353,11 @@
         "left": "Слева",
         "center": "По центру",
         "right": "Справа"
+      },
+      "layoutLabel": "Макет",
+      "layoutOptions": {
+        "autofit": "Автоподбор",
+        "fixed": "Фиксированный"
       }
     },
     "footnoteProperties": {
@@ -478,7 +483,19 @@
         "keyboardShortcuts": "Сочетания клавиш",
         "keyboardShortcutsDescription": "Показать это диалоговое окно справки",
         "insertLink": "Вставить ссылку",
-        "insertLinkDescription": "Вставить или изменить гиперссылку"
+        "insertLinkDescription": "Вставить или изменить гиперссылку",
+        "heading1Description": "Применить стиль «Заголовок 1»",
+        "heading2Description": "Применить стиль «Заголовок 2»",
+        "heading3Description": "Применить стиль «Заголовок 3»",
+        "normalStyleDescription": "Применить стиль «Обычный»",
+        "lineSpacingOneHalf": "Полуторный интервал",
+        "lineSpacingDescription": "Задать межстрочный интервал абзаца",
+        "increaseFontSizeDescription": "Увеличить размер шрифта",
+        "decreaseFontSizeDescription": "Уменьшить размер шрифта",
+        "bulletListDescription": "Включить или отключить маркированный список",
+        "addCommentDescription": "Добавить примечание к выделению",
+        "deleteWord": "Удалить слово",
+        "deleteWordDescription": "Удалить предыдущее или следующее слово"
       },
       "noResults": "Сочетания по запросу «{query}» не найдены",
       "pressEscToClose": "Нажмите {key}, чтобы закрыть",
@@ -693,7 +710,17 @@
     "tableAlignment": "Выравнивание таблицы",
     "alignTableLeft": "Выровнять таблицу по левому краю",
     "alignTableCenter": "Выровнять таблицу по центру",
-    "alignTableRight": "Выровнять таблицу по правому краю"
+    "alignTableRight": "Выровнять таблицу по правому краю",
+    "cellMargins": "Поля ячейки (твипы)",
+    "textDirection": "Направление текста",
+    "textDirectionHorizontal": "Горизонтальное",
+    "textDirectionVerticalRl": "Вертикальное, справа налево",
+    "textDirectionVerticalLr": "Вертикальное, слева направо",
+    "rowHeight": "Высота строки (твипы)",
+    "rowHeightAuto": "Автоматическая",
+    "tableLayout": "Макет таблицы",
+    "layoutAutofit": "Автоподбор",
+    "layoutFixed": "Фиксированный"
   },
   "imageTransform": {
     "tooltip": "Преобразовать",
@@ -865,6 +892,7 @@
       "unsupportedSelection": "Это выделение нельзя изменить этой командой.",
       "unsupportedStory": "Недоступно при редактировании колонтитула или сноски.",
       "cannotOutdent": "У этого абзаца нет отступа, который можно уменьшить.",
+      "mixedFontSize": "В выделении несколько размеров шрифта.",
       "nothingToUndo": "Нечего отменять.",
       "nothingToRedo": "Нечего возвращать.",
       "imageRequired": "Сначала выберите рисунок.",

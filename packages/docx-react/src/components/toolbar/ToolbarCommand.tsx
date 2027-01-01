@@ -507,6 +507,24 @@ const TABLE_ALIGNMENTS: readonly { align: 'left' | 'center' | 'right'; labelKey:
   { align: 'right', labelKey: 'tableAdvanced.alignTableRight' },
 ];
 
+const CELL_MARGIN_PRESETS: readonly number[] = [0, 54, 108, 216];
+
+const TEXT_DIRECTIONS: readonly {
+  direction: 'lrTb' | 'tbRl' | 'btLr';
+  labelKey: TranslationKey;
+}[] = [
+  { direction: 'lrTb', labelKey: 'tableAdvanced.textDirectionHorizontal' },
+  { direction: 'tbRl', labelKey: 'tableAdvanced.textDirectionVerticalRl' },
+  { direction: 'btLr', labelKey: 'tableAdvanced.textDirectionVerticalLr' },
+];
+
+const ROW_HEIGHT_PRESETS: readonly number[] = [360, 720, 1080, 1440];
+
+const TABLE_LAYOUTS: readonly { layout: 'fixed' | 'autofit'; labelKey: TranslationKey }[] = [
+  { layout: 'autofit', labelKey: 'tableAdvanced.layoutAutofit' },
+  { layout: 'fixed', labelKey: 'tableAdvanced.layoutFixed' },
+];
+
 const TABLE_OPTIONS: readonly { action: DocxTableAction; labelKey: TranslationKey }[] = [
   { action: { type: 'toggleHeaderRow' }, labelKey: 'tableAdvanced.toggleHeaderRow' },
   { action: { type: 'distributeColumns' }, labelKey: 'tableAdvanced.distributeColumns' },
@@ -521,13 +539,19 @@ function tableSubmenu(store: DocxCommandStore, t: TFunction, tools: OverflowTool
   const description = reasonOf(state as DocxCommandState);
   const key = (action: DocxTableAction) =>
     `tableAction-${typeof action === 'string' ? action : JSON.stringify(action)}`;
-  const item = (action: DocxTableAction, label: string, checked?: boolean): OverflowMenuEntry => {
+  const item = (
+    action: DocxTableAction,
+    label: string,
+    radio = false
+  ): OverflowMenuEntry => {
     const itemState = store.getState('tableAction', action);
     return {
       kind: 'item',
       id: key(action),
       label,
-      ...(checked === undefined ? {} : { radio: true, checked }),
+      ...(itemState.active === undefined
+        ? {}
+        : { ...(radio ? { radio: true } : {}), checked: itemState.active === true }),
       disabled: !itemState.enabled,
       description: reasonOf(itemState as DocxCommandState),
       onSelect: () => run(store, 'tableAction', action),
@@ -601,8 +625,39 @@ function tableSubmenu(store: DocxCommandStore, t: TFunction, tools: OverflowTool
         'verticalAlignment',
         t('tableAdvanced.verticalAlignment'),
         VERTICAL_ALIGNMENTS.map((entry) =>
-          item({ type: 'cellVerticalAlign', align: entry.align }, t(entry.labelKey))
+          item({ type: 'cellVerticalAlign', align: entry.align }, t(entry.labelKey), true)
         )
+      ),
+      submenu(
+        'cellMargins',
+        t('tableAdvanced.cellMargins'),
+        CELL_MARGIN_PRESETS.map((preset) =>
+          item(
+            {
+              type: 'cellMargins',
+              margins: { top: preset, bottom: preset, left: preset, right: preset },
+            },
+            `${preset}`,
+            true
+          )
+        )
+      ),
+      submenu(
+        'textDirection',
+        t('tableAdvanced.textDirection'),
+        TEXT_DIRECTIONS.map((entry) =>
+          item({ type: 'cellTextDirection', direction: entry.direction }, t(entry.labelKey), true)
+        )
+      ),
+      submenu(
+        'rowHeight',
+        t('tableAdvanced.rowHeight'),
+        [
+          item({ type: 'rowHeight', height: null, rule: 'auto' }, t('tableAdvanced.rowHeightAuto'), true),
+          ...ROW_HEIGHT_PRESETS.map((preset) =>
+            item({ type: 'rowHeight', height: preset, rule: 'atLeast' }, `${preset}`, true)
+          ),
+        ]
       ),
       submenu(
         'tableAlignment',
@@ -611,7 +666,18 @@ function tableSubmenu(store: DocxCommandStore, t: TFunction, tools: OverflowTool
           item(
             { type: 'tableProperties', props: { justification: entry.align } },
             t(entry.labelKey),
-            (value?.justification ?? 'left') === entry.align
+            true
+          )
+        )
+      ),
+      submenu(
+        'tableLayout',
+        t('tableAdvanced.tableLayout'),
+        TABLE_LAYOUTS.map((entry) =>
+          item(
+            { type: 'tableProperties', props: { tableLayout: entry.layout } },
+            t(entry.labelKey),
+            true
           )
         )
       ),
@@ -1222,6 +1288,14 @@ function CommandTableControls() {
         tableContext={{
           isInTable: state.enabled,
           table: value?.justification ? { attrs: { justification: value.justification } } : undefined,
+          verticalAlign: value?.verticalAlign,
+          noWrap: value?.noWrap,
+          isHeaderRow: value?.isHeaderRow,
+          tableLayout: value?.tableLayout,
+          textDirection: value?.textDirection,
+          cellMargins: value?.cellMargins,
+          rowHeight: value?.rowHeight,
+          rowHeightRule: value?.rowHeightRule,
         }}
         actionState={(action) => {
           const itemState = store.getState('tableAction', action);

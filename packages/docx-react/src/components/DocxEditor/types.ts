@@ -59,4 +59,20 @@ export interface TableContextInfo {
   columnSpan?: number;
   cellBorderColor?: ColorValue;
   cellBackgroundColor?: string;
+  /** Focused cell's vertical alignment; absent when unset (Word defaults to top). */
+  verticalAlign?: 'top' | 'center' | 'bottom';
+  /** Focused cell's no-wrap flag. */
+  noWrap?: boolean;
+  /** Whether the focused row repeats as a header row. */
+  isHeaderRow?: boolean;
+  /** The table's layout mode; absent when unset. */
+  tableLayout?: 'fixed' | 'autofit';
+  /** Focused cell's text direction; absent when unset or not a menu direction. */
+  textDirection?: 'lrTb' | 'tbRl' | 'btLr';
+  /** Focused cell's authored cell margins in twips, side by side. */
+  cellMargins?: { top?: number; bottom?: number; left?: number; right?: number };
+  /** Focused row's authored height in twips; absent when automatic. */
+  rowHeight?: number;
+  /** Focused row's height rule; absent when automatic. */
+  rowHeightRule?: 'auto' | 'atLeast' | 'exact';
 }

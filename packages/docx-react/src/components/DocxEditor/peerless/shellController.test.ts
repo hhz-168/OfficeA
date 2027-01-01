@@ -371,6 +371,27 @@ test('worker text color preserves theme shades and automatic clearing', async ()
   ]);
 });
 
+test('worker font size steps format at the next preset and refuse a mixed size', async () => {
+  const { controller, format, viewStore, selection } = toolbarFixture();
+  const mixed = await controller.commands.store.execute('increaseFontSize', null);
+  expect(mixed).toMatchObject({ ok: false, failure: { code: 'mixed-font-size' } });
+  expect(format).not.toHaveBeenCalled();
+  const view = viewStore.getSnapshot();
+  viewStore.acceptWorkerState(view.identity, { ...view, epoch: 1, selection,
+    editState: { ...view.editState!, effectiveFormatting: { fontSizePt: 11 } as never } });
+  expect(await controller.commands.store.execute('increaseFontSize', null)).toMatchObject({ ok: true });
+  expect(format).toHaveBeenLastCalledWith(
+    { kind: 'formatRange', payload: { delta: { fontSize: 12 } } }, { fence: true }
+  );
+  const next = viewStore.getSnapshot();
+  viewStore.acceptWorkerState(next.identity, { ...next, epoch: 1, selection,
+    editState: { ...next.editState!, effectiveFormatting: { fontSizePt: 12 } as never } });
+  expect(await controller.commands.store.execute('decreaseFontSize', null)).toMatchObject({ ok: true });
+  expect(format).toHaveBeenLastCalledWith(
+    { kind: 'formatRange', payload: { delta: { fontSize: 11 } } }, { fence: true }
+  );
+});
+
 test('worker highlightColor formats and clears through formatRange', async () => {
   const { controller, format, parity } = toolbarFixture();
   parity('highlightColor');
@@ -830,7 +851,7 @@ test('table selection dispatches selectTableCells as fenced selection input', as
     'addRowAbove', 'addRowBelow', 'addColumnLeft', 'addColumnRight', 'deleteRow', 'deleteColumn', 'deleteTable',
     'mergeCells', 'splitCell', 'cellFillColor', 'borderAll', 'borderOutside', 'borderInside', 'borderNone',
     'borderTop', 'borderBottom', 'borderLeft', 'borderRight', 'borderColor', 'borderWidth', 'cellBorder', 'applyTableStyle',
-    'tableProperties', 'openTableProperties', 'cellVerticalAlign', 'toggleHeaderRow', 'distributeColumns',
+    'tableProperties', 'openTableProperties', 'cellVerticalAlign', 'cellMargins', 'cellTextDirection', 'rowHeight', 'toggleHeaderRow', 'distributeColumns',
     'autoFitContents', 'toggleNoWrap']));
   expect(await controller.commands.store.execute('tableAction', 'selectTable')).toMatchObject({ ok: true, status: 'noop' });
   expect(await controller.commands.store.execute('tableAction', 'selectRow')).toMatchObject({ ok: true });
@@ -863,7 +884,7 @@ test('table structure actions submit the worker table commands without a selecti
     'addRowAbove', 'addRowBelow', 'addColumnLeft', 'addColumnRight', 'deleteRow', 'deleteColumn', 'deleteTable',
     'mergeCells', 'splitCell', 'cellFillColor', 'borderAll', 'borderOutside', 'borderInside', 'borderNone',
     'borderTop', 'borderBottom', 'borderLeft', 'borderRight', 'borderColor', 'borderWidth', 'cellBorder', 'applyTableStyle',
-    'tableProperties', 'openTableProperties', 'cellVerticalAlign', 'toggleHeaderRow', 'distributeColumns',
+    'tableProperties', 'openTableProperties', 'cellVerticalAlign', 'cellMargins', 'cellTextDirection', 'rowHeight', 'toggleHeaderRow', 'distributeColumns',
     'autoFitContents', 'toggleNoWrap']));
   const cases: Array<[unknown, unknown]> = [
     ['addRowAbove', { kind: 'insertTableRow', payload: { side: 'above' } }],
@@ -939,19 +960,25 @@ test('table border actions submit hybrid presets and pen state', async () => {
     payload: { borders: { top: { style: 'single', size: 12, color: { rgb: 'FF0000' } } } } });
 });
 
-test('worker route refuses the hybrid-unsupported table actions', async () => {
+test('worker route dispatches cell margins, text direction and row height table actions', async () => {
   const { controller, submit } = tableFixture();
-  const actions = [
-    { type: 'cellMargins', margins: { top: 100 } },
-    { type: 'cellTextDirection', direction: 'btLr' },
-    { type: 'rowHeight', height: 400, rule: 'exact' },
+  const cases = [
+    [{ type: 'cellMargins', margins: { top: 100 } },
+      { kind: 'setTableCellFormat', payload: { patch: { margins: { top: 100 } } } }],
+    [{ type: 'cellTextDirection', direction: 'btLr' },
+      { kind: 'setTableCellFormat', payload: { patch: { textDirection: 'btLr' } } }],
+    [{ type: 'cellTextDirection', direction: null },
+      { kind: 'setTableCellFormat', payload: { patch: { textDirection: null } } }],
+    [{ type: 'rowHeight', height: 400, rule: 'exact' },
+      { kind: 'setTableRowHeight', payload: { height: 400, rule: 'exact' } }],
+    [{ type: 'rowHeight', height: null, rule: 'auto' },
+      { kind: 'setTableRowHeight', payload: { height: null, rule: 'auto' } }],
   ] as const;
-  for (const action of actions) {
-    expect(controller.commands.store.getState('tableAction', action as never))
-      .toMatchObject({ enabled: false, disabledReason: { code: 'unsupported-command' } });
-    expect(await controller.commands.store.execute('tableAction', action as never)).toMatchObject({ ok: false });
+  for (const [action, intent] of cases) {
+    expect(controller.commands.store.getState('tableAction', action as never)).toMatchObject({ enabled: true });
+    expect(await controller.commands.store.execute('tableAction', action as never)).toMatchObject({ ok: true });
+    expect((submit.mock.calls.at(-1) as unknown[])[0]).toEqual(intent);
   }
-  expect(submit).not.toHaveBeenCalled();
 });
 
 test('worker route dispatches cell format, header row, distribute and autofit table actions', async () => {

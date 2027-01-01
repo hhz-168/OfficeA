@@ -353,6 +353,11 @@
         "left": "يسار",
         "center": "توسيط",
         "right": "يمين"
+      },
+      "layoutLabel": "التخطيط",
+      "layoutOptions": {
+        "autofit": "احتواء تلقائي",
+        "fixed": "ثابت"
       }
     },
     "footnoteProperties": {
@@ -478,7 +483,19 @@
         "keyboardShortcuts": "اختصارات لوحة المفاتيح",
         "keyboardShortcutsDescription": "إظهار مربع حوار التعليمات هذا",
         "insertLink": "إدراج ارتباط",
-        "insertLinkDescription": "إدراج ارتباط تشعبي أو تحريره"
+        "insertLinkDescription": "إدراج ارتباط تشعبي أو تحريره",
+        "heading1Description": "تطبيق نمط العنوان 1",
+        "heading2Description": "تطبيق نمط العنوان 2",
+        "heading3Description": "تطبيق نمط العنوان 3",
+        "normalStyleDescription": "تطبيق النمط العادي",
+        "lineSpacingOneHalf": "تباعد أسطر 1.5",
+        "lineSpacingDescription": "تعيين تباعد أسطر الفقرة",
+        "increaseFontSizeDescription": "زيادة حجم الخط",
+        "decreaseFontSizeDescription": "إنقاص حجم الخط",
+        "bulletListDescription": "تبديل التعداد النقطي",
+        "addCommentDescription": "إضافة تعليق إلى التحديد",
+        "deleteWord": "حذف كلمة",
+        "deleteWordDescription": "حذف الكلمة السابقة أو التالية"
       },
       "noResults": "لم يتم العثور على اختصارات مطابقة لـ \"{query}\"",
       "pressEscToClose": "اضغط {key} للإغلاق",
@@ -693,7 +710,17 @@
     "tableAlignment": "محاذاة الجدول",
     "alignTableLeft": "محاذاة الجدول إلى اليسار",
     "alignTableCenter": "توسيط الجدول",
-    "alignTableRight": "محاذاة الجدول إلى اليمين"
+    "alignTableRight": "محاذاة الجدول إلى اليمين",
+    "cellMargins": "هوامش الخلية (تويب)",
+    "textDirection": "اتجاه النص",
+    "textDirectionHorizontal": "أفقي",
+    "textDirectionVerticalRl": "عمودي، من اليمين إلى اليسار",
+    "textDirectionVerticalLr": "عمودي، من اليسار إلى اليمين",
+    "rowHeight": "ارتفاع الصف (تويب)",
+    "rowHeightAuto": "تلقائي",
+    "tableLayout": "تخطيط الجدول",
+    "layoutAutofit": "احتواء تلقائي",
+    "layoutFixed": "ثابت"
   },
   "imageTransform": {
     "tooltip": "تحويل",
@@ -865,6 +892,7 @@
       "unsupportedSelection": "لا يمكن تغيير هذا التحديد باستخدام هذا الأمر.",
       "unsupportedStory": "غير متاح أثناء تحرير رأس أو تذييل أو ملاحظة.",
       "cannotOutdent": "لا تحتوي هذه الفقرة على مسافة بادئة لإنقاصها.",
+      "mixedFontSize": "يحتوي التحديد على أكثر من حجم خط واحد.",
       "nothingToUndo": "لا يوجد شيء للتراجع عنه.",
       "nothingToRedo": "لا يوجد شيء لإعادته.",
       "imageRequired": "حدّد صورة أولًا.",

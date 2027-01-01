@@ -3199,8 +3199,10 @@ impl EditingDoc {
     }
 
     /// Generic cell-format passthrough. Keys are merged into `tcPr`; a JSON
-    /// `null` removes a key. This covers vertical alignment, margins, text
-    /// direction, no-wrap, and future independently-authored cell properties.
+    /// `null` removes a key. A `margins` object merges side by side into the
+    /// cell's current margins, so a partial patch keeps the other sides.
+    /// This covers vertical alignment, margins, text direction, no-wrap, and
+    /// future independently-authored cell properties.
     pub fn set_cell_text_format(
         &self,
         ctx: &EditCtx,
@@ -3214,6 +3216,34 @@ impl EditingDoc {
                 )));
             }
         }
+        for (key, value) in patch {
+            let valid = match key.as_str() {
+                "verticalAlign" => {
+                    matches!(value, Any::Null | Any::Undefined)
+                        || matches!(value, Any::String(kind) if ["top", "center", "bottom"].contains(&&**kind))
+                }
+                "textDirection" => {
+                    matches!(value, Any::Null | Any::Undefined)
+                        || matches!(value, Any::String(kind) if ["lrTb", "tbRl", "btLr"].contains(&&**kind))
+                }
+                "noWrap" => {
+                    matches!(value, Any::Null | Any::Undefined | Any::Bool(_))
+                }
+                "margins" => {
+                    matches!(value, Any::Null | Any::Undefined)
+                        || matches!(value, Any::Map(sides) if sides.iter().all(|(side, amount)| {
+                            ["top", "bottom", "left", "right"].contains(&side.as_str())
+                                && matches!(amount, Any::Number(amount) if amount.is_finite() && *amount >= 0.0)
+                        }))
+                }
+                _ => true,
+            };
+            if !valid {
+                return Err(OpError::InvalidFormatValue(format!(
+                    "invalid cell format {key}"
+                )));
+            }
+        }
         let locator = range.anchor.table();
         let mut txn = self.transact_for(ctx);
         let (_, table, _) = table_at(&txn, &locator)?;
@@ -3224,6 +3254,17 @@ impl EditingDoc {
             for (key, value) in patch {
                 if matches!(value, Any::Null | Any::Undefined) {
                     cell.tc_pr.remove(key);
+                } else if key == "margins" {
+                    if let Any::Map(sides) = value {
+                        let mut merged = match cell.tc_pr.get("margins") {
+                            Some(Any::Map(current)) => (**current).clone(),
+                            _ => HashMap::new(),
+                        };
+                        for (side, amount) in sides.iter() {
+                            merged.insert(side.clone(), amount.clone());
+                        }
+                        cell.tc_pr.insert(key.clone(), Any::Map(Arc::new(merged)));
+                    }
                 } else {
                     cell.tc_pr.insert(key.clone(), value.clone());
                 }
@@ -3374,20 +3415,24 @@ impl EditingDoc {
         receipt(locator, Some(&data), Vec::new(), Vec::new(), Vec::new())
     }
 
-    /// Sets one row's height in twips and its `w:hRule`, `atLeast` or `exact`.
+    /// Sets one row's height in twips and its `w:hRule`. A `None` height or
+    /// the `auto` rule clears both keys, returning the row to automatic
+    /// height.
     pub fn set_row_height(
         &self,
         ctx: &EditCtx,
         at: &CellLoc,
-        height_twips: f64,
+        height_twips: Option<f64>,
         rule: &str,
     ) -> OpResult<TableReceipt> {
-        if !height_twips.is_finite() || height_twips <= 0.0 {
-            return Err(OpError::InvalidFormatValue(
-                "row height must be a positive finite twip value".to_owned(),
-            ));
+        if let Some(height) = height_twips {
+            if !height.is_finite() || height <= 0.0 {
+                return Err(OpError::InvalidFormatValue(
+                    "row height must be a positive finite twip value".to_owned(),
+                ));
+            }
         }
-        if !["atLeast", "exact"].contains(&rule) {
+        if !["auto", "atLeast", "exact"].contains(&rule) {
             return Err(OpError::InvalidFormatValue(format!(
                 "invalid row height rule {rule}"
             )));
@@ -3400,9 +3445,16 @@ impl EditingDoc {
             .rows
             .get_mut(at.row as usize)
             .ok_or_else(|| invalid(format!("row {} is outside the table", at.row)))?;
-        row.tr_pr
-            .insert("height".to_owned(), Any::Number(height_twips));
-        row.tr_pr.insert("heightRule".to_owned(), Any::from(rule));
+        match height_twips {
+            Some(height) if rule != "auto" => {
+                row.tr_pr.insert("height".to_owned(), Any::Number(height));
+                row.tr_pr.insert("heightRule".to_owned(), Any::from(rule));
+            }
+            _ => {
+                row.tr_pr.remove("height");
+                row.tr_pr.remove("heightRule");
+            }
+        }
         write_table(&mut txn, &table, &data);
         receipt(locator, Some(&data), Vec::new(), Vec::new(), Vec::new())
     }
@@ -4500,24 +4552,25 @@ mod tests {
     #[test]
     fn set_row_height_sets_one_row_and_refuses_bad_input() {
         let doc = seed_table();
-        doc.set_row_height(&direct(), &cell(0, 0), 720.0, "atLeast")
+        doc.set_row_height(&direct(), &cell(0, 0), Some(720.0), "atLeast")
             .unwrap();
         let (_, _, rows) = table_value(&doc);
         assert_eq!(rows[0]["trPr"]["height"].as_f64(), Some(720.0));
         assert_eq!(rows[0]["trPr"]["heightRule"], "atLeast");
         assert_eq!(rows[1]["trPr"]["height"].as_f64(), Some(360.0));
         assert!(rows[1]["trPr"].get("heightRule").is_none());
-        doc.set_row_height(&direct(), &cell(0, 1), 400.0, "exact")
+        doc.set_row_height(&direct(), &cell(0, 1), Some(400.0), "exact")
             .unwrap();
         let (_, _, rows) = table_value(&doc);
         assert_eq!(rows[0]["trPr"]["height"].as_f64(), Some(400.0));
         assert_eq!(rows[0]["trPr"]["heightRule"], "exact");
         for (height, rule) in [
-            (0.0, "atLeast"),
-            (-1.0, "atLeast"),
-            (f64::NAN, "atLeast"),
-            (f64::INFINITY, "atLeast"),
-            (720.0, "auto"),
+            (Some(0.0), "atLeast"),
+            (Some(-1.0), "atLeast"),
+            (Some(f64::NAN), "atLeast"),
+            (Some(f64::INFINITY), "atLeast"),
+            (Some(720.0), "sometimes"),
+            (None, "sometimes"),
         ] {
             assert!(
                 doc.set_row_height(&direct(), &cell(0, 0), height, rule)
@@ -4525,11 +4578,23 @@ mod tests {
             );
         }
         assert!(
-            doc.set_row_height(&direct(), &cell(99, 0), 720.0, "atLeast")
+            doc.set_row_height(&direct(), &cell(99, 0), Some(720.0), "atLeast")
                 .is_err()
         );
         let (_, _, rows) = table_value(&doc);
         assert_eq!(rows[0]["trPr"]["height"].as_f64(), Some(400.0));
+        doc.set_row_height(&direct(), &cell(0, 0), None, "atLeast")
+            .unwrap();
+        let (_, _, rows) = table_value(&doc);
+        assert!(rows[0]["trPr"].get("height").is_none());
+        assert!(rows[0]["trPr"].get("heightRule").is_none());
+        doc.set_row_height(&direct(), &cell(0, 0), Some(720.0), "exact")
+            .unwrap();
+        doc.set_row_height(&direct(), &cell(0, 0), Some(720.0), "auto")
+            .unwrap();
+        let (_, _, rows) = table_value(&doc);
+        assert!(rows[0]["trPr"].get("height").is_none());
+        assert!(rows[0]["trPr"].get("heightRule").is_none());
     }
 
     #[test]
@@ -4710,6 +4775,32 @@ mod tests {
         assert_eq!(grid[0], 2400);
         assert_eq!(tbl_pr["width"], 5000);
         assert_eq!(tbl_pr["widthType"], "dxa");
+    }
+
+    #[test]
+    fn cell_margins_merge_partially_and_bad_cell_format_is_refused() {
+        let doc = seed_table();
+        let range = TableRange::cell(cell(0, 0));
+        let margins =
+            |json: &str| HashMap::from([("margins".to_owned(), Any::from_json(json).unwrap())]);
+        doc.set_cell_text_format(&direct(), &range, &margins(r#"{"top":54,"left":108}"#))
+            .unwrap();
+        doc.set_cell_text_format(&direct(), &range, &margins(r#"{"left":216}"#))
+            .unwrap();
+        let (_, _, rows) = table_value(&doc);
+        assert_eq!(rows[0]["cells"][0]["tcPr"]["margins"]["top"], 54);
+        assert_eq!(rows[0]["cells"][0]["tcPr"]["margins"]["left"], 216);
+        for patch in [
+            margins(r#"{"left":-1}"#),
+            margins(r#"{"start":54}"#),
+            HashMap::from([("textDirection".to_owned(), Any::from("sideways"))]),
+            HashMap::from([("verticalAlign".to_owned(), Any::from("both"))]),
+            HashMap::from([("noWrap".to_owned(), Any::from("yes"))]),
+        ] {
+            assert!(doc.set_cell_text_format(&direct(), &range, &patch).is_err());
+        }
+        let (_, _, rows) = table_value(&doc);
+        assert_eq!(rows[0]["cells"][0]["tcPr"]["margins"]["left"], 216);
     }
 
     fn line(color: &str) -> Any {

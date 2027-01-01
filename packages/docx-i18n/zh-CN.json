@@ -353,6 +353,11 @@
         "left": "左对齐",
         "center": "居中",
         "right": "右对齐"
+      },
+      "layoutLabel": "布局",
+      "layoutOptions": {
+        "autofit": "自动调整",
+        "fixed": "固定"
       }
     },
     "footnoteProperties": {
@@ -478,7 +483,19 @@
         "keyboardShortcuts": "键盘快捷方式",
         "keyboardShortcutsDescription": "显示键盘快捷方式",
         "insertLink": "插入链接",
-        "insertLinkDescription": "插入或编辑超链接"
+        "insertLinkDescription": "插入或编辑超链接",
+        "heading1Description": "应用标题 1 样式",
+        "heading2Description": "应用标题 2 样式",
+        "heading3Description": "应用标题 3 样式",
+        "normalStyleDescription": "应用正文样式",
+        "lineSpacingOneHalf": "1.5 倍行距",
+        "lineSpacingDescription": "设置段落行距",
+        "increaseFontSizeDescription": "增大字号",
+        "decreaseFontSizeDescription": "减小字号",
+        "bulletListDescription": "切换项目符号列表",
+        "addCommentDescription": "为所选内容添加批注",
+        "deleteWord": "删除词",
+        "deleteWordDescription": "删除前一个或后一个词"
       },
       "noResults": "未找到与 \"{query}\" 匹配的快捷方式",
       "pressEscToClose": "按 {key} 关闭",
@@ -693,7 +710,17 @@
     "tableAlignment": "表格对齐方式",
     "alignTableLeft": "表格左对齐",
     "alignTableCenter": "表格居中对齐",
-    "alignTableRight": "表格右对齐"
+    "alignTableRight": "表格右对齐",
+    "cellMargins": "单元格边距（缇）",
+    "textDirection": "文字方向",
+    "textDirectionHorizontal": "水平",
+    "textDirectionVerticalRl": "垂直（从右到左）",
+    "textDirectionVerticalLr": "垂直（从左到右）",
+    "rowHeight": "行高（缇）",
+    "rowHeightAuto": "自动",
+    "tableLayout": "表格布局",
+    "layoutAutofit": "自动调整",
+    "layoutFixed": "固定"
   },
   "imageTransform": {
     "tooltip": "变换",
@@ -865,6 +892,7 @@
       "unsupportedSelection": "无法使用此命令更改此选择。",
       "unsupportedStory": "在编辑页眉、页脚或注释时不可用。",
       "cannotOutdent": "此段落没有可减少的缩进。",
+      "mixedFontSize": "所选内容包含多种字号。",
       "nothingToUndo": "没有可撤销的操作。",
       "nothingToRedo": "没有可恢复的操作。",
       "imageRequired": "请先选择图片。",

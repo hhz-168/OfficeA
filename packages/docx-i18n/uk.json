@@ -353,6 +353,11 @@
         "left": "Ліворуч",
         "center": "По центру",
         "right": "Праворуч"
+      },
+      "layoutLabel": "Макет",
+      "layoutOptions": {
+        "autofit": "Автодобір",
+        "fixed": "Фіксований"
       }
     },
     "footnoteProperties": {
@@ -478,7 +483,19 @@
         "keyboardShortcuts": "Сполучення клавіш",
         "keyboardShortcutsDescription": "Показати це діалогове вікно довідки",
         "insertLink": "Вставити посилання",
-        "insertLinkDescription": "Вставити або змінити гіперпосилання"
+        "insertLinkDescription": "Вставити або змінити гіперпосилання",
+        "heading1Description": "Застосувати стиль «Заголовок 1»",
+        "heading2Description": "Застосувати стиль «Заголовок 2»",
+        "heading3Description": "Застосувати стиль «Заголовок 3»",
+        "normalStyleDescription": "Застосувати стиль «Звичайний»",
+        "lineSpacingOneHalf": "Півтора інтервалу",
+        "lineSpacingDescription": "Встановити міжрядковий інтервал абзацу",
+        "increaseFontSizeDescription": "Збільшити розмір шрифту",
+        "decreaseFontSizeDescription": "Зменшити розмір шрифту",
+        "bulletListDescription": "Увімкнути або вимкнути маркований список",
+        "addCommentDescription": "Додати коментар до виділення",
+        "deleteWord": "Видалити слово",
+        "deleteWordDescription": "Видалити попереднє або наступне слово"
       },
       "noResults": "Не знайдено сполучень клавіш за запитом «{query}»",
       "pressEscToClose": "Натисніть {key}, щоб закрити",
@@ -693,7 +710,17 @@
     "tableAlignment": "Вирівнювання таблиці",
     "alignTableLeft": "Вирівняти таблицю ліворуч",
     "alignTableCenter": "Вирівняти таблицю по центру",
-    "alignTableRight": "Вирівняти таблицю праворуч"
+    "alignTableRight": "Вирівняти таблицю праворуч",
+    "cellMargins": "Поля клітинки (твіпи)",
+    "textDirection": "Напрямок тексту",
+    "textDirectionHorizontal": "Горизонтальний",
+    "textDirectionVerticalRl": "Вертикальний, справа наліво",
+    "textDirectionVerticalLr": "Вертикальний, зліва направо",
+    "rowHeight": "Висота рядка (твіпи)",
+    "rowHeightAuto": "Автоматична",
+    "tableLayout": "Макет таблиці",
+    "layoutAutofit": "Автодобір",
+    "layoutFixed": "Фіксований"
   },
   "imageTransform": {
     "tooltip": "Перетворити",
@@ -865,6 +892,7 @@
       "unsupportedSelection": "Це виділення не можна змінити за допомогою цієї команди.",
       "unsupportedStory": "Недоступно під час редагування колонтитула або примітки.",
       "cannotOutdent": "Цей абзац не має відступу, який можна зменшити.",
+      "mixedFontSize": "Виділення містить кілька розмірів шрифту.",
       "nothingToUndo": "Немає дій, які можна скасувати.",
       "nothingToRedo": "Немає дій, які можна повторити.",
       "imageRequired": "Спочатку виберіть зображення.",

@@ -353,6 +353,11 @@
         "left": "Sol",
         "center": "Orta",
         "right": "Sağ"
+      },
+      "layoutLabel": "Düzen",
+      "layoutOptions": {
+        "autofit": "Otomatik sığdır",
+        "fixed": "Sabit"
       }
     },
     "footnoteProperties": {
@@ -478,7 +483,19 @@
         "keyboardShortcuts": "Klavye kısayolları",
         "keyboardShortcutsDescription": "Bu yardım iletişim kutusunu göster",
         "insertLink": "Bağlantı ekle",
-        "insertLinkDescription": "Köprü ekle veya düzenle"
+        "insertLinkDescription": "Köprü ekle veya düzenle",
+        "heading1Description": "Başlık 1 stilini uygula",
+        "heading2Description": "Başlık 2 stilini uygula",
+        "heading3Description": "Başlık 3 stilini uygula",
+        "normalStyleDescription": "Normal stilini uygula",
+        "lineSpacingOneHalf": "1,5 satır aralığı",
+        "lineSpacingDescription": "Paragraf satır aralığını ayarla",
+        "increaseFontSizeDescription": "Yazı tipi boyutunu büyüt",
+        "decreaseFontSizeDescription": "Yazı tipi boyutunu küçült",
+        "bulletListDescription": "Madde işaretli listeyi aç veya kapat",
+        "addCommentDescription": "Seçime yorum ekle",
+        "deleteWord": "Sözcüğü Sil",
+        "deleteWordDescription": "Önceki veya sonraki sözcüğü sil"
       },
       "noResults": "\"{query}\" ile eşleşen kısayol bulunamadı",
       "pressEscToClose": "Kapatmak için {key} tuşuna bas",
@@ -693,7 +710,17 @@
     "tableAlignment": "Tablo hizalaması",
     "alignTableLeft": "Tabloyu sola hizala",
     "alignTableCenter": "Tabloyu ortala",
-    "alignTableRight": "Tabloyu sağa hizala"
+    "alignTableRight": "Tabloyu sağa hizala",
+    "cellMargins": "Hücre kenar boşlukları (twip)",
+    "textDirection": "Metin yönü",
+    "textDirectionHorizontal": "Yatay",
+    "textDirectionVerticalRl": "Dikey, sağdan sola",
+    "textDirectionVerticalLr": "Dikey, soldan sağa",
+    "rowHeight": "Satır yüksekliği (twip)",
+    "rowHeightAuto": "Otomatik",
+    "tableLayout": "Tablo düzeni",
+    "layoutAutofit": "Otomatik sığdır",
+    "layoutFixed": "Sabit"
   },
   "imageTransform": {
     "tooltip": "Dönüştür",
@@ -865,6 +892,7 @@
       "unsupportedSelection": "Bu seçim bu komutla değiştirilemez.",
       "unsupportedStory": "Üst bilgi, alt bilgi veya not düzenlenirken kullanılamaz.",
       "cannotOutdent": "Bu paragrafta azaltılacak girinti yok.",
+      "mixedFontSize": "Seçimde birden fazla yazı tipi boyutu var.",
       "nothingToUndo": "Geri alınacak bir şey yok.",
       "nothingToRedo": "Yinelenecek bir şey yok.",
       "imageRequired": "Önce bir resim seçin.",

@@ -112,6 +112,14 @@ function tableContext(engine: DocxWorkerCommandEngine, story: string): DocxComma
   }
   const multiCell = !!(sameTable && selected && (selected.anchor.row !== selected.head.row ||
     selected.anchor.column !== selected.head.column));
+  const focusedRow = payload.rows[focusedCell.row]?.trPr;
+  const margins = properties?.margins;
+  const cellMargins = margins && typeof margins === 'object' && !Array.isArray(margins)
+    ? Object.fromEntries(['top', 'bottom', 'left', 'right'].flatMap((side) => {
+        const value = (margins as Record<string, unknown>)[side];
+        return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? [[side, value]] : [];
+      }))
+    : undefined;
   return {
     story: focused.story, tableIndex: focused.tableIndex, rowIndex: head.row, columnIndex: head.column,
     rowCount: payload.rows.length, columnCount: columns,
@@ -123,6 +131,19 @@ function tableContext(engine: DocxWorkerCommandEngine, story: string): DocxComma
     ...(cellBorderColor ? { cellBorderColor } : {}),
     ...(typeof properties?.backgroundColor === 'string'
       ? { cellBackgroundColor: properties.backgroundColor.replace(/^#/, '') } : {}),
+    ...(['top', 'center', 'bottom'].includes(String(properties?.verticalAlign))
+      ? { verticalAlign: properties!.verticalAlign as 'top' | 'center' | 'bottom' } : {}),
+    noWrap: properties?.noWrap === true,
+    isHeaderRow: focusedRow?.isHeader === true,
+    ...(['fixed', 'autofit'].includes(String(payload.tblPr?.tableLayout))
+      ? { tableLayout: payload.tblPr!.tableLayout as 'fixed' | 'autofit' } : {}),
+    ...(['lrTb', 'tbRl', 'btLr'].includes(String(properties?.textDirection))
+      ? { textDirection: properties!.textDirection as 'lrTb' | 'tbRl' | 'btLr' } : {}),
+    ...(cellMargins && Object.keys(cellMargins).length ? { cellMargins } : {}),
+    ...(typeof focusedRow?.height === 'number' && Number.isFinite(focusedRow.height) && focusedRow.height > 0
+      ? { rowHeight: focusedRow.height } : {}),
+    ...(['auto', 'atLeast', 'exact'].includes(String(focusedRow?.heightRule))
+      ? { rowHeightRule: focusedRow!.heightRule as 'auto' | 'atLeast' | 'exact' } : {}),
   };
 }
 

@@ -63,6 +63,11 @@ are refused until then.
 | setTableCellShading | table-op | setCellShading Tables.ts:262 | no | as insertTableRow | selection: resolveCommandSelection, readCommandSelection |
 | setTableBorders | table-op | setCellBorders Tables.ts:265 | no | as insertTableRow | selection: resolveCommandSelection, readCommandSelection |
 | setTableProperties | table-op | setTableProperties Tables.ts:268 | no | as insertTableRow | selection: resolveCommandSelection, readCommandSelection |
+| setTableCellFormat | table-op | setCellTextFormat Tables.ts (verticalAlign, margins, textDirection patch) | no | as insertTableRow | selection: resolveCommandSelection, readCommandSelection |
+| setTableRowHeight | table-op | setRowHeight Tables.ts (focused row; null height or auto rule clears) | no | as insertTableRow | selection: resolveCommandSelection, readCommandSelection |
+| toggleTableCellNoWrap | table-op | tablePayload read of the focused cell, then setCellTextFormat Tables.ts | no | as insertTableRow; liveAnchors rejects an incomplete payload | selection: resolveCommandSelection, readCommandSelection |
+| toggleTableHeaderRow | table-op | tablePayload read of the focused row, then setRowHeader Tables.ts | no | as insertTableRow | selection: resolveCommandSelection, readCommandSelection |
+| distributeTableColumns | table-op | tablePayload grid read, then setColumnWidth per column and setTableProperties Tables.ts | no | as insertTableRow; a missing or non-positive grid is a noop | selection: resolveCommandSelection, readCommandSelection |
 | pasteFragment | none | applyClipboardFragment (clipboardFragment.ts:839): deleteRange :857, insertTableFragment :869 (new table), insertText/insertImage | n/a | the pasted fragment needs tblPr, grid and rows; copying an incomplete table throws the coded refusal (fragmentFromPayload) | selection: resolveCommandSelection, readCommandSelection |
 | replacePasteFragment | none | engine.undo (refused unless the last paste is the latest change), then applyClipboardFragment over the last paste's range, as pasteFragment | n/a | as pasteFragment | selection: the last paste's range, taken from the pasteFragment selection and checked by commandSelectionRange |
 | insertPageBreak | none | engine.insertPageBreak Actions:1345 | n/a | none | selection: resolveCommandSelection, readCommandSelection |

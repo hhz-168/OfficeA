@@ -924,6 +924,8 @@ fn resolving_all_includes_run_properties_alongside_text_changes() {
                 if accept { &ids } else { &[] },
                 if accept { &[] } else { &ids },
                 &crate::UndoSession::new(),
+                crate::EditHistory::None,
+                false,
             )
             .unwrap()
             .unwrap();

@@ -50,6 +50,7 @@ export type ResidentPropertySnapshot = {
         width?: number | null;
         widthType?: string | null;
         justification?: 'left' | 'center' | 'right' | null;
+        tableLayout?: 'fixed' | 'autofit' | null;
     };
 };
 export declare function packageMetadata(document: Document): ResidentPackageMetadata;

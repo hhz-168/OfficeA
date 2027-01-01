@@ -353,6 +353,11 @@
         "left": "Venstre",
         "center": "Centrer",
         "right": "Højre"
+      },
+      "layoutLabel": "Layout",
+      "layoutOptions": {
+        "autofit": "Automatisk tilpasning",
+        "fixed": "Fast"
       }
     },
     "footnoteProperties": {
@@ -478,7 +483,19 @@
         "keyboardShortcuts": "Tastaturgenveje",
         "keyboardShortcutsDescription": "Vis denne hjælpedialog",
         "insertLink": "Indsæt hyperlink",
-        "insertLinkDescription": "Indsæt eller rediger et hyperlink"
+        "insertLinkDescription": "Indsæt eller rediger et hyperlink",
+        "heading1Description": "Anvend typografien Overskrift 1",
+        "heading2Description": "Anvend typografien Overskrift 2",
+        "heading3Description": "Anvend typografien Overskrift 3",
+        "normalStyleDescription": "Anvend typografien Normal",
+        "lineSpacingOneHalf": "1,5 linjeafstand",
+        "lineSpacingDescription": "Angiv linjeafstand for afsnit",
+        "increaseFontSizeDescription": "Forøg skriftstørrelsen",
+        "decreaseFontSizeDescription": "Formindsk skriftstørrelsen",
+        "bulletListDescription": "Slå punktliste til eller fra",
+        "addCommentDescription": "Tilføj en kommentar til markeringen",
+        "deleteWord": "Slet ord",
+        "deleteWordDescription": "Slet forrige eller næste ord"
       },
       "noResults": "Der blev ikke fundet genveje, der matcher \"{query}\"",
       "pressEscToClose": "Tryk på {key} for at lukke",
@@ -693,7 +710,17 @@
     "tableAlignment": "Tabeljustering",
     "alignTableLeft": "Venstrestil tabellen",
     "alignTableCenter": "Centrer tabellen",
-    "alignTableRight": "Højrestil tabellen"
+    "alignTableRight": "Højrestil tabellen",
+    "cellMargins": "Cellemargener (twips)",
+    "textDirection": "Tekstretning",
+    "textDirectionHorizontal": "Vandret",
+    "textDirectionVerticalRl": "Lodret, højre mod venstre",
+    "textDirectionVerticalLr": "Lodret, venstre mod højre",
+    "rowHeight": "Rækkehøjde (twips)",
+    "rowHeightAuto": "Automatisk",
+    "tableLayout": "Tabellayout",
+    "layoutAutofit": "Automatisk tilpasning",
+    "layoutFixed": "Fast"
   },
   "imageTransform": {
     "tooltip": "Transformér",
@@ -865,6 +892,7 @@
       "unsupportedSelection": "Denne markering kan ikke ændres med denne kommando.",
       "unsupportedStory": "Ikke tilgængelig, mens du redigerer et sidehoved, en sidefod eller en note.",
       "cannotOutdent": "Dette afsnit har ingen indrykning at formindske.",
+      "mixedFontSize": "Markeringen har mere end én skriftstørrelse.",
       "nothingToUndo": "Der er intet at fortryde.",
       "nothingToRedo": "Der er intet at gentage.",
       "imageRequired": "Vælg først et billede.",

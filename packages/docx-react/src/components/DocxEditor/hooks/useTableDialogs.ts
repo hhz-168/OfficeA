@@ -123,6 +123,12 @@ export function useTableDialogs({
             return apply({ type: 'tableProperties', properties: action.props });
           case 'cellVerticalAlign':
             return apply({ type: 'tableCellFormat', patch: { verticalAlign: action.align } });
+          case 'cellMargins':
+            return apply({ type: 'tableCellFormat', patch: { margins: action.margins } });
+          case 'cellTextDirection':
+            return apply({ type: 'tableCellFormat', patch: { textDirection: action.direction } });
+          case 'rowHeight':
+            return apply({ type: 'tableSetRowHeight', height: action.height, rule: action.rule });
           case 'toggleNoWrap':
             return apply({ type: 'tableToggleNoWrap' });
           case 'toggleHeaderRow':

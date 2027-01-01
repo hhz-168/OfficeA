@@ -69,7 +69,7 @@ export interface PeerlessAdmissionOptions extends Omit<SubmitOptions<PeerlessEch
 export type PeerlessAdmissionResult =
   | { status: 'submitted'; ticket: CommandTicket; echoEnabled: boolean }
   | { status: 'held'; slot: number; echoEnabled: false; released: Promise<PeerlessAdmissionResult> }
-  | { status: 'ignored'; reason: 'read-only' | 'empty-composition';
+  | { status: 'ignored'; reason: 'read-only' | 'empty-composition' | 'unsupported-suggesting';
     /** The step that removes what a cancelled composition typed. */
     removal?: CommandTicket };
 
@@ -331,13 +331,17 @@ export function createInputAdmission(_options: PeerlessInputAdmissionOptions): P
     if (disposed) throw disposedError();
     const environment = intent.kind === 'setRenderEnvironment' || intent.kind === 'setFontEnvironment';
     const { source, tabDirection, shiftDelete, onSubmitted, hostProposal, ...metadata } = options;
-    const granted = isProposal(intent) && hostProposal === true;
+    const granted = (isProposal(intent) || intent.kind === 'resolveRevisions') && hostProposal === true;
     if (readOnly() && !environment && (!isSelection(intent) || deletionExtension) && !granted) {
       if (counted) releaseCount();
       return { status: 'ignored', reason: 'read-only' };
     }
+    if (suggesting !== null && UNSUPPORTED_WHILE_SUGGESTING.has(intent.kind)) {
+      if (counted) releaseCount();
+      return { status: 'ignored', reason: 'unsupported-suggesting' };
+    }
     if (!isText(intent) || tabDirection !== undefined || source === 'paste' || source === 'composition') viewStore.setProvisionalCaret(null);
-    if (isProposal(intent)) {
+    if (isProposal(intent) || intent.kind === 'resolveRevisions') {
       const { hostProposal: _grant, ...payload } = intent.payload;
       intent = { ...intent, payload: granted ? { ...payload, hostProposal: true } : payload } as AdmissionIntent;
     }
@@ -900,14 +904,14 @@ const SUGGESTED = {
   insertText: true, replaceSelection: true, deleteBackward: true, deleteForward: true, paragraphBreak: true, lineBreak: true,
   pasteFragment: true,
   replacePasteFragment: true,
-  applyEdits: true, replaceMatches: true, insertImage: true, insertTable: true, insertPageBreak: true, insertSectionBreak: true,
+  applyEdits: true, replaceMatches: true, insertImage: true, insertTable: true, insertPageBreak: false, insertSectionBreak: false,
   toggleMark: true, formatRange: true, clearFormatting: true, setParagraphAttrs: true, applyParagraphStyle: true,
   formatSelection: true, toggleStrike: true, toggleList: true, changeIndent: true, navigateCell: true,
-  insertTableRow: true, insertTableColumn: true, deleteTableRow: true, deleteTableColumn: true,
-  deleteTable: true, mergeTableCells: true, splitTableCell: true, setTableCellShading: true, setTableBorders: true, setTableProperties: true,
-  setTableCellFormat: true, toggleTableCellNoWrap: true, toggleTableHeaderRow: true, distributeTableColumns: true,
+  insertTableRow: true, insertTableColumn: false, deleteTableRow: true, deleteTableColumn: false,
+  deleteTable: false, mergeTableCells: false, splitTableCell: false, setTableCellShading: false, setTableBorders: false, setTableProperties: false,
+  setTableCellFormat: false, setTableRowHeight: false, toggleTableCellNoWrap: false, toggleTableHeaderRow: false, distributeTableColumns: false,
   selectTableCells: false,
-  addComment: false, updateComment: false, removeComment: false, resizeObject: false, moveObject: false, moveEmbed: true,
+  addComment: false, updateComment: false, removeComment: false, resizeObject: false, moveObject: false, moveEmbed: false,
   setHyperlink: true, setObjectProperties: false, setSectionProperties: false, setNoteProperties: false, setWatermark: false,
   setSectionMargins: false, setTabStops: false, removeTabStop: false,
   setContentControlValue: false, addRepeatingItem: false, removeRepeatingItem: false,
@@ -915,7 +919,15 @@ const SUGGESTED = {
   select: false, navigate: false, selectPoint: false, extendSelection: false,
   undo: false, redo: false, refreshPageNumbers: false, setRenderEnvironment: false, setFontEnvironment: false,
   propose: false, setProposalStates: false, withdrawProposals: false, acceptRevision: false, rejectRevision: false,
+  resolveRevisions: false,
 } satisfies Record<AdmissionIntent['kind'], boolean>;
+/** Untracked structure suggesting mode refuses outright instead of applying plain. */
+const UNSUPPORTED_WHILE_SUGGESTING = new Set<AdmissionIntent['kind']>([
+  'moveEmbed', 'insertPageBreak', 'insertSectionBreak',
+  'insertTableColumn', 'deleteTableColumn', 'deleteTable', 'mergeTableCells', 'splitTableCell',
+  'setTableCellShading', 'setTableBorders', 'setTableProperties', 'setTableCellFormat',
+  'setTableRowHeight', 'toggleTableCellNoWrap', 'toggleTableHeaderRow', 'distributeTableColumns',
+]);
 const admissions = new WeakMap<PeerlessInputAdmission,
   (intent: AdmissionIntent, options?: PeerlessAdmissionOptions, deletionExtension?: boolean) => PeerlessAdmissionResult>();
 const deferredPastes = new WeakMap<PeerlessInputAdmission,
@@ -981,7 +993,7 @@ function isProposal(intent: AdmissionIntent): intent is PeerlessProposalIntent {
   return intent.kind === 'propose' || intent.kind === 'setProposalStates' || intent.kind === 'withdrawProposals';
 }
 
-function isRevision(intent: AdmissionIntent): intent is PeerlessRevisionIntent {
+function isRevision(intent: AdmissionIntent): intent is Extract<PeerlessRevisionIntent, { kind: 'acceptRevision' | 'rejectRevision' }> {
   return intent.kind === 'acceptRevision' || intent.kind === 'rejectRevision';
 }
 

@@ -1700,7 +1700,7 @@ function isUserInputCommand(kind: string): boolean {
     kind === 'pasteFragment' ||
     kind === 'replacePasteFragment' ||
     kind === 'insertPageBreak' || kind === 'insertSectionBreak' ||
-    kind === 'setTableBorders' || kind === 'setTableProperties' || kind === 'setTableCellFormat' ||
+    kind === 'setTableBorders' || kind === 'setTableProperties' || kind === 'setTableCellFormat' || kind === 'setTableRowHeight' ||
     kind === 'toggleTableCellNoWrap' || kind === 'toggleTableHeaderRow' || kind === 'distributeTableColumns';
 }
 

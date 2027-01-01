@@ -121,10 +121,12 @@ impl EditSessionCore {
         Ok(json!({ "revisionIds": receipt.revision_ids }).to_string())
     }
 
-    /// Resolves tracked changes by revision id outside undo history:
-    /// `{"accept":[string, …],"reject":[string, …]}` -> `{"ok":true,"revisionIds":[string, …]}`,
-    /// the ids resolved, or `{"ok":false,"version","failure"}`. An id that matches nothing is
-    /// skipped. See [`crate::EditingDoc::settle_revisions`].
+    /// Resolves tracked changes by revision id:
+    /// `{"accept":[string, …],"reject":[string, …],"history"?:"separate"|"none","strict"?:bool}`
+    /// -> `{"ok":true,"revisionIds":[string, …]}`, the ids resolved, or
+    /// `{"ok":false,"version","failure"}`. `history` defaults to `"none"` (outside undo
+    /// history) and an id that matches nothing is skipped unless `strict`, when it errors and
+    /// nothing settles. See [`crate::EditingDoc::settle_revisions`].
     pub fn settle_revisions_json(&self, request: &str) -> EngineResult<String> {
         #[derive(serde::Deserialize)]
         struct Settle {
@@ -132,14 +134,37 @@ impl EditSessionCore {
             accept: Vec<String>,
             #[serde(default)]
             reject: Vec<String>,
+            #[serde(default = "settle_history")]
+            history: crate::EditHistory,
+            #[serde(default)]
+            strict: bool,
+        }
+        fn settle_history() -> crate::EditHistory {
+            crate::EditHistory::None
         }
         let request: Settle = serde_json::from_str(request).map_err(EngineError::message)?;
-        let outcome = self
-            .engine
-            .doc()
-            .settle_revisions(&request.accept, &request.reject, &self.undo)
-            .map_err(EngineError::message)?
-            .map(|resolved| json!({ "revisionIds": resolved }));
+        let settled = self.engine.doc().settle_revisions(
+            &request.accept,
+            &request.reject,
+            &self.undo,
+            request.history,
+            request.strict,
+        );
+        let outcome = match settled {
+            Ok(outcome) => outcome.map(|resolved| json!({ "revisionIds": resolved })),
+            Err(crate::OpError::UnknownChange(id)) if request.strict => Err(crate::EditRefusal {
+                version: self.engine.doc().version(),
+                failure: crate::EditFailure {
+                    code: crate::EditFailureCode::MissingTarget,
+                    reason: None,
+                    step_index: None,
+                    conflicting_step_index: None,
+                    target: None,
+                    message: format!("tracked change {id:?} was not found"),
+                },
+            }),
+            Err(error) => return Err(EngineError::message(error)),
+        };
         outcome_json(&outcome).map_err(EngineError::message)
     }
 

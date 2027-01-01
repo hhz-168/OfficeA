@@ -353,6 +353,11 @@
         "left": "Izquierda",
         "center": "Centro",
         "right": "Derecha"
+      },
+      "layoutLabel": "Diseño",
+      "layoutOptions": {
+        "autofit": "Ajuste automático",
+        "fixed": "Fijo"
       }
     },
     "footnoteProperties": {
@@ -478,7 +483,19 @@
         "keyboardShortcuts": "Métodos abreviados de teclado",
         "keyboardShortcutsDescription": "Mostrar este cuadro de diálogo de ayuda",
         "insertLink": "Insertar hipervínculo",
-        "insertLinkDescription": "Insertar o editar un hipervínculo"
+        "insertLinkDescription": "Insertar o editar un hipervínculo",
+        "heading1Description": "Aplicar el estilo Título 1",
+        "heading2Description": "Aplicar el estilo Título 2",
+        "heading3Description": "Aplicar el estilo Título 3",
+        "normalStyleDescription": "Aplicar el estilo Normal",
+        "lineSpacingOneHalf": "Interlineado de 1,5",
+        "lineSpacingDescription": "Establecer el interlineado del párrafo",
+        "increaseFontSizeDescription": "Aumentar el tamaño de fuente",
+        "decreaseFontSizeDescription": "Disminuir el tamaño de fuente",
+        "bulletListDescription": "Activar o desactivar la lista con viñetas",
+        "addCommentDescription": "Agregar un comentario a la selección",
+        "deleteWord": "Eliminar palabra",
+        "deleteWordDescription": "Eliminar la palabra anterior o siguiente"
       },
       "noResults": "No se han encontrado métodos abreviados que coincidan con «{query}»",
       "pressEscToClose": "Pulse {key} para cerrar",
@@ -693,7 +710,17 @@
     "tableAlignment": "Alineación de la tabla",
     "alignTableLeft": "Alinear la tabla a la izquierda",
     "alignTableCenter": "Centrar la tabla",
-    "alignTableRight": "Alinear la tabla a la derecha"
+    "alignTableRight": "Alinear la tabla a la derecha",
+    "cellMargins": "Márgenes de celda (twips)",
+    "textDirection": "Dirección del texto",
+    "textDirectionHorizontal": "Horizontal",
+    "textDirectionVerticalRl": "Vertical, de derecha a izquierda",
+    "textDirectionVerticalLr": "Vertical, de izquierda a derecha",
+    "rowHeight": "Alto de fila (twips)",
+    "rowHeightAuto": "Automático",
+    "tableLayout": "Diseño de tabla",
+    "layoutAutofit": "Ajuste automático",
+    "layoutFixed": "Fijo"
   },
   "imageTransform": {
     "tooltip": "Transformar",
@@ -865,6 +892,7 @@
       "unsupportedSelection": "Esta selección no se puede cambiar con este comando.",
       "unsupportedStory": "No está disponible al editar un encabezado, un pie de página o una nota.",
       "cannotOutdent": "Este párrafo no tiene sangría que disminuir.",
+      "mixedFontSize": "La selección tiene más de un tamaño de fuente.",
       "nothingToUndo": "No hay nada que deshacer.",
       "nothingToRedo": "No hay nada que rehacer.",
       "imageRequired": "Seleccione primero una imagen.",

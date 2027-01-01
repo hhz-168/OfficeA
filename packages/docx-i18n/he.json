@@ -353,6 +353,11 @@
         "left": "שמאל",
         "center": "מרכז",
         "right": "ימין"
+      },
+      "layoutLabel": "פריסה",
+      "layoutOptions": {
+        "autofit": "התאמה אוטומטית",
+        "fixed": "קבוע"
       }
     },
     "footnoteProperties": {
@@ -478,7 +483,19 @@
         "keyboardShortcuts": "קיצורי מקלדת",
         "keyboardShortcutsDescription": "הצג את חלון העזרה",
         "insertLink": "הוסף קישור",
-        "insertLinkDescription": "הוסף או ערוך קישור"
+        "insertLinkDescription": "הוסף או ערוך קישור",
+        "heading1Description": "החלת סגנון כותרת 1",
+        "heading2Description": "החלת סגנון כותרת 2",
+        "heading3Description": "החלת סגנון כותרת 3",
+        "normalStyleDescription": "החלת הסגנון הרגיל",
+        "lineSpacingOneHalf": "מרווח שורות 1.5",
+        "lineSpacingDescription": "הגדרת מרווח שורות לפסקה",
+        "increaseFontSizeDescription": "הגדלת גודל הגופן",
+        "decreaseFontSizeDescription": "הקטנת גודל הגופן",
+        "bulletListDescription": "הפעלה או כיבוי של רשימת תבליטים",
+        "addCommentDescription": "הוספת הערה לבחירה",
+        "deleteWord": "מחיקת מילה",
+        "deleteWordDescription": "מחיקת המילה הקודמת או הבאה"
       },
       "noResults": "לא נמצאו קיצורים עבור \"{query}\"",
       "pressEscToClose": "לחץ {key} כדי לסגור",
@@ -693,7 +710,17 @@
     "tableAlignment": "יישור טבלה",
     "alignTableLeft": "יישר טבלה לשמאל",
     "alignTableCenter": "יישר טבלה למרכז",
-    "alignTableRight": "יישר טבלה לימין"
+    "alignTableRight": "יישר טבלה לימין",
+    "cellMargins": "שולי תא (טוויפים)",
+    "textDirection": "כיוון טקסט",
+    "textDirectionHorizontal": "אופקי",
+    "textDirectionVerticalRl": "אנכי, מימין לשמאל",
+    "textDirectionVerticalLr": "אנכי, משמאל לימין",
+    "rowHeight": "גובה שורה (טוויפים)",
+    "rowHeightAuto": "אוטומטי",
+    "tableLayout": "פריסת טבלה",
+    "layoutAutofit": "התאמה אוטומטית",
+    "layoutFixed": "קבוע"
   },
   "imageTransform": {
     "tooltip": "טרנספורמציה",
@@ -865,6 +892,7 @@
       "unsupportedSelection": "לא ניתן לשנות בחירה זו באמצעות פקודה זו.",
       "unsupportedStory": "לא זמין בעת עריכת כותרת עליונה, כותרת תחתונה או הערה.",
       "cannotOutdent": "לפסקה זו אין הזחה להקטנה.",
+      "mixedFontSize": "בבחירה יש יותר מגודל גופן אחד.",
       "nothingToUndo": "אין מה לבטל.",
       "nothingToRedo": "אין מה לבצע שוב.",
       "imageRequired": "בחר תחילה תמונה.",

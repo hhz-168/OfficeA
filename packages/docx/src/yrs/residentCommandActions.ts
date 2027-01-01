@@ -56,6 +56,13 @@ const LONE_SURROGATE = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[
 const PROTECTED_MARKS = new Set(['ins', 'del', 'hyperlink', 'rPrChange']);
 const IDENTITY_KEYS = new Set(['paraId', '_kind', 'ooxmlParaId', 'sourceParaId', 'paraOrigin']);
 const INLINE_FORMATTING = new Set(['toggleMark', 'toggleStrike', 'formatRange', 'formatSelection', 'clearFormatting']);
+/** Kinds that record a `suggesting` author as a tracked change; any other kind carrying one refuses. */
+const SUGGESTING_SUPPORTED = new Set([
+  'insertText', 'replaceSelection', 'deleteBackward', 'deleteForward', 'paragraphBreak', 'lineBreak',
+  'pasteFragment', 'replacePasteFragment', 'applyEdits', 'replaceMatches', 'insertImage', 'insertTable',
+  'insertTableRow', 'deleteTableRow', 'toggleMark', 'formatRange', 'formatSelection', 'clearFormatting',
+  'setParagraphAttrs', 'applyParagraphStyle', 'toggleList', 'changeIndent', 'toggleStrike', 'setHyperlink',
+]);
 const PARAGRAPH_FORMATTING = new Set(['setParagraphAttrs', 'applyParagraphStyle', 'toggleList', 'changeIndent', 'setTabStops', 'removeTabStop']);
 const cancelledPreeditRedo = new WeakMap<DocxWorkerCommandState, number>();
 
@@ -338,7 +345,7 @@ const DOCX_COMMAND_POLICIES = {
   deleteTableRow: { keys: [] }, deleteTableColumn: { keys: [] }, deleteTable: { keys: [] },
   mergeTableCells: { keys: [] }, splitTableCell: { keys: ['rows', 'columns'] }, setTableCellShading: { keys: ['color'] },
   setTableBorders: { keys: ['borders'] }, setTableProperties: { keys: ['op', 'patch', 'expectVersion'] },
-  setTableCellFormat: { keys: ['patch'] }, toggleTableCellNoWrap: { keys: [] },
+  setTableCellFormat: { keys: ['patch'] }, setTableRowHeight: { keys: ['height', 'rule'] }, toggleTableCellNoWrap: { keys: [] },
   toggleTableHeaderRow: { keys: [] }, distributeTableColumns: { keys: [] },
   resizeObject: { keys: ['handle', 'widthEmu', 'heightEmu', 'widthTwips', 'columnEdge', 'deltaTwips', 'paintedRowTwips', 'rowDeltaTwips', 'hOffsetEmu', 'vOffsetEmu', 'expectVersion'], exact: true },
   moveObject: { keys: ['handle', 'hOffsetEmu', 'vOffsetEmu', 'expectVersion'], exact: true },
@@ -354,6 +361,7 @@ const DOCX_COMMAND_POLICIES = {
   propose: { keys: reviewCommandKeys.propose, exact: true },
   setProposalStates: { keys: reviewCommandKeys.setProposalStates, exact: true },
   withdrawProposals: { keys: reviewCommandKeys.withdrawProposals, exact: true },
+  resolveRevisions: { keys: reviewCommandKeys.resolveRevisions, exact: true },
   select: { keys: ['selection', 'object'] }, insertText: { keys: ['text', 'replaceBefore'] }, replaceSelection: { keys: ['text'] },
   navigate: { keys: ['unit', 'direction', 'extend', 'goalX', 'distance'], exact: true },
   navigateCell: { keys: ['direction', 'extend', 'createLastRow'] },
@@ -451,6 +459,15 @@ function validCommandIntent(
     case 'acceptRevision': case 'rejectRevision':
       if (!string(payload.revisionId)) return refuse('invalid-payload');
       break;
+    case 'resolveRevisions':
+      if (!oneOf('accepted', 'rejected')(payload.decision) || !string(payload.expectVersion) ||
+        !Array.isArray(payload.revisionIds) || !payload.revisionIds.every(string) ||
+        (payload.proposalIds !== undefined && (!Array.isArray(payload.proposalIds) || !payload.proposalIds.every(string))) ||
+        (payload.expectPreviewVersion !== undefined &&
+          (!Number.isSafeInteger(payload.expectPreviewVersion) || Number(payload.expectPreviewVersion) < 0))) {
+        return refuse('invalid-payload');
+      }
+      break;
     case 'navigateCell':
       if (!oneOf('backward', 'forward')(payload.direction) || !boolean(payload.extend) ||
         !boolean(payload.createLastRow)) return refuse('invalid-payload');
@@ -535,7 +552,20 @@ function validCommandIntent(
     case 'setTableCellFormat':
       if (!object(payload.patch) || !fields(payload.patch, {
         verticalAlign: nullable(oneOf('top', 'center', 'bottom')),
+        margins: nullable((entry) => object(entry) && fields(entry, {
+          top: (side) => number(side) && (side as number) >= 0 && (side as number) <= 31680,
+          bottom: (side) => number(side) && (side as number) >= 0 && (side as number) <= 31680,
+          left: (side) => number(side) && (side as number) >= 0 && (side as number) <= 31680,
+          right: (side) => number(side) && (side as number) >= 0 && (side as number) <= 31680,
+        })),
+        textDirection: nullable(oneOf('lrTb', 'tbRl', 'btLr')),
       })) return refuse('invalid-payload');
+      break;
+    case 'setTableRowHeight':
+      if (!(payload.height === null || positive(payload.height)) ||
+        (payload.rule !== undefined && !oneOf('auto', 'atLeast', 'exact')(payload.rule))) {
+        return refuse('invalid-payload');
+      }
       break;
     case 'setTableProperties':
       if (payload.op !== 'patch' || !validTablePatch(payload.patch) ||
@@ -816,6 +846,12 @@ export function preflightDocxCommand(
       editState: projectCommandEditState(engine, state, corrected) };
   };
   const readOnly = state.readOnly && !context.replayPreviouslyApplied;
+  const carried = command.payload as Record<string, unknown> | null;
+  if (carried && typeof carried === 'object' && carried.suggesting !== undefined &&
+    !SUGGESTING_SUPPORTED.has(command.kind) &&
+    !(command.kind === 'navigateCell' && carried.createLastRow === true)) {
+    return refuse('unsupported-suggesting');
+  }
   const error = { reason: 'invalid-payload' };
   if (!validCommandIntent(command, error, environment)) return refuse(error.reason);
   if (commandPolicy(command.kind)?.origin === 'remote') {
@@ -1799,7 +1835,7 @@ function applyPreparedDocxCommand(
     }
     case 'insertTableRow': case 'insertTableColumn': case 'deleteTableRow': case 'deleteTableColumn':
     case 'deleteTable': case 'mergeTableCells': case 'splitTableCell': case 'setTableCellShading': case 'setTableBorders': case 'setTableProperties':
-    case 'setTableCellFormat': case 'toggleTableCellNoWrap': case 'toggleTableHeaderRow': case 'distributeTableColumns': {
+    case 'setTableCellFormat': case 'setTableRowHeight': case 'toggleTableCellNoWrap': case 'toggleTableHeaderRow': case 'distributeTableColumns': {
       if (!prepared.table) throw new Error('Prepared command lacks table target');
       const focus = selection.focus;
       applyTableCommand(engine, state, prepared.command as TableCommandIntent, prepared.table,

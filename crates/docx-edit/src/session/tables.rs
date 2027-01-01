@@ -193,7 +193,7 @@ impl EditSessionCore {
     pub fn set_row_height(
         &self,
         at_json: &str,
-        height_twips: f64,
+        height_twips: Option<f64>,
         rule: &str,
     ) -> EngineResult<String> {
         let at: CellLoc = serde_json::from_str(at_json).map_err(EngineError::message)?;

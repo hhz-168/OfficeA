@@ -58,6 +58,31 @@ describe('clear formatting shortcuts', () => {
     expect(commandShortcut('bold', null, false)).toBe('Ctrl+B');
     expect(commandShortcut('alignment', { value: 'left' }, true)).toBe('⌘L');
     expect(commandShortcut('fontSize', { points: 12 }, false)).toBeNull();
+    expect(commandShortcut('paragraphStyle', { styleId: 'Heading1' }, false)).toBe('Ctrl+Alt+1');
+    expect(commandShortcut('paragraphStyle', { styleId: 'Normal' }, true)).toBe('⇧⌘N');
+    expect(commandShortcut('paragraphStyle', { styleId: 'Title' }, false)).toBeNull();
+    expect(commandShortcut('lineSpacing', { value: 240 }, false)).toBe('Ctrl+1');
+    expect(commandShortcut('lineSpacing', { value: 480 }, false)).toBe('Ctrl+2');
+    expect(commandShortcut('lineSpacing', { value: 360 }, false)).toBe('Ctrl+5');
+    expect(commandShortcut('increaseFontSize', null, false)).toBe('Ctrl+Shift+>');
+    expect(commandShortcut('decreaseFontSize', null, true)).toBe('⇧⌘<');
+  });
+
+  test('matches the literal shifted angle keys and rejects physical Ctrl chords', () => {
+    expect(
+      matchesChord('Mod+Shift+>', key({ key: '>', code: 'Period', ctrlKey: true, shiftKey: true }), false)
+    ).toBe(true);
+    expect(
+      matchesChord('Mod+Shift+<', key({ key: '<', code: 'Comma', metaKey: true, shiftKey: true }), true)
+    ).toBe(true);
+    expect(
+      matchesChord('Mod+Shift+>', key({ key: '.', code: 'Period', ctrlKey: true }), false)
+    ).toBe(false);
+    expect(normalizeChord('Ctrl+Shift+>')).toBeNull();
+    expect(normalizeChord('Mod+Shift+>')).toBe('Mod+Shift+>');
+    expect(BUILT_IN_CHORDS.has('Mod+Shift+>')).toBe(true);
+    expect(BUILT_IN_CHORDS.has('Mod+Alt+1')).toBe(true);
+    expect(BUILT_IN_CHORDS.has('Mod+5')).toBe(true);
   });
 
   test('reserves canonical chords from both platforms for built-in commands', () => {

@@ -4423,17 +4423,21 @@ impl EditingDoc {
         }))
     }
 
-    /// Resolves tracked changes by revision id in one transaction outside undo history, as a host
-    /// batch commits: the `accept` ids apply and the `reject` ids roll back, as
-    /// [`EditingDoc::accept_change`] and [`EditingDoc::reject_change`] resolve them. An id that
-    /// matches nothing is skipped; any other failure leaves the document unchanged. Returns the
-    /// ids resolved, or an `unsupported` refusal while the document holds updates that are not
-    /// integrated yet.
+    /// Resolves tracked changes by revision id in one transaction, as a host batch commits: the
+    /// `accept` ids apply and the `reject` ids roll back, as [`EditingDoc::accept_change`] and
+    /// [`EditingDoc::reject_change`] resolve them. `history_mode` is
+    /// [`EditHistory::Separate`] for exactly one undo step restoring every settled revision, or
+    /// [`EditHistory::None`] outside undo history. An id that matches nothing is skipped, unless
+    /// `strict`, when it errors; either way any failure leaves the document unchanged, because
+    /// settling is staged on a fork and adopted only whole. Returns the ids resolved, or an
+    /// `unsupported` refusal while the document holds updates that are not integrated yet.
     pub fn settle_revisions(
         &self,
         accept: &[crate::RevisionId],
         reject: &[crate::RevisionId],
         history: &UndoSession,
+        history_mode: EditHistory,
+        strict: bool,
     ) -> crate::OpResult<Result<Vec<crate::RevisionId>, EditRefusal>> {
         if !history.belongs_to(self) {
             return Err(EditError::InvalidUpdate(
@@ -4458,8 +4462,19 @@ impl EditingDoc {
         let stage = self.fork(&state)?;
         let ctx = EditCtx::system("");
         let mut resolved = Vec::new();
+        let mut decisions: std::collections::HashMap<crate::RevisionId, bool> =
+            std::collections::HashMap::new();
         for (ids, accepting) in [(accept, true), (reject, false)] {
             for id in ids {
+                if strict {
+                    match decisions.get(id) {
+                        Some(decided) if *decided == accepting => continue,
+                        Some(_) => {
+                            return Err(crate::OpError::UnknownChange(id.clone()));
+                        }
+                        None => {}
+                    }
+                }
                 let target = crate::ChangeTarget::Revision(id.clone());
                 let outcome = if accepting {
                     stage.accept_change(&ctx, &target)
@@ -4467,8 +4482,13 @@ impl EditingDoc {
                     stage.reject_change(&ctx, &target)
                 };
                 match outcome {
-                    Ok(receipt) => resolved.extend(receipt.revision_ids),
-                    Err(crate::OpError::UnknownChange(_)) => {}
+                    Ok(receipt) => {
+                        for resolved_id in &receipt.revision_ids {
+                            decisions.insert(resolved_id.clone(), accepting);
+                        }
+                        resolved.extend(receipt.revision_ids);
+                    }
+                    Err(crate::OpError::UnknownChange(_)) if !strict => {}
                     Err(error) => return Err(error),
                 }
             }
@@ -4479,10 +4499,17 @@ impl EditingDoc {
         let update = deterministic::encode_diff_v1(&stage.yrs_doc().transact(), &state_vector);
         let adoption = Update::decode_v1(&update)
             .map_err(|error| EditError::InvalidUpdate(error.to_string()))?;
+        match history_mode {
+            EditHistory::Separate => history.track(self),
+            EditHistory::None => {}
+        }
         history.add_undo_barrier();
         {
             let _watch = self.watch_provenance(crate::provenance::WatchKind::All);
-            let mut txn = self.yrs_doc().transact_mut_with(HOST_ORIGIN);
+            let mut txn = match history_mode {
+                EditHistory::Separate => self.yrs_doc().transact_mut_with(self.client_id),
+                EditHistory::None => self.yrs_doc().transact_mut_with(HOST_ORIGIN),
+            };
             if self.version_nonce.load(Ordering::Relaxed) != nonce
                 || self.epoch.load(Ordering::Relaxed) != epoch
             {

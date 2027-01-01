@@ -35,6 +35,42 @@ describe('resolveDocxShortcuts', () => {
     expect(issues.map(({ code }) => code)).toEqual(['reserved-chord']);
   });
 
+  test('binds paragraph style and line spacing variants by default', () => {
+    const { owners } = resolveDocxShortcuts(undefined, { mac: false });
+    expect(owners.get('Mod+Alt+1')).toBe('paragraphStyle.heading1');
+    expect(owners.get('Mod+Alt+2')).toBe('paragraphStyle.heading2');
+    expect(owners.get('Mod+Alt+3')).toBe('paragraphStyle.heading3');
+    expect(owners.get('Mod+Shift+n')).toBe('paragraphStyle.normal');
+    expect(owners.get('Mod+1')).toBe('lineSpacing.single');
+    expect(owners.get('Mod+2')).toBe('lineSpacing.double');
+    expect(owners.get('Mod+5')).toBe('lineSpacing.oneAndHalf');
+    expect(owners.get('Mod+Shift+>')).toBe('increaseFontSize');
+    expect(owners.get('Mod+Shift+<')).toBe('decreaseFontSize');
+  });
+
+  test('style and spacing variants move and disable independently', () => {
+    const { owners } = resolveDocxShortcuts(
+      { 'paragraphStyle.heading1': 'Mod+Alt+9', 'lineSpacing.double': null },
+      { mac: false }
+    );
+    expect(owners.get('Mod+Alt+9')).toBe('paragraphStyle.heading1');
+    expect(owners.has('Mod+Alt+1')).toBe(false);
+    expect(owners.get('Mod+Alt+2')).toBe('paragraphStyle.heading2');
+    expect(owners.has('Mod+2')).toBe(false);
+    expect(owners.get('Mod+1')).toBe('lineSpacing.single');
+  });
+
+  test('a parameterized command cannot be bound directly', () => {
+    const { issues } = resolveDocxShortcuts(
+      { paragraphStyle: 'Mod+Alt+P', lineSpacing: 'Mod+Alt+S' } as never,
+      { mac: false }
+    );
+    expect(issues).toEqual([
+      { code: 'unknown-id', id: 'paragraphStyle' },
+      { code: 'unknown-id', id: 'lineSpacing' },
+    ]);
+  });
+
   test('accepts plugin ids before the plugin is active', () => {
     const { owners } = resolveDocxShortcuts({ 'plugin:acme/run': 'Mod+Alt+R' }, { mac: false });
     expect(owners.get('Mod+Alt+r')).toBe('plugin:acme/run');
@@ -58,6 +94,42 @@ describe('command controller', () => {
       args: { value: 'both' },
       chord: 'Mod+j',
     });
+  });
+
+  test('variants dispatch their command arguments', () => {
+    const controller = createDocxCommandController();
+    expect(
+      controller.shortcutAt(key({ key: '2', ctrlKey: true, altKey: true }), false)
+    ).toEqual({ id: 'paragraphStyle', args: { styleId: 'Heading2' }, chord: 'Mod+Alt+2' });
+    expect(controller.shortcutAt(key({ key: 'N', ctrlKey: true, shiftKey: true }), false)).toEqual(
+      { id: 'paragraphStyle', args: { styleId: 'Normal' }, chord: 'Mod+Shift+n' }
+    );
+    expect(controller.shortcutAt(key({ key: '5', ctrlKey: true }), false)).toEqual({
+      id: 'lineSpacing',
+      args: { value: 360 },
+      chord: 'Mod+5',
+    });
+    expect(controller.shortcutAt(key({ key: '>', ctrlKey: true, shiftKey: true }), false)).toEqual(
+      { id: 'increaseFontSize', args: null, chord: 'Mod+Shift+>' }
+    );
+    expect(controller.shortcutAt(key({ key: '<', ctrlKey: true, shiftKey: true }), false)).toEqual(
+      { id: 'decreaseFontSize', args: null, chord: 'Mod+Shift+<' }
+    );
+  });
+
+  test('descriptors list the effective variant chords per command', () => {
+    const controller = createDocxCommandController();
+    controller.setShortcuts({ 'lineSpacing.single': null, 'paragraphStyle.normal': 'Mod+Alt+0' });
+    expect(controller.store.getDescriptor('lineSpacing').shortcuts).toEqual([
+      { chord: 'Mod+5', args: { value: 360 } },
+      { chord: 'Mod+2', args: { value: 480 } },
+    ]);
+    expect(
+      controller.store
+        .getDescriptor('paragraphStyle')
+        .shortcuts.map(({ chord }) => chord)
+        .sort()
+    ).toEqual(['Mod+Alt+0', 'Mod+Alt+1', 'Mod+Alt+2', 'Mod+Alt+3']);
   });
 
   test('plugin chords stay with the plugin dispatcher and bump the revision', () => {

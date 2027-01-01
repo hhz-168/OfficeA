@@ -449,10 +449,14 @@ test('set_table_properties_patches_tblpr_and_refuses_stale_versions', async () =
   expect(JSON.stringify(payload(arm))).toBe(before);
   for (const extra of [{ op: 'patch', patch: { widthType: 'wide' } }, { op: 'patch', patch: { width: -5 } },
     { op: 'patch', patch: { width: 2500.5 } },
-    { op: 'rowHeight', patch: {} }, { op: 'patch', patch: { tableLayout: 'fixed' } }] as Record<string, unknown>[]) {
+    { op: 'rowHeight', patch: {} }, { op: 'patch', patch: { tableLayout: 'wide' } }] as Record<string, unknown>[]) {
     expect(execute(arm, tableCommand(arm, 'setTableProperties', extra)))
       .toMatchObject({ status: 'refused', reason: 'invalid-payload' });
   }
+  expect(execute(arm, tableCommand(arm, 'setTableProperties', {
+    op: 'patch', patch: { tableLayout: 'fixed' },
+  })).status).toBe('applied');
+  expect(payload(arm)!.tblPr?.tableLayout).toBe('fixed');
   expect(execute(arm, tableCommand(arm, 'setTableProperties', {
     op: 'patch', patch: { justification: 'right' }, suggesting: { name: 'W', date: '2026-01-01' },
   }))).toMatchObject({ status: 'refused', reason: 'unsupported-suggesting' });
@@ -647,4 +651,61 @@ test('suggesting_delete_table_row_stamps_a_revision_that_reject_restores', async
   })).status).toBe('applied');
   expect(payload(arm)!.rows).toHaveLength(2);
   expect(cellText(arm, cellStory(arm, 'C'))).toBe('C');
+}, TIMEOUT);
+
+test('cell_margins_text_direction_and_row_height_apply_and_clear', async () => {
+  const arm = await inCell();
+  const tcPr = () => payload(arm)!.rows[0]!.cells[0]!.tcPr as Record<string, unknown>;
+  const trPr = () => payload(arm)!.rows[0]!.trPr as Record<string, unknown>;
+  expect(execute(arm, tableCommand(arm, 'setTableCellFormat', {
+    patch: { margins: { top: 54, left: 108 } },
+  })).status).toBe('applied');
+  expect(tcPr().margins).toMatchObject({ top: 54, left: 108 });
+  expect(execute(arm, tableCommand(arm, 'setTableCellFormat', {
+    patch: { margins: { left: 216 }, textDirection: 'tbRl' },
+  })).status).toBe('applied');
+  expect(tcPr().margins).toMatchObject({ top: 54, left: 216 });
+  expect(tcPr().textDirection).toBe('tbRl');
+  expect(execute(arm, tableCommand(arm, 'setTableCellFormat', {
+    patch: { textDirection: null },
+  })).status).toBe('applied');
+  expect(tcPr().textDirection).toBeUndefined();
+
+  expect(execute(arm, tableCommand(arm, 'setTableRowHeight', { height: 720, rule: 'exact' })).status)
+    .toBe('applied');
+  expect(trPr()).toMatchObject({ height: 720, heightRule: 'exact' });
+  expect(execute(arm, tableCommand(arm, 'setTableRowHeight', { height: null, rule: 'auto' })).status)
+    .toBe('applied');
+  expect(trPr().height).toBeUndefined();
+  expect(trPr().heightRule).toBeUndefined();
+  expect(execute(arm, tableCommand(arm, 'setTableRowHeight', { height: 360 })).status).toBe('applied');
+  expect(trPr()).toMatchObject({ height: 360, heightRule: 'atLeast' });
+  expect(undo(arm).status).toBe('applied');
+  expect(trPr().height).toBeUndefined();
+}, TIMEOUT);
+
+test('cell_format_and_row_height_refuse_bad_payloads_and_suggesting', async () => {
+  const arm = await inCell();
+  const before = JSON.stringify(payload(arm));
+  for (const [kind, payload_] of [
+    ['setTableCellFormat', { patch: { margins: { top: -1 } } }],
+    ['setTableCellFormat', { patch: { margins: { start: 54 } } }],
+    ['setTableCellFormat', { patch: { textDirection: 'sideways' } }],
+    ['setTableCellFormat', { patch: { verticalAlign: 'both' } }],
+    ['setTableRowHeight', { height: 0 }],
+    ['setTableRowHeight', { height: -720 }],
+    ['setTableRowHeight', { height: 720, rule: 'sometimes' }],
+    ['setTableRowHeight', { height: '720' }],
+    ['setTableRowHeight', {}],
+  ] as const) {
+    expect(execute(arm, tableCommand(arm, kind, payload_)).status).toBe('refused');
+  }
+  const suggesting = { name: 'Reviewer', date: '2027-01-01T00:00:00Z' };
+  expect(execute(arm, tableCommand(arm, 'setTableCellFormat', {
+    patch: { margins: { top: 54 } }, suggesting,
+  })).status).toBe('refused');
+  expect(execute(arm, tableCommand(arm, 'setTableRowHeight', {
+    height: 720, suggesting,
+  })).status).toBe('refused');
+  expect(JSON.stringify(payload(arm))).toBe(before);
 }, TIMEOUT);

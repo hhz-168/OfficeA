@@ -353,6 +353,11 @@
         "left": "Trái",
         "center": "Giữa",
         "right": "Phải"
+      },
+      "layoutLabel": "Bố cục",
+      "layoutOptions": {
+        "autofit": "Tự động vừa",
+        "fixed": "Cố định"
       }
     },
     "footnoteProperties": {
@@ -478,7 +483,19 @@
         "keyboardShortcuts": "Phím tắt",
         "keyboardShortcutsDescription": "Hiển thị hộp thoại trợ giúp này",
         "insertLink": "Chèn liên kết",
-        "insertLinkDescription": "Chèn hoặc chỉnh sửa siêu liên kết"
+        "insertLinkDescription": "Chèn hoặc chỉnh sửa siêu liên kết",
+        "heading1Description": "Áp dụng kiểu Đầu đề 1",
+        "heading2Description": "Áp dụng kiểu Đầu đề 2",
+        "heading3Description": "Áp dụng kiểu Đầu đề 3",
+        "normalStyleDescription": "Áp dụng kiểu Thường",
+        "lineSpacingOneHalf": "Giãn dòng 1,5",
+        "lineSpacingDescription": "Đặt giãn dòng đoạn văn",
+        "increaseFontSizeDescription": "Tăng cỡ phông",
+        "decreaseFontSizeDescription": "Giảm cỡ phông",
+        "bulletListDescription": "Bật hoặc tắt danh sách dấu đầu dòng",
+        "addCommentDescription": "Thêm nhận xét vào vùng chọn",
+        "deleteWord": "Xóa từ",
+        "deleteWordDescription": "Xóa từ trước hoặc từ sau"
       },
       "noResults": "Không tìm thấy phím tắt nào khớp với \"{query}\"",
       "pressEscToClose": "Nhấn {key} để đóng",
@@ -693,7 +710,17 @@
     "tableAlignment": "Căn bảng",
     "alignTableLeft": "Căn trái bảng",
     "alignTableCenter": "Căn giữa bảng",
-    "alignTableRight": "Căn phải bảng"
+    "alignTableRight": "Căn phải bảng",
+    "cellMargins": "Lề ô (twip)",
+    "textDirection": "Hướng văn bản",
+    "textDirectionHorizontal": "Ngang",
+    "textDirectionVerticalRl": "Dọc, phải sang trái",
+    "textDirectionVerticalLr": "Dọc, trái sang phải",
+    "rowHeight": "Chiều cao hàng (twip)",
+    "rowHeightAuto": "Tự động",
+    "tableLayout": "Bố cục bảng",
+    "layoutAutofit": "Tự động vừa",
+    "layoutFixed": "Cố định"
   },
   "imageTransform": {
     "tooltip": "Biến đổi",
@@ -865,6 +892,7 @@
       "unsupportedSelection": "Không thể thay đổi vùng chọn này bằng lệnh này.",
       "unsupportedStory": "Không khả dụng khi đang chỉnh sửa đầu trang, chân trang hoặc ghi chú.",
       "cannotOutdent": "Đoạn văn này không có thụt lề để giảm.",
+      "mixedFontSize": "Vùng chọn có nhiều hơn một cỡ phông.",
       "nothingToUndo": "Không có gì để hoàn tác.",
       "nothingToRedo": "Không có gì để làm lại.",
       "imageRequired": "Hãy chọn một hình ảnh trước.",
