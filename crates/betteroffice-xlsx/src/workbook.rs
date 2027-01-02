@@ -59,7 +59,7 @@ use xlsx_model::numfmt::FormatConventions;
 use xlsx_model::{
     Border, BorderEdge, BorderStyle, CellFormat, CellRange, CellRef, CellValue, ChartAnchor,
     DefinedName, Fill, FreezePane, HAlign, Hyperlink, MAX_COLS, MAX_ROWS, NumberFormat, Sheet,
-    SheetChart, SheetId, SheetPicture, Stylesheet, VAlign, Workbook as WorkbookModel,
+    SheetChart, SheetId, SheetPicture, SheetShape, Stylesheet, VAlign, Workbook as WorkbookModel,
 };
 #[cfg(test)]
 use xlsx_ops::cell_state_for_input_no_eval;
@@ -736,6 +736,7 @@ struct ChartCache {
     edited: HashMap<(String, String), Option<Arc<ChartSpace>>>,
     /// the pictures each source sheet draws, as authored.
     pictures: HashMap<usize, Arc<Vec<SheetPicture>>>,
+    shapes: HashMap<usize, Arc<Vec<SheetShape>>>,
 }
 
 struct CachedChartSpace {
@@ -4155,6 +4156,7 @@ impl Workbook {
             metrics,
             gridlines,
             &self.sheet_pictures(sheet),
+            &self.sheet_shapes(sheet),
             self.text_runs_lookup(&|at: CellRef| self.painted_text_runs(sheet, at)),
             |chart| self.resolve_chart_space(&sheet_ref.name, chart),
         )
@@ -4283,6 +4285,7 @@ impl Workbook {
             viewport,
             &ghosts,
             &self.sheet_pictures(sheet),
+            &self.sheet_shapes(sheet),
             |chart| self.resolve_chart_space(&owner, chart),
             None,
             Some(&geometry),
@@ -4680,6 +4683,7 @@ impl Workbook {
             geometry,
             Some(MAX_DISPLAY_CELLS),
             &self.sheet_pictures(sheet),
+            &self.sheet_shapes(sheet),
             self.text_runs_lookup(&|at: CellRef| self.painted_text_runs(sheet, at)),
             |chart| self.resolve_chart_space(&sheet_ref.name, chart),
             |rows, cols| {
@@ -4771,6 +4775,7 @@ impl Workbook {
             &geometry,
             None,
             &self.sheet_pictures(sheet),
+            &self.sheet_shapes(sheet),
             self.text_runs_lookup(&|at: CellRef| self.painted_text_runs(sheet, at)),
             |chart| self.resolve_chart_space(&owner, chart),
             |rows, cols| {
@@ -8657,6 +8662,40 @@ impl Workbook {
                 .collect(),
             None => authored.to_vec(),
         }
+    }
+
+    /// The shapes `sheet` draws, anchored where a save places them.
+    ///
+    /// For betteroffice-agents, no promise.
+    #[doc(hidden)]
+    pub fn sheet_shapes(&self, sheet: SheetId) -> Vec<SheetShape> {
+        let index = sheet.0 as usize;
+        let (Some(origin), Some(package)) = (
+            self.preserved.origins.get(index).copied().flatten(),
+            self.source_package.as_ref(),
+        ) else {
+            return Vec::new();
+        };
+        let authored = self.source_shapes(package, origin);
+        match self.preserved.axes.get(index).and_then(Option::as_ref) {
+            Some(axes) => authored
+                .iter()
+                .filter_map(|shape| {
+                    Some(SheetShape {
+                        anchor: xlsx_parse::followed_anchor(&shape.anchor, axes)?,
+                        ..shape.clone()
+                    })
+                })
+                .collect(),
+            None => authored.to_vec(),
+        }
+    }
+
+    fn source_shapes(&self, package: &PackageSlot, origin: usize) -> Arc<Vec<SheetShape>> {
+        let mut cache = self.chart_cache.lock().unwrap_or_else(|e| e.into_inner());
+        Arc::clone(cache.shapes.entry(origin).or_insert_with(|| {
+            Arc::new(package.source_sheet_shapes(origin, &self.model.styles.theme))
+        }))
     }
 
     fn source_pictures(&self, package: &PackageSlot, origin: usize) -> Arc<Vec<SheetPicture>> {

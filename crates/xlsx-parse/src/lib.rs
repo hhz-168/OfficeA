@@ -25,6 +25,7 @@ mod rich_text;
 mod rich_text_tests;
 #[cfg(any(test, feature = "test-oracle"))]
 mod save_oracle;
+mod shapes;
 mod styles;
 mod table_style;
 mod tree;
@@ -78,6 +79,7 @@ pub use rich_text::{MAX_RICH_TEXT_RUNS, MAX_RICH_TEXT_RUNS_PER_ITEM, MAX_RICH_TE
 #[cfg(any(test, feature = "test-oracle"))]
 #[doc(hidden)]
 pub use save_oracle::with_legacy_save_path;
+pub use shapes::sheet_shapes;
 #[cfg(feature = "test-counters")]
 pub use styles::legacy_style_reads;
 #[doc(hidden)]

@@ -14,6 +14,7 @@ mod print_header_footer;
 mod print_layout;
 mod print_page;
 pub mod region;
+mod shape;
 mod table_style;
 pub mod text_runs;
 pub mod wrap;
@@ -38,7 +39,7 @@ use xlsx_model::value::CellValue;
 use xlsx_model::workbook::{ColumnDefaults, Hyperlink, Sheet};
 use xlsx_model::{
     CellRange, CellRef, DifferentialFormat, Fill, HAlign, MAX_COLS, MAX_ROWS, RichRun, SheetChart,
-    SheetId, SheetPicture, Table, VAlign, Workbook,
+    SheetId, SheetPicture, SheetShape, Table, VAlign, Workbook,
 };
 
 use table_style::SheetTables;
@@ -688,6 +689,7 @@ pub fn build_display_list_with_text_runs(
         viewport,
         &[],
         &[],
+        &[],
         |chart| {
             Err::<ChartSpace, _>(RenderError::ChartSourceUnavailable {
                 part: chart.part.clone(),
@@ -738,7 +740,7 @@ where
     F: FnMut(&SheetChart) -> Result<R, RenderError>,
     R: Into<Arc<ChartSpace>>,
 {
-    build_frame(wb, sheet, viewport, ghosts, &[], resolver, None)
+    build_frame(wb, sheet, viewport, ghosts, &[], &[], resolver, None)
 }
 
 #[doc(hidden)]
@@ -765,6 +767,7 @@ where
         geometry,
         max_cells,
         pictures,
+        &[],
         None,
         resolver,
         |_, _| CellFormats::new(),
@@ -798,6 +801,7 @@ where
         geometry,
         max_cells,
         pictures,
+        &[],
         text_runs,
         resolver,
         |_, _| CellFormats::new(),
@@ -817,6 +821,7 @@ pub fn build_display_list_with_geometry_and_formats<F, R>(
     geometry: &GridGeometry,
     max_cells: Option<u64>,
     pictures: &[SheetPicture],
+    shapes: &[SheetShape],
     text_runs: Option<&CellTextRuns<'_>>,
     resolver: F,
     formats: impl FnOnce(&[Range<u32>], &[Range<u32>]) -> CellFormats,
@@ -831,6 +836,7 @@ where
         viewport,
         ghosts,
         pictures,
+        shapes,
         resolver,
         None,
         Some(geometry),
@@ -864,6 +870,7 @@ where
         viewport,
         &[],
         pictures,
+        &[],
         resolver,
         Some((metrics, gridlines)),
         text_runs,
@@ -898,6 +905,7 @@ pub fn build_print_display_list_with_geometry<F, R>(
     metrics: &PrintMetrics,
     gridlines: bool,
     pictures: &[SheetPicture],
+    shapes: &[SheetShape],
     text_runs: Option<&CellTextRuns<'_>>,
     resolver: F,
 ) -> Result<DisplayList, RenderError>
@@ -911,6 +919,7 @@ where
         viewport,
         &[],
         pictures,
+        shapes,
         resolver,
         Some((metrics, gridlines)),
         Some(geometry),
@@ -921,12 +930,14 @@ where
     )
 }
 
+#[allow(clippy::too_many_arguments)]
 fn build_frame<F, R>(
     wb: &Workbook,
     sheet: SheetId,
     viewport: &Viewport,
     ghosts: &[GhostEdit],
     pictures: &[SheetPicture],
+    shapes: &[SheetShape],
     resolver: F,
     print: Option<(&PrintMetrics, bool)>,
 ) -> Result<DisplayList, RenderError>
@@ -934,7 +945,9 @@ where
     F: FnMut(&SheetChart) -> Result<R, RenderError>,
     R: Into<Arc<ChartSpace>>,
 {
-    build_frame_with_text_runs(wb, sheet, viewport, ghosts, pictures, resolver, print, None)
+    build_frame_with_text_runs(
+        wb, sheet, viewport, ghosts, pictures, shapes, resolver, print, None,
+    )
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -944,6 +957,7 @@ fn build_frame_with_text_runs<F, R>(
     viewport: &Viewport,
     ghosts: &[GhostEdit],
     pictures: &[SheetPicture],
+    shapes: &[SheetShape],
     resolver: F,
     print: Option<(&PrintMetrics, bool)>,
     text_runs: Option<&CellTextRuns<'_>>,
@@ -958,6 +972,7 @@ where
         viewport,
         ghosts,
         pictures,
+        shapes,
         resolver,
         print,
         None,
@@ -976,6 +991,7 @@ pub fn build_frame_with_geometry<F, R>(
     viewport: &Viewport,
     ghosts: &[GhostEdit],
     pictures: &[SheetPicture],
+    shapes: &[SheetShape],
     mut resolver: F,
     print: Option<(&PrintMetrics, bool)>,
     geometry: Option<&GridGeometry>,
@@ -1620,6 +1636,8 @@ where
     let mut charts = Vec::new();
     let mut pictures =
         picture::PictureLayer::new(pictures, geom, &paint_viewport, frozen_rows, frozen_cols);
+    let mut shapes =
+        shape::ShapeLayer::new(shapes, geom, &paint_viewport, frozen_rows, frozen_cols);
     chart::render_charts(
         sheet_ref,
         geom,
@@ -1629,9 +1647,13 @@ where
         &mut commands,
         &mut charts,
         &mut resolver,
-        &mut |chart, commands| pictures.paint_below(chart, commands),
+        &mut |chart, commands| {
+            pictures.paint_below(chart, commands);
+            shapes.paint_below(chart, commands);
+        },
     )?;
     pictures.paint_rest(&mut commands);
+    shapes.paint_rest(&mut commands);
 
     if let Some(x) = cols.divider {
         commands.push(DrawCmd::Line {
@@ -4063,6 +4085,7 @@ mod tests {
                     &vp,
                     &[],
                     &[],
+                    &[],
                     |_| -> Result<ChartSpace, _> { unreachable!() },
                     None,
                     None,
@@ -5647,6 +5670,7 @@ mod tests {
             &vp,
             &[],
             &[],
+            &[],
             |chart| {
                 Err::<ChartSpace, _>(RenderError::ChartSourceUnavailable {
                     part: chart.part.clone(),
@@ -5724,6 +5748,7 @@ mod tests {
             &wb,
             SheetId(0),
             &vp,
+            &[],
             &[],
             &[],
             |chart| {
@@ -5840,6 +5865,7 @@ mod tests {
             &[],
             &geometry,
             None,
+            &[],
             &[],
             None,
             resolver,

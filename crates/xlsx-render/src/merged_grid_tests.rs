@@ -78,6 +78,7 @@ fn frame_lines(wb: &Workbook, vp: &Viewport, print: Option<(&PrintMetrics, bool)
         vp,
         &[],
         &[],
+        &[],
         |chart| {
             Err::<ChartSpace, _>(RenderError::ChartSourceUnavailable {
                 part: chart.part.clone(),
@@ -1307,6 +1308,7 @@ fn hostile_merges_preserve_every_cell_outside_validated_scrolled_anchors() {
                 &geom,
                 None,
                 &[],
+                &[],
                 None,
                 |_| -> Result<ChartSpace, _> { unreachable!() },
                 |requested_rows, requested_cols| {
@@ -1723,6 +1725,7 @@ fn stale_geometry_after_merge_removal_keeps_the_visible_frame() {
         &geom,
         None,
         &[],
+        &[],
         None,
         |_| -> Result<ChartSpace, _> { unreachable!() },
         |requested_rows, requested_cols| {
@@ -1764,6 +1767,7 @@ fn scrolled_merges_keep_static_fill_and_visible_format_ranges() {
                 &[],
                 geometry,
                 None,
+                &[],
                 &[],
                 None,
                 |_| -> Result<ChartSpace, _> { unreachable!() },
@@ -1816,6 +1820,7 @@ fn print_ignores_ghosts_on_merge_anchors_from_an_earlier_page() {
             &vp,
             ghosts,
             &[],
+            &[],
             |_| -> Result<ChartSpace, _> { unreachable!() },
             Some((&metrics, false)),
             Some(&geom),
@@ -1865,6 +1870,7 @@ fn print_page_keeps_visible_format_ranges_and_links_across_a_merge() {
             &wb,
             SheetId(0),
             &vp,
+            &[],
             &[],
             &[],
             |_| -> Result<ChartSpace, _> { unreachable!() },
@@ -1946,6 +1952,7 @@ fn hidden_anchor_skips_formats_ghosts_and_link_label() {
             &[ghost],
             &geom,
             None,
+            &[],
             &[],
             None,
             |chart| {

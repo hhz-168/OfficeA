@@ -219,6 +219,7 @@ fn unscrolled_merges_keep_the_original_frame_and_format_ranges() {
         &geometry,
         None,
         &[],
+        &[],
         None,
         |_| -> Result<ooxml_drawingml::chart::ChartSpace, _> { unreachable!() },
         |rows, cols| {

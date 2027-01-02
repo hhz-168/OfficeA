@@ -158,6 +158,7 @@ impl Workbook {
             geometry,
             None,
             &self.sheet_pictures(sheet),
+            &self.sheet_shapes(sheet),
             self.text_runs_lookup(&runs),
             |chart| self.outcome_chart_space(&after, &owner, chart),
             |rows, cols| {

@@ -37,8 +37,8 @@ macro_rules! open_timing {
 pub use addr::{CellRange, CellRef, ColId, MAX_COLS, MAX_ROWS, RowId, SheetId};
 pub use chart::{
     AnchorCell, AnchorEditAs, AnchorExtent, AnchorPos, ChartAnchor, ChartEdit, ChartMetadata,
-    ChartRef, ChartRefKind, ChartSeriesInfo, ChartSeriesName, PictureCrop, SheetChart,
-    SheetPicture,
+    ChartRef, ChartRefKind, ChartSeriesInfo, ChartSeriesName, PictureCrop, ShapeLine,
+    ShapeParagraph, ShapeTextRun, SheetChart, SheetPicture, SheetShape,
 };
 pub use date::DateSystem;
 pub use rich_text::{RichRun, RunBaseline, RunStyle, RunUnderline};

@@ -2,7 +2,7 @@ use std::collections::HashSet;
 use std::sync::OnceLock;
 
 use ooxml_opc::SourceContainer;
-use xlsx_model::{SheetPicture, Stylesheet, Workbook as WorkbookModel, Xf};
+use xlsx_model::{SheetPicture, SheetShape, Stylesheet, Theme, Workbook as WorkbookModel, Xf};
 use xlsx_parse::{
     AlternateContentSources, PackageFacts, PackageFactsEncoder, PackageFactsView, PreservedPackage,
     SheetAxes,
@@ -216,6 +216,41 @@ impl PackageSlot {
                 .collect::<Vec<_>>(),
         ));
         xlsx_parse::sheet_pictures(&parts, path)
+    }
+
+    /// The shapes source sheet `sheet` draws; deferred inflation as pictures.
+    pub(crate) fn source_sheet_shapes(&self, sheet: usize, theme: &Theme) -> Vec<SheetShape> {
+        let (source, facts) = match self {
+            Self::Present(package) => return package.source_sheet_shapes(sheet, theme),
+            Self::Deferred {
+                source,
+                facts,
+                rebuilt,
+                ..
+            } => match rebuilt.get() {
+                Some(Ok(package)) => return package.source_sheet_shapes(sheet, theme),
+                _ => (source, facts),
+            },
+        };
+        let Some(path) = PackageFactsView::from_facts(facts).source_sheet_part(sheet) else {
+            return Vec::new();
+        };
+        let inflate = |names: &[String]| {
+            ooxml_opc::unzip_parts_where(source.as_bytes(), u64::MAX, |name| {
+                names.iter().any(|wanted| same_part(name, wanted))
+            })
+            .unwrap_or_default()
+        };
+        let mut parts = inflate(&[xlsx_parse::relationship_part_of(path)]);
+        let Some(drawings) = parts
+            .first()
+            .and_then(|(_, rels)| xlsx_parse::sheet_drawing_targets(rels, path))
+            .filter(|drawings| !drawings.is_empty())
+        else {
+            return Vec::new();
+        };
+        parts.extend(inflate(&drawings));
+        xlsx_parse::sheet_shapes(&parts, path, theme)
     }
 
     /// The bytes of source part `path`.

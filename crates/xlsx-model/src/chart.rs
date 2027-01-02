@@ -195,6 +195,60 @@ pub struct SheetPicture {
     pub crop: PictureCrop,
 }
 
+/// A shape outline as authored; width in points.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ShapeLine {
+    pub color: String,
+    pub width_pt: f64,
+    /// `a:prstDash` value (`dash`, `dot`, ...); `None` is solid.
+    pub dash: Option<String>,
+    pub head_arrow: bool,
+    pub tail_arrow: bool,
+}
+
+/// One run of shape text; color resolved to `#rrggbb`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ShapeTextRun {
+    pub text: String,
+    pub size_pt: f64,
+    pub bold: bool,
+    pub italic: bool,
+    pub color: Option<String>,
+    pub font_family: Option<String>,
+}
+
+/// One paragraph of shape text; `align` is the DrawingML `algn` value.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ShapeParagraph {
+    pub align: Option<String>,
+    pub runs: Vec<ShapeTextRun>,
+}
+
+/// An autoshape or connector (`xdr:sp` / `xdr:cxnSp`) a worksheet drawing
+/// anchors. Not held by the sheet: read from the source package when a frame
+/// is drawn, like [`SheetPicture`]. Colors are resolved against the workbook
+/// theme at read time.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SheetShape {
+    pub drawing: String,
+    pub anchor_index: usize,
+    pub anchor: ChartAnchor,
+    /// `a:prstGeom` preset name; `line` for a connector without geometry.
+    pub preset: String,
+    /// Guide adjustments as fractions (ECMA-376 value / 100000).
+    pub adjustments: Vec<(String, f64)>,
+    pub flip_h: bool,
+    pub flip_v: bool,
+    pub rotation_deg: f64,
+    /// Resolved fill `#rrggbb`; `None` paints no fill.
+    pub fill: Option<String>,
+    pub line: Option<ShapeLine>,
+    pub paragraphs: Vec<ShapeParagraph>,
+    /// `a:bodyPr` vertical anchor: `t`, `ctr`, or `b`.
+    pub text_anchor: Option<String>,
+    pub connector: bool,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "action", rename_all = "snake_case", deny_unknown_fields)]
 pub enum ChartEdit {
