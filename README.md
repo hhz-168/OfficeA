@@ -13,8 +13,10 @@ DOM and IME; everything that can be Rust, is Rust.
 
 Early development. All three formats are measured against OnlyOffice and
 LibreOffice on public corpora; under the measurement conditions stated for
-each format below, OfficeA currently leads OnlyOffice in Word, Excel, and
-PowerPoint.
+each format below, OfficeA currently leads OnlyOffice in Word and Excel
+calculation on both development and holdout sets, and in Excel print and
+PowerPoint on the development sets (their holdout results, disclosed
+below, do not reproduce those two leads).
 
 ### Word (DOCX)
 
@@ -57,6 +59,10 @@ Paired per workbook, OfficeA wins 4, ties 95, and loses 1 against
 OnlyOffice. (OnlyOffice's conversion API merely replays cached values, so
 its engine was measured through Document Builder forced recalculation.)
 Unedited parts are written back byte-identical (100% on this corpus).
+Two later 100-workbook holdout sets that were not used for development
+showed the same ordering: OfficeA 100.000% against OnlyOffice's 98.822%
+(paired 5/95/0), then 99.760% against 99.733% — although on that second
+set, under a looser 1e-6 tolerance band, OnlyOffice leads instead.
 
 Print fidelity, measured on the 82 of those 100 workbooks that have a
 Microsoft 365 on Windows oracle PDF (18 have none and are excluded, a
@@ -76,7 +82,12 @@ reported separately (OfficeA median 0.790, paired 11/0/2 there):
 
 Paired per workbook on the uniform subset, OfficeA wins 44, ties 6, and
 loses 19 against OnlyOffice; on all 82 workbooks the median is 0.886
-against OnlyOffice's 0.847 (paired 55/6/21). Caveat: the oracle is a
+against OnlyOffice's 0.847 (paired 55/6/21). This print lead did not
+reproduce as a dual (median + paired) lead on two later holdout sets
+that were not used for development: on a 74-workbook uniform subset the
+median was 0.8873 against OnlyOffice's 0.8879 (paired 47/7/20), and on
+a second 75-workbook uniform subset 0.9013 against 0.9045 (paired
+51/5/19). Caveat: the oracle is a
 single Microsoft 365 on Windows build, and for 34 A4 workbooks its PDF
 pages are Letter (paper substitution at generation time), so fit and
 pagination comparisons carry that systematic difference.
@@ -105,8 +116,13 @@ slides, OnlyOffice's median was 0.9348 against this fork's 0.9320,
 paired 39 wins, 3 ties, and 57 losses (same oracle, SSIM, and datetime
 conditions; the one hidden-slide presentation is excluded because
 OnlyOffice includes hidden slides). Fixes since that measurement were
-developed against that holdout, so it no longer counts as unseen; a
-fresh holdout is needed before claiming the lead generalises.
+developed against that holdout, so it no longer counts as unseen. A
+second, freshly drawn 100-presentation holdout set also did not
+reproduce the lead: on the 98 without hidden slides, OnlyOffice's
+median was 0.9447 against this fork's 0.9397, paired 37 wins, 3 ties,
+and 58 losses (same conditions). The PowerPoint lead above is therefore
+a development-set result; it should not be read as generalising until a
+fresh unseen set reproduces it.
 
 Known limitations: the Word oracle is a single Word for Mac build
 (Windows Word pagination may differ systematically); the public corpora
