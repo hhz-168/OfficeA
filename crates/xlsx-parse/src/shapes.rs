@@ -301,8 +301,7 @@ fn custom_path(geom: &Element) -> Option<Vec<ShapePathCommand>> {
                     current = (x, y);
                 }
                 "arcTo" => {
-                    let attr =
-                        |name: &str| node.attribute_local(name).and_then(&coord);
+                    let attr = |name: &str| node.attribute_local(name).and_then(&coord);
                     let (w_r, h_r) = (attr("wR")? / width, attr("hR")? / height);
                     let start = attr("stAng")? / 60_000.0;
                     let sweep = attr("swAng")? / 60_000.0;
