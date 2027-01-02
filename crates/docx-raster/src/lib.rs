@@ -286,6 +286,28 @@ pub fn render_page_cached_scaled(
         .pages
         .get(page_ordinal)
         .ok_or_else(|| format!("page ordinal {page_ordinal} is out of range"))?;
+    let page_width = page
+        .width
+        .as_f64()
+        .filter(|value| value.is_finite() && *value > 0.0)
+        .ok_or_else(|| "page width must be finite and positive".to_string())?;
+    let page_height = page
+        .height
+        .as_f64()
+        .filter(|value| value.is_finite() && *value > 0.0)
+        .ok_or_else(|| "page height must be finite and positive".to_string())?;
+    let scale = ooxml_raster::fit_surface_scale(
+        page_width,
+        page_height,
+        scale,
+        MAX_PAGE_DIM,
+        MAX_PAGE_PIXELS,
+    );
+    if scale <= 0.0 {
+        return Err(format!(
+            "page is {page_width}x{page_height}px, past the {MAX_PAGE_PIXELS}-pixel surface cap"
+        ));
+    }
     let width = scaled_page_dimension(&page.width, "page width", scale)?;
     let height = scaled_page_dimension(&page.height, "page height", scale)?;
     validate_page_surface(width, height)?;

@@ -106,7 +106,7 @@ fn used_range_render_defaults_when_no_range_given() {
 }
 
 #[test]
-fn pixmap_guard_rejects_a_huge_range() {
+fn cell_guard_rejects_a_huge_range() {
     let bytes = sample_xlsx();
     let wb = load_workbook(&bytes).unwrap();
     let sheet = resolve_sheet(&wb, None).unwrap();
@@ -116,12 +116,11 @@ fn pixmap_guard_rejects_a_huge_range() {
         ..RenderOptions::default()
     };
     let err = render(&wb, sheet, &opts).unwrap_err();
-    assert!(err.contains("cap"), "unexpected error: {err}");
-    assert!(err.contains(&MAX_PIXMAP_DIM.to_string()));
+    assert!(err.contains("display-list cap"), "unexpected error: {err}");
 }
 
 #[test]
-fn scale_pushes_a_modest_range_past_the_guard() {
+fn scale_past_the_guard_paints_at_a_reduced_scale() {
     let bytes = sample_xlsx();
     let wb = load_workbook(&bytes).unwrap();
     let sheet = resolve_sheet(&wb, None).unwrap();
@@ -138,7 +137,7 @@ fn scale_pushes_a_modest_range_past_the_guard() {
         )
         .is_ok()
     );
-    let err = render(
+    let out = render(
         &wb,
         sheet,
         &RenderOptions {
@@ -147,8 +146,10 @@ fn scale_pushes_a_modest_range_past_the_guard() {
             ..RenderOptions::default()
         },
     )
-    .unwrap_err();
-    assert!(err.contains("cap"), "unexpected error: {err}");
+    .unwrap();
+    let (w, h) = png_dimensions(&out.bytes);
+    assert!(w <= MAX_PIXMAP_DIM && h <= MAX_PIXMAP_DIM, "{w}x{h}");
+    assert!(u64::from(w) * u64::from(h) <= 16_777_216, "{w}x{h}");
 }
 
 #[test]

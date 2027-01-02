@@ -920,6 +920,14 @@ fn linked_value_format<E: ChartXml>(
     group.series.first()?.value_format.clone()
 }
 
+/// The tick-label turn an axis states, or `None` for Office's automatic
+/// sentinel, which the layout resolves from how crowded the labels are.
+fn parse_label_rotation<E: ChartXml>(axis: &E) -> Option<f64> {
+    let body = child(child(axis, "txPr")?, "bodyPr")?;
+    let rot: f64 = body.attribute(None, "rot")?.trim().parse().ok()?;
+    (rot.is_finite() && rot != -60_000_000.0).then_some(rot / 60_000.0)
+}
+
 fn parse_axis<E: ChartXml>(axis: &E) -> ChartAxis {
     let scaling = child(axis, "scaling");
     let crosses = val_attr(child(axis, "crosses"));
@@ -972,6 +980,7 @@ fn parse_axis<E: ChartXml>(axis: &E) -> ChartAxis {
             child(axis, "minorGridlines").and_then(|gridlines| child(gridlines, "spPr")),
         ),
         text: parse_text_properties(child(axis, "txPr")),
+        label_rotation_deg: parse_label_rotation(axis),
         line: parse_line(child(axis, "spPr")),
     }
 }
@@ -1334,6 +1343,23 @@ mod tests {
         let axes = parsed.axes.unwrap();
         assert_eq!(axes.category.unwrap().labels.unwrap(), ["Q1"]);
         assert_eq!(axes.value.unwrap().max, Some(9.0));
+    }
+
+    #[test]
+    fn an_axis_label_turn_parses_and_the_automatic_sentinel_does_not() {
+        let axis = |rot: &str| {
+            Node::el(
+                "catAx",
+                vec![Node::el(
+                    "txPr",
+                    vec![Node::el("bodyPr", Vec::new()).attr("rot", rot)],
+                )],
+            )
+        };
+        assert_eq!(parse_label_rotation(&axis("-2700000")), Some(-45.0));
+        assert_eq!(parse_label_rotation(&axis("0")), Some(0.0));
+        assert_eq!(parse_label_rotation(&axis("-60000000")), None);
+        assert_eq!(parse_label_rotation(&Node::el("catAx", Vec::new())), None);
     }
 
     #[test]

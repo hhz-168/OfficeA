@@ -9,7 +9,6 @@ use docx_layout::display_list::DisplayList;
 use docx_raster::{
     ImageCache, ImageMap, ImageScope, RenderResources, RenderedPage, scoped_image_key,
 };
-use serde_json::Number;
 
 use crate::font::BackstopFonts;
 use crate::render_layout::display_font_chains;
@@ -80,34 +79,6 @@ impl ImageRegistry {
         self.entries.insert(key, bytes.to_vec());
         Ok(())
     }
-}
-
-fn validate_render_size(width: u32, height: u32) -> Result<()> {
-    if width > MAX_PIXMAP_DIM || height > MAX_PIXMAP_DIM {
-        return Err(Error::RenderTooLarge {
-            width,
-            height,
-            max: MAX_PIXMAP_DIM,
-        });
-    }
-    if u64::from(width) * u64::from(height) > MAX_PIXMAP_PIXELS {
-        return Err(Error::RenderAreaTooLarge {
-            width,
-            height,
-            max_pixels: MAX_PIXMAP_PIXELS,
-        });
-    }
-    Ok(())
-}
-
-/// The pixel extent the raster backend would allocate, or `None` when the
-/// backend rejects the number before allocating anything.
-fn page_pixels(number: &Number, scale: f32) -> Option<u32> {
-    let value = number.as_f64()? * f64::from(scale);
-    if !value.is_finite() || value <= 0.0 {
-        return None;
-    }
-    Some(value.ceil().min(f64::from(u32::MAX)) as u32)
 }
 
 pub(crate) fn validate_scale(options: &RenderOptions) -> Result<()> {
@@ -192,9 +163,9 @@ impl Document {
     }
 
     /// Rasterizes one display-list page to deterministic PNG bytes. A page past
-    /// [`MAX_PIXMAP_DIM`] or [`MAX_PIXMAP_PIXELS`] is refused before any surface
-    /// is allocated; an image the backend cannot draw is drawn as a placeholder
-    /// in its frame and counted.
+    /// [`MAX_PIXMAP_DIM`] or [`MAX_PIXMAP_PIXELS`] at the requested scale paints
+    /// at a reduced scale that fits instead of failing; an image the backend
+    /// cannot draw is drawn as a placeholder in its frame and counted.
     /// Glyph outlines and decoded images are cached on the document, so a page
     /// reuses what earlier pages extracted and decoded; an export past either
     /// cache's cap re-does what it evicted.
@@ -239,14 +210,6 @@ impl Document {
         report: Option<Vec<FontSubstitution>>,
     ) -> Result<RenderedPage> {
         let scale = options.scale;
-        if let Some(page) = display_list.pages.get(page_ordinal)
-            && let (Some(width), Some(height)) = (
-                page_pixels(&page.width, scale),
-                page_pixels(&page.height, scale),
-            )
-        {
-            validate_render_size(width, height)?;
-        }
         let mut fonts = self.fonts.lock().unwrap_or_else(PoisonError::into_inner);
         let page_report = self.prepare_display_fonts(
             &mut fonts,

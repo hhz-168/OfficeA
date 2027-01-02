@@ -125,7 +125,7 @@ impl Workbook {
             ..
         } = outcome;
         let sheet_ref = after.sheet(sheet).ok_or(Error::SheetOutOfRange(sheet))?;
-        let (viewport, width, height) = png_viewport(sheet_ref, geometry, options)?;
+        let (viewport, width, height, scale) = png_viewport(sheet_ref, geometry, options)?;
         let runs = |at: CellRef| {
             if written.contains(&(sheet, at)) {
                 None
@@ -176,10 +176,10 @@ impl Workbook {
                 formats
             },
         )?;
-        let display_list = if options.scale == 1.0 {
+        let display_list = if scale == 1.0 {
             display_list
         } else {
-            scaled(display_list, options.scale)
+            scaled(display_list, scale)
         };
         self.rasterize_display_list(&display_list, width, height, None, options.fonts)
     }

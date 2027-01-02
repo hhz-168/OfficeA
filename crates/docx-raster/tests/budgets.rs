@@ -95,30 +95,28 @@ fn carlito() -> (FontStore, FontChains) {
 }
 
 /// The published entry point is what a direct consumer of this crate calls, so
-/// the surface cap has to live inside it rather than in a facade above it.
+/// the surface cap has to live inside it rather than in a facade above it. A
+/// page past the cap paints at a reduced scale inside it, allocating only
+/// the capped surface.
 #[test]
 fn the_published_entry_point_caps_the_page_surface_it_allocates() {
     const { assert!(4096_u64 * 4097 > MAX_PAGE_PIXELS) };
     let (fonts, chains, images) = (FontStore::new(), FontChains::new(), ImageMap::new());
     let resources = RenderResources::new(&fonts, &chains, &images);
-    for (width, height, message) in [
-        (
-            f64::from(MAX_PAGE_DIM) + 1.0,
-            1.0,
-            "page is 16385x1px, past the 16384px per-side cap",
-        ),
-        (
-            4096.0,
-            4097.0,
-            "page is 4096x4097px, past the 16777216-pixel surface cap",
-        ),
-    ] {
+    for (width, height) in [(f64::from(MAX_PAGE_DIM) + 1.0, 1.0), (4096.0, 4097.0)] {
         let scene = list(width, height, Vec::new());
         let (result, allocated) = allocated_by(|| render_png(&scene, 0, &resources));
-        assert_eq!(result.unwrap_err(), message);
+        let bytes = result.unwrap();
+        let painted_w = u32::from_be_bytes(bytes[16..20].try_into().unwrap());
+        let painted_h = u32::from_be_bytes(bytes[20..24].try_into().unwrap());
         assert!(
-            allocated < MIB,
-            "{width}x{height} allocated {allocated} bytes before the cap refused it"
+            painted_w <= MAX_PAGE_DIM && painted_h <= MAX_PAGE_DIM,
+            "{painted_w}x{painted_h}"
+        );
+        assert!(u64::from(painted_w) * u64::from(painted_h) <= MAX_PAGE_PIXELS);
+        assert!(
+            allocated < MAX_PAGE_PIXELS * 16,
+            "{width}x{height} allocated {allocated} bytes"
         );
     }
 }

@@ -887,3 +887,27 @@ fn shifted_underlines_follow_run_baselines() {
     assert_eq!(rows[1], rows[0].iter().map(|y| y - 8).collect::<Vec<_>>());
     assert_eq!(rows[2], rows[0].iter().map(|y| y + 8).collect::<Vec<_>>());
 }
+
+#[test]
+fn a_poster_slide_paints_at_a_reduced_scale_instead_of_failing() {
+    let (fonts, font) = font_store();
+    let images = assets();
+    let resources = RenderResources::new(&fonts, &images).with_label_font(Some(font));
+    let mut list = slide(vec![]);
+    list.width = 3360.0;
+    list.height = 4704.0;
+    let options = RenderOptions {
+        scale: 150.0 / 96.0,
+        ..RenderOptions::default()
+    };
+    let rendered = render_slide(&list, &resources, &options).unwrap();
+    assert!(rendered.width <= pptx_raster::MAX_SLIDE_DIM);
+    assert!(rendered.height <= pptx_raster::MAX_SLIDE_DIM);
+    assert!(
+        u64::from(rendered.width) * u64::from(rendered.height) <= pptx_raster::MAX_SLIDE_PIXELS,
+        "{}x{}",
+        rendered.width,
+        rendered.height
+    );
+    assert!(rendered.width > 3360, "{}", rendered.width);
+}

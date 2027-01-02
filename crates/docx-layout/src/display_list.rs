@@ -3066,6 +3066,8 @@ struct ChartAxisIn {
     #[serde(default)]
     text: Option<ChartTextIn>,
     #[serde(default)]
+    label_rotation_deg: Option<f64>,
+    #[serde(default)]
     major_gridline_line: Option<ChartLineIn>,
     #[serde(default)]
     minor_gridline_line: Option<ChartLineIn>,
@@ -12392,6 +12394,7 @@ fn plot_axis_from(axis: &ChartAxisIn) -> PlotAxis<'_> {
         title: axis.title.as_deref(),
         hidden: axis.hidden,
         text: plot_text_from(axis.text.as_ref()),
+        label_rotation_deg: axis.label_rotation_deg,
         line: None,
         major_gridline: axis.major_gridline_line.as_ref().map(plot_line_from),
         minor_gridline: axis.minor_gridline_line.as_ref().map(plot_line_from),

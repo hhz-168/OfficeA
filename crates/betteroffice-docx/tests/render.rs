@@ -672,53 +672,47 @@ fn rejects_an_image_registration_the_backend_could_never_match() {
 }
 
 #[test]
-fn rejects_a_page_wider_than_the_per_side_budget() {
-    let error = document()
+fn a_page_wider_than_the_per_side_budget_paints_at_a_reduced_scale() {
+    let rendered = document()
         .render_display_list_png(&sized_page(MAX_PIXMAP_DIM as u64 + 1, 1, vec![]), 0)
-        .unwrap_err();
-    assert_eq!(
-        error.to_string(),
-        "requested render is 16385x1px, exceeds the 16384px per-side cap; lower the page dimensions"
+        .unwrap();
+    let (width, height, _) = decode(&rendered.bytes);
+    assert!(
+        width <= MAX_PIXMAP_DIM && width > MAX_PIXMAP_DIM - 2,
+        "{width}"
     );
+    assert_eq!(height, 1);
 }
 
 #[test]
-fn rejects_a_page_over_the_area_budget_that_fits_the_per_side_budget() {
-    let error = document()
+fn a_page_over_the_area_budget_paints_at_a_reduced_scale() {
+    let rendered = document()
         .render_display_list_png(&sized_page(4096, 4097, vec![]), 0)
-        .unwrap_err();
-    assert_eq!(
-        error.to_string(),
-        "requested render is 4096x4097px, exceeds the 16777216-pixel allocation cap; lower the page dimensions"
+        .unwrap();
+    let (width, height, _) = decode(&rendered.bytes);
+    assert!(
+        u64::from(width) * u64::from(height) <= MAX_PIXMAP_PIXELS,
+        "{width}x{height}"
     );
+    assert!(width > 4000 && height > 4000, "{width}x{height}");
     const { assert!(4096_u64 * 4097 > MAX_PIXMAP_PIXELS) };
 }
 
-/// Ordering probe. Which error wins survives a reorder, so this watches the
-/// surface instead: the backend allocates the page before it paints anything,
-/// and the budget has to return before that.
+/// The reduced surface is still bounded by the caps: painting a poster
+/// allocates its capped pixmap and encode buffers, not the requested one.
 #[test]
-fn refuses_an_oversized_page_before_the_backend_allocates_its_surface() {
+fn an_oversized_page_allocates_only_its_capped_surface() {
     let document = document();
-    for (width, height, message) in [
-        (
-            u64::from(MAX_PIXMAP_DIM) + 1,
-            256,
-            "requested render is 16385x256px, exceeds the 16384px per-side cap; lower the page dimensions",
-        ),
-        (
-            4096,
-            4097,
-            "requested render is 4096x4097px, exceeds the 16777216-pixel allocation cap; lower the page dimensions",
-        ),
-    ] {
+    for (width, height) in [(u64::from(MAX_PIXMAP_DIM) + 1, 256), (4096, 4097)] {
         let page = sized_page(width, height, vec![]);
-        let (error, allocated) =
-            allocated_by(|| document.render_display_list_png(&page, 0).unwrap_err());
-        assert_eq!(error.to_string(), message);
+        let (rendered, allocated) =
+            allocated_by(|| document.render_display_list_png(&page, 0).unwrap());
+        let (painted_w, painted_h, _) = decode(&rendered.bytes);
+        assert!(painted_w <= MAX_PIXMAP_DIM && painted_h <= MAX_PIXMAP_DIM);
+        assert!(u64::from(painted_w) * u64::from(painted_h) <= MAX_PIXMAP_PIXELS);
         assert!(
-            allocated < 1 << 20,
-            "{width}x{height} allocated {allocated} bytes before the budget refused it"
+            allocated < MAX_PIXMAP_PIXELS * 16,
+            "{width}x{height} allocated {allocated} bytes"
         );
     }
 }

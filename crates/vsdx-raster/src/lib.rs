@@ -109,19 +109,21 @@ fn paint_list(
     if !scale.is_finite() || scale <= 0.0 {
         return Err("png scale must be a finite positive number".to_owned());
     }
+    let scale = ooxml_raster::fit_surface_scale(
+        f64::from(list.width),
+        f64::from(list.height),
+        scale,
+        MAX_PAGE_DIM,
+        MAX_PAGE_PIXELS,
+    );
+    if scale <= 0.0 {
+        return Err(format!(
+            "png page is {}x{}px, over the {MAX_PAGE_PIXELS}px surface limit",
+            list.width, list.height
+        ));
+    }
     let width = (list.width * scale).ceil().max(1.0) as u32;
     let height = (list.height * scale).ceil().max(1.0) as u32;
-    if width > MAX_PAGE_DIM || height > MAX_PAGE_DIM {
-        return Err(format!(
-            "png page is {width}x{height}px, over the {MAX_PAGE_DIM}px limit on either side"
-        ));
-    }
-    if u64::from(width) * u64::from(height) > MAX_PAGE_PIXELS {
-        return Err(format!(
-            "png page is {}px, over the {MAX_PAGE_PIXELS}px surface limit",
-            u64::from(width) * u64::from(height)
-        ));
-    }
     let mut pixmap = Pixmap::new(width, height).ok_or_else(|| "invalid pixmap size".to_owned())?;
     pixmap.fill(Color::WHITE);
     let paint = list.paint_transform;
@@ -879,7 +881,21 @@ mod tests {
             assert!(render_page(&renderer, &package, 0, scale).is_err());
         }
         assert!(render_page(&renderer, &package, 99, 1.0).is_err());
-        assert!(render_page(&renderer, &package, 0, 64.0).is_err());
+    }
+
+    #[test]
+    fn a_poster_scale_paints_at_a_reduced_scale_instead_of_failing() {
+        let package = package("foundation.vsdx");
+        let renderer = Renderer::default();
+        let rendered = render_page(&renderer, &package, 0, 64.0).unwrap();
+        assert!(rendered.width <= MAX_PAGE_DIM && rendered.height <= MAX_PAGE_DIM);
+        assert!(
+            u64::from(rendered.width) * u64::from(rendered.height) <= MAX_PAGE_PIXELS,
+            "{}x{}",
+            rendered.width,
+            rendered.height
+        );
+        assert!(rendered.width > 1_000, "{}", rendered.width);
     }
 
     #[test]

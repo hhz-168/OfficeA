@@ -267,5 +267,47 @@ pub fn clipped_to_target(clip: RasterRect, width: u32, height: u32) -> Option<Ra
         })
 }
 
+/// The largest scale at or below `scale` whose surface for a
+/// `width`-by-`height` page fits `max_dim` per side and `max_pixels` in
+/// area, or `0.0` when no positive scale fits. A page already inside the
+/// caps keeps `scale` exactly, so ordinary renders are unchanged; a poster
+/// past them paints smaller instead of failing.
+pub fn fit_surface_scale(
+    width: f64,
+    height: f64,
+    scale: f32,
+    max_dim: u32,
+    max_pixels: u64,
+) -> f32 {
+    if !width.is_finite()
+        || !height.is_finite()
+        || width <= 0.0
+        || height <= 0.0
+        || !scale.is_finite()
+        || scale <= 0.0
+        || max_dim == 0
+        || max_pixels == 0
+    {
+        return 0.0;
+    }
+    let limit = f64::from(scale)
+        .min(f64::from(max_dim) / width)
+        .min(f64::from(max_dim) / height)
+        .min((max_pixels as f64 / (width * height)).sqrt());
+    let mut fitted = limit as f32;
+    if fitted > scale {
+        fitted = scale;
+    }
+    let fits = |candidate: f32| {
+        let w = (width * f64::from(candidate)).ceil().max(1.0);
+        let h = (height * f64::from(candidate)).ceil().max(1.0);
+        w <= f64::from(max_dim) && h <= f64::from(max_dim) && w * h <= max_pixels as f64
+    };
+    while fitted > 0.0 && !fits(fitted) {
+        fitted = fitted.next_down();
+    }
+    fitted
+}
+
 #[cfg(test)]
 mod tests;

@@ -1424,7 +1424,7 @@ record!(ooxml_drawingml::chart::ChartAxis {
     line,
 } skip {
     min, max, crosses_at, major_unit, minor_unit, logarithmic_base, reversed, hidden,
-    major_gridlines, minor_gridlines,
+    major_gridlines, minor_gridlines, label_rotation_deg,
 });
 
 record!(ooxml_drawingml::chart::ChartDataLabels {

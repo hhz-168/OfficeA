@@ -5753,7 +5753,7 @@ fn display_lists_degrade_excessive_cell_spans() {
 
 #[cfg(feature = "raster")]
 #[test]
-fn range_png_rejects_stored_row_heights_over_the_dimension_limit() {
+fn range_png_paints_stored_row_heights_over_the_dimension_limit_at_a_reduced_scale() {
     use std::fmt::Write as _;
 
     let mut model = WorkbookModel::default();
@@ -5784,7 +5784,7 @@ fn range_png_rejects_stored_row_heights_over_the_dimension_limit() {
     let bytes = ooxml_opc::rezip_parts(&parts).unwrap();
     let workbook = Workbook::open(&bytes).unwrap();
 
-    let error = workbook
+    let rendered = workbook
         .render_png(
             betteroffice_xlsx::PngTarget::Range {
                 sheet: SheetId(0),
@@ -5792,18 +5792,20 @@ fn range_png_rejects_stored_row_heights_over_the_dimension_limit() {
             },
             &RenderOptions::default(),
         )
-        .unwrap_err();
-    assert!(matches!(
-        error,
-        Error::RenderTooLarge { height, max, .. } if height > max && max == 16_384
-    ));
+        .unwrap();
+    assert!(
+        rendered.height <= 16_384 && rendered.height > 16_000,
+        "{}",
+        rendered.height
+    );
+    assert!(u64::from(rendered.width) * u64::from(rendered.height) <= 16_777_216);
 }
 
 #[cfg(feature = "raster")]
 #[test]
-fn raster_rejects_excessive_total_pixel_area() {
+fn raster_paints_excessive_total_pixel_area_at_a_reduced_scale() {
     let workbook = Workbook::open(&sample_xlsx()).unwrap();
-    let error = workbook
+    let rendered = workbook
         .render_png(
             betteroffice_xlsx::PngTarget::Viewport {
                 sheet: SheetId(0),
@@ -5816,8 +5818,10 @@ fn raster_rejects_excessive_total_pixel_area() {
             },
             &betteroffice_xlsx::RenderOptions::default(),
         )
-        .unwrap_err();
-    assert!(matches!(error, Error::RenderAreaTooLarge { .. }));
+        .unwrap();
+    assert!(rendered.width <= 16_384 && rendered.height <= 16_384);
+    assert!(u64::from(rendered.width) * u64::from(rendered.height) <= 16_777_216);
+    assert!(rendered.width > 4_000, "{}", rendered.width);
 }
 
 #[test]

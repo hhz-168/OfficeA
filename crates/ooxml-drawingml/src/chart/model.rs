@@ -520,6 +520,11 @@ pub struct ChartAxis {
     pub minor_gridline_line: Option<ChartLine>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub text: Option<ChartTextProperties>,
+    /// `c:txPr/a:bodyPr/@rot` for the tick labels, in degrees clockwise.
+    /// `None` is Office's automatic sentinel (`-60000000`) or no stated
+    /// turn, which leaves the angle to the layout.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub label_rotation_deg: Option<f64>,
     /// `c:spPr/a:ln` of this axis: the rule drawn along the plot's edge.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub line: Option<ChartLine>,

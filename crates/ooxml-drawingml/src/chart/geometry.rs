@@ -413,6 +413,9 @@ pub struct PlotAxis<'a> {
     pub hidden: bool,
     /// `c:txPr` on this axis.
     pub text: PlotTextStyle<'a>,
+    /// The tick-label turn this axis states, degrees clockwise; `None`
+    /// leaves it to the layout, as Office's automatic sentinel does.
+    pub label_rotation_deg: Option<f64>,
     /// `c:spPr/a:ln` on this axis.
     pub line: Option<PlotLine<'a>>,
 }
@@ -725,6 +728,7 @@ fn plot_axis_from_model(axis: &super::model::ChartAxis) -> PlotAxis<'_> {
         title: axis.title.as_deref(),
         hidden: axis.hidden,
         text: plot_text_from_model(axis.text.as_ref()),
+        label_rotation_deg: axis.label_rotation_deg,
         line: axis.line.as_ref().map(plot_line_from_model),
     }
 }
@@ -1082,6 +1086,9 @@ pub fn plot_chart_into<S: PlotSink + ?Sized>(chart: &PlotChart<'_>, rect: PlotRe
                 primary_category_axis.is_some_and(|primary| std::ptr::eq(axis, primary))
             });
     }
+    for family in &mut families {
+        family.category_label_angle = category_label_angle(ops, *family, width);
+    }
     // Every family on the primary axes hangs its labels off the one plot, so
     // each side takes the widest band any of them needs.
     let bands = families
@@ -1274,6 +1281,7 @@ fn plot_families<'a>(
                     .find(|axis| axis.kind != PlotAxisKind::Value),
                 secondary: false,
                 suppress_category_labels: false,
+                category_label_angle: 0.0,
             })
             .into_iter()
             .collect();
@@ -1310,6 +1318,7 @@ fn plot_families<'a>(
                     _ => false,
                 },
                 suppress_category_labels: false,
+                category_label_angle: 0.0,
             }
         })
         .collect()
@@ -1397,6 +1406,64 @@ fn category_baseline(
             - LABEL_LINE_EM * style.font.size_px * lines.saturating_sub(1) as f64
     } else {
         baseline_below(plot.y + plot.h, style)
+    }
+}
+
+/// The turn category tick labels below the plot take. An axis that states
+/// one keeps it; Office's automatic sentinel wraps a label that overflows
+/// its slot a little and turns labels to -45 degrees only when a word
+/// cannot fit the slot or the label runs far past it.
+fn category_label_angle<S: PlotSink + ?Sized>(
+    ops: &mut Emitter<'_, S>,
+    family: PlotFamily<'_>,
+    frame_width: f64,
+) -> f64 {
+    if !ops.sink.turns_text()
+        || family.transposed()
+        || family.suppress_category_labels
+        || !matches!(family.chart_type, "column" | "line" | "area")
+        || axis_labels_hidden(family.category_axis)
+        || axis_labels_far(family.category_axis, family.axis, false)
+    {
+        return 0.0;
+    }
+    if let Some(angle) = family
+        .category_axis
+        .and_then(|axis| axis.label_rotation_deg)
+    {
+        return if angle.is_finite() {
+            let turned = angle.rem_euclid(360.0);
+            let turned = if turned > 180.0 {
+                turned - 360.0
+            } else {
+                turned
+            };
+            turned.clamp(-90.0, 90.0)
+        } else {
+            0.0
+        };
+    }
+    let count = category_count(family.series).min(MAX_PLOT_DATA_SCAN);
+    if count == 0 || frame_width <= 0.0 {
+        return 0.0;
+    }
+    let style = family.category_text();
+    let slot = frame_width / count as f64;
+    let mut widest = 0.0f64;
+    let mut widest_word = 0.0f64;
+    for index in 0..count {
+        let label = category_label(family.series, index);
+        for line in label.split('\n') {
+            widest = widest.max(axis_text_width(line.trim(), &style, ops));
+            for word in line.split_whitespace() {
+                widest_word = widest_word.max(axis_text_width(word, &style, ops));
+            }
+        }
+    }
+    if widest_word > slot || widest > 3.0 * slot {
+        -45.0
+    } else {
+        0.0
     }
 }
 
@@ -1554,6 +1621,12 @@ fn axis_bands<S: PlotSink + ?Sized>(
                     hung(family.label(), 1)
                 } else if categories.is_empty() {
                     empty.bottom
+                } else if family.category_label_angle != 0.0 {
+                    CHART_PAD
+                        + label_gap(&category_style)
+                        + widest(ops) * family.category_label_angle.to_radians().sin().abs()
+                        + category_style.font.size_px
+                            * (1.0 + LABEL_LINE_EM * lines.saturating_sub(1) as f64)
                 } else {
                     hung(&category_style, lines)
                 },
@@ -1739,6 +1812,9 @@ struct PlotFamily<'a> {
     secondary: bool,
     /// The primary category axis governs labels for this secondary family.
     suppress_category_labels: bool,
+    /// The turn category tick labels below the plot take, resolved once the
+    /// frame width is known; `0.0` keeps them flat.
+    category_label_angle: f64,
 }
 
 impl<'a> PlotFamily<'a> {
@@ -4026,6 +4102,63 @@ fn stacked_spans(family: PlotFamily<'_>, category: usize, spans: &mut Vec<(f64, 
     }
 }
 
+/// One category label below the plot, centred on its tick when flat and
+/// ending at the tick when turned, as PowerPoint anchors a rotated label.
+#[allow(clippy::too_many_arguments)]
+fn push_category_label<S: PlotSink + ?Sized>(
+    ops: &mut Emitter<'_, S>,
+    family: PlotFamily<'_>,
+    plot: PlotArea,
+    tick_x: f64,
+    flat_x: f64,
+    flat_w: f64,
+    label: &str,
+    style: &ResolvedText,
+) {
+    let angle = family.category_label_angle;
+    let step = style.font.size_px * LABEL_LINE_EM;
+    for (line, text) in label.split('\n').enumerate() {
+        let text = text.trim();
+        if angle == 0.0 {
+            push_text_aligned(
+                ops,
+                text,
+                flat_x,
+                category_baseline(family, plot, style, label.split('\n').count())
+                    + step * line as f64,
+                flat_w,
+                style,
+                TextAnchor::Center,
+            );
+            continue;
+        }
+        let width = axis_text_width(text, style, ops);
+        let (sin, cos) = angle.to_radians().sin_cos();
+        let anchor = (tick_x, plot.y + plot.h + label_gap(style));
+        let centre = if angle < 0.0 {
+            (
+                anchor.0 - cos * width / 2.0,
+                anchor.1 - sin * width / 2.0 + step * line as f64,
+            )
+        } else {
+            (
+                anchor.0 + cos * width / 2.0,
+                anchor.1 + sin * width / 2.0 + step * line as f64,
+            )
+        };
+        push_text_turned(
+            ops,
+            text,
+            centre.0 - width / 2.0,
+            centre.1 + 0.34 * style.font.size_px,
+            width,
+            style,
+            TextAnchor::Start,
+            angle,
+        );
+    }
+}
+
 fn emit_bar<S: PlotSink + ?Sized>(
     ops: &mut Emitter<'_, S>,
     family: PlotFamily<'_>,
@@ -4075,16 +4208,16 @@ fn emit_bar<S: PlotSink + ?Sized>(
                             TextAnchor::End
                         },
                     );
-                } else {
-                    push_text_aligned(
+                } else if line == 0 {
+                    push_category_label(
                         ops,
-                        text.trim(),
+                        family,
+                        plot,
+                        plot.x + slot + bands.slot / 2.0,
                         plot.x + slot + 2.0,
-                        category_baseline(family, plot, category_style, label.split('\n').count())
-                            + step * line as f64,
                         bands.slot - 4.0,
+                        &label,
                         category_style,
-                        TextAnchor::Center,
                     );
                 }
             }
@@ -4236,25 +4369,22 @@ fn emit_category_labels<S: PlotSink + ?Sized>(
     // A category name carries its own line breaks, and PowerPoint stacks the
     // lines under the tick, each centred on the band the category occupies.
     let slot = (plot.w / count.max(1) as f64).max(32.0);
-    let step = style.font.size_px * LABEL_LINE_EM;
     for index in 0..count {
         if ops.exhausted() {
             return;
         }
         let label = category_label(family.series, index);
-        let x = line_x(family, plot, index, count) - slot / 2.0;
-        for (line, text) in label.split('\n').enumerate() {
-            push_text_aligned(
-                ops,
-                text.trim(),
-                x,
-                category_baseline(family, plot, style, label.split('\n').count())
-                    + step * line as f64,
-                slot,
-                style,
-                TextAnchor::Center,
-            );
-        }
+        let tick_x = line_x(family, plot, index, count);
+        push_category_label(
+            ops,
+            family,
+            plot,
+            tick_x,
+            tick_x - slot / 2.0,
+            slot,
+            &label,
+            style,
+        );
     }
 }
 
@@ -6417,6 +6547,7 @@ mod tests {
             category_axis: None,
             secondary: false,
             suppress_category_labels: false,
+            category_label_angle: 0.0,
         }
     }
 
@@ -8862,6 +8993,102 @@ mod tests {
         assert!(
             (over[1].0 - over[0].0).abs() < 0.01,
             "full overlap shares a slot"
+        );
+    }
+
+    #[test]
+    fn crowded_category_labels_turn_and_stated_turns_are_kept() {
+        let crowded = Source {
+            categories: (0..10)
+                .map(|index| format!("A very long category name {index}"))
+                .collect(),
+            values: vec![10.0; 10],
+        };
+        let rotations = |axes: Vec<PlotAxis<'_>>| {
+            let chart = PlotChart {
+                chart_type: "column",
+                series: vec![series("North", &crowded)],
+                axes,
+                ..PlotChart::default()
+            };
+            plot_chart(&chart, rect())
+                .iter()
+                .filter_map(|op| match op {
+                    PlotOp::Text {
+                        text, rotation_deg, ..
+                    } if text.starts_with("A very long") => Some(*rotation_deg),
+                    _ => None,
+                })
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            rotations(Vec::new()),
+            vec![-45.0; 10],
+            "automatic turns crowded labels"
+        );
+        let stated = |angle: f64| {
+            vec![PlotAxis {
+                kind: PlotAxisKind::Category,
+                label_rotation_deg: Some(angle),
+                ..PlotAxis::default()
+            }]
+        };
+        assert_eq!(rotations(stated(-90.0)), vec![-90.0; 10]);
+        assert_eq!(rotations(stated(270.0)), vec![-90.0; 10]);
+        assert_eq!(
+            rotations(stated(0.0)),
+            vec![0.0; 10],
+            "a stated flat turn stays flat"
+        );
+
+        let fitting = source(&[10.0, 20.0]);
+        let chart = PlotChart {
+            chart_type: "column",
+            series: vec![series("North", &fitting)],
+            ..PlotChart::default()
+        };
+        let flat = plot_chart(&chart, rect())
+            .iter()
+            .filter_map(|op| match op {
+                PlotOp::Text {
+                    text, rotation_deg, ..
+                } if text.starts_with('Q') => Some(*rotation_deg),
+                _ => None,
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(flat, vec![0.0, 0.0], "labels that fit their slot stay flat");
+
+        let phrases = Source {
+            categories: vec![
+                "Tony Blair (May 1997 - June 2007)".to_owned(),
+                "Gordon Brown (June 2007 - May 2010)".to_owned(),
+                "David Cameron (May 2010-16)".to_owned(),
+            ],
+            values: vec![10.0, 20.0, 30.0],
+        };
+        let chart = PlotChart {
+            chart_type: "column",
+            series: vec![series("North", &phrases)],
+            ..PlotChart::default()
+        };
+        let wrapped = plot_chart(&chart, rect())
+            .iter()
+            .filter_map(|op| match op {
+                PlotOp::Text {
+                    text, rotation_deg, ..
+                } if text.contains("Blair")
+                    || text.contains("Brown")
+                    || text.contains("Cameron") =>
+                {
+                    Some(*rotation_deg)
+                }
+                _ => None,
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(
+            wrapped,
+            vec![0.0, 0.0, 0.0],
+            "a few long phrases wrap flat instead of turning"
         );
     }
 

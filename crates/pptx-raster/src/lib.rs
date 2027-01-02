@@ -189,7 +189,9 @@ pub fn render_png(
     Ok(render_slide_cached(dl, resources, &RenderOptions::default(), &mut glyphs)?.bytes)
 }
 
-/// Paint a slide display list at `options.scale`.
+/// Paint a slide display list at `options.scale`, reduced when the surface
+/// would pass [`MAX_SLIDE_DIM`] or [`MAX_SLIDE_PIXELS`] so a poster slide
+/// still renders; the returned size reports what was painted.
 pub fn render_slide(
     dl: &SurfaceDisplayList,
     resources: &RenderResources<'_>,
@@ -224,18 +226,23 @@ pub fn render_slide_shared(
     if resources.fonts.font_count() == 0 && dl.has_glyphs() {
         return Err(pptx_render::RenderError::NoFont.to_string());
     }
-    let width = surface_dimension(dl.width, options.scale, "slide width")?;
-    let height = surface_dimension(dl.height, options.scale, "slide height")?;
-    if width > MAX_SLIDE_DIM || height > MAX_SLIDE_DIM {
+    surface_dimension(dl.width, 1.0, "slide width")?;
+    surface_dimension(dl.height, 1.0, "slide height")?;
+    let scale = ooxml_raster::fit_surface_scale(
+        f64::from(dl.width),
+        f64::from(dl.height),
+        options.scale,
+        MAX_SLIDE_DIM,
+        MAX_SLIDE_PIXELS,
+    );
+    if scale <= 0.0 {
         return Err(format!(
-            "slide is {width}x{height}px, past the {MAX_SLIDE_DIM}px limit"
+            "slide is {}x{}px, past the {MAX_SLIDE_PIXELS}px limit",
+            dl.width, dl.height
         ));
     }
-    if u64::from(width) * u64::from(height) > MAX_SLIDE_PIXELS {
-        return Err(format!(
-            "slide is {width}x{height}px, past the {MAX_SLIDE_PIXELS}px limit"
-        ));
-    }
+    let width = surface_dimension(dl.width, scale, "slide width")?;
+    let height = surface_dimension(dl.height, scale, "slide height")?;
 
     let mut pixmap = Pixmap::new(width, height).ok_or("invalid pixmap size".to_string())?;
     match &options.background {
@@ -244,7 +251,7 @@ pub fn render_slide_shared(
         Background::Color(color) => pixmap.fill(parse_color(color)?),
     }
 
-    let base = Transform::from_scale(options.scale, options.scale);
+    let base = Transform::from_scale(scale, scale);
     if let Some(background) = &dl.background {
         let rect = frame_rect(0.0, 0.0, dl.width, dl.height)?;
         let paint = shader_paint(background, 0.0, 0.0, dl.width, dl.height)?;
@@ -253,7 +260,7 @@ pub fn render_slide_shared(
 
     let mut painter = Painter {
         pixmap: &mut pixmap,
-        scale: options.scale,
+        scale,
         resources,
         glyphs,
         images,

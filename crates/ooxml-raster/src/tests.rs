@@ -590,3 +590,49 @@ fn a_path_in_range_is_filled_as_it_is() {
     assert!(matches!(same, std::borrow::Cow::Borrowed(_)));
     assert_eq!(placed, transform);
 }
+
+#[test]
+fn fit_surface_scale_keeps_a_fitting_scale_exactly() {
+    assert_eq!(
+        fit_surface_scale(1280.0, 720.0, 1.5625, 16_384, 16_777_216),
+        1.5625
+    );
+    assert_eq!(
+        fit_surface_scale(4096.0, 4096.0, 1.0, 16_384, 16_777_216),
+        1.0
+    );
+}
+
+#[test]
+fn fit_surface_scale_shrinks_a_poster_to_the_area_cap() {
+    let scale = fit_surface_scale(3360.0, 4704.0, 1.5625, 16_384, 16_777_216);
+    assert!(scale < 1.5625 && scale > 1.0, "{scale}");
+    let w = (3360.0 * f64::from(scale)).ceil();
+    let h = (4704.0 * f64::from(scale)).ceil();
+    assert!(w * h <= 16_777_216.0, "{w}x{h}");
+    assert!(w > 3300.0, "nearly the whole budget is used: {w}x{h}");
+}
+
+#[test]
+fn fit_surface_scale_shrinks_a_wide_page_to_the_side_cap() {
+    let scale = fit_surface_scale(100_000.0, 10.0, 1.0, 16_384, 16_777_216);
+    let w = (100_000.0 * f64::from(scale)).ceil();
+    assert!(w <= 16_384.0 && w > 16_000.0, "{w}");
+}
+
+#[test]
+fn fit_surface_scale_refuses_what_no_scale_can_fit() {
+    assert_eq!(
+        fit_surface_scale(f64::INFINITY, 10.0, 1.0, 16_384, 16_777_216),
+        0.0
+    );
+    assert_eq!(fit_surface_scale(10.0, 0.0, 1.0, 16_384, 16_777_216), 0.0);
+    assert_eq!(
+        fit_surface_scale(10.0, 10.0, f32::NAN, 16_384, 16_777_216),
+        0.0
+    );
+    assert_eq!(
+        fit_surface_scale(1e200, 1e200, 1.0, 16_384, 16_777_216),
+        0.0
+    );
+}

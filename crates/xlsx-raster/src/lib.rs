@@ -7,6 +7,7 @@ mod picture;
 use std::collections::{HashMap, hash_map::Entry};
 
 pub use font::measure_text;
+pub use ooxml_raster::fit_surface_scale;
 pub use picture::{ImageMap, MAX_FRAME_IMAGE_PIXELS, MAX_IMAGE_PIXELS};
 
 use tiny_skia::{

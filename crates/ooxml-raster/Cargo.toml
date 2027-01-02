@@ -15,7 +15,7 @@ categories = ["rendering", "graphics"]
 name = "ooxml_raster"
 
 [features]
-svg = ["dep:image", "dep:resvg", "dep:simplecss", "dep:svgtypes"]
+svg = ["dep:image", "dep:resvg", "dep:simplecss", "dep:svgtypes", "betteroffice-fonts/manager"]
 downscale = ["dep:image", "dep:jpeg-decoder"]
 
 [dependencies]

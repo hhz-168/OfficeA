@@ -4500,16 +4500,16 @@ impl Workbook {
                 viewport.width = capped_extent(viewport.width, options.max_width, options.scale);
                 viewport.height = capped_extent(viewport.height, options.max_height, options.scale);
                 validate_viewport(&viewport)?;
-                let width = (viewport.width * options.scale).ceil().max(1.0) as u32;
-                let height = (viewport.height * options.scale).ceil().max(1.0) as u32;
-                validate_render_size(width, height)?;
+                let scale = fitted_scale(viewport.width, viewport.height, options.scale);
+                let width = (viewport.width * scale).ceil().max(1.0) as u32;
+                let height = (viewport.height * scale).ceil().max(1.0) as u32;
                 let geometry = self.sheet_geometry(sheet)?;
                 validate_display_region(self.sheet(sheet)?, &geometry, &viewport)?;
                 let display_list = self.display_list_for(sheet, &viewport)?;
-                let display_list = if options.scale == 1.0 {
+                let display_list = if scale == 1.0 {
                     display_list
                 } else {
-                    scaled(display_list, options.scale)
+                    scaled(display_list, scale)
                 };
                 self.rasterize_display_list(&display_list, width, height, faces, options.fonts)
             }
@@ -4654,6 +4654,7 @@ impl Workbook {
             return Err(Error::InvalidScale(scale));
         }
         validate_viewport(viewport)?;
+        let scale = fitted_scale(viewport.width, viewport.height, scale);
         let width = ((viewport.width * scale).ceil() as u32).max(1);
         let height = ((viewport.height * scale).ceil() as u32).max(1);
         validate_render_size(width, height)?;
@@ -4765,7 +4766,7 @@ impl Workbook {
             validate_range(range)?;
         }
         let geometry = self.sheet_geometry(sheet)?;
-        let (viewport, width, height) = png_viewport(sheet_ref, &geometry, options)?;
+        let (viewport, width, height, scale) = png_viewport(sheet_ref, &geometry, options)?;
         let owner = sheet_ref.name.clone();
         let display_list = build_display_list_with_geometry_and_formats(
             &self.model,
@@ -4783,10 +4784,10 @@ impl Workbook {
                     .0
             },
         )?;
-        let display_list = if options.scale == 1.0 {
+        let display_list = if scale == 1.0 {
             display_list
         } else {
-            scaled(display_list, options.scale)
+            scaled(display_list, scale)
         };
         Ok((display_list, width, height))
     }
@@ -8781,12 +8782,33 @@ fn renderable(sheet: &Sheet, geometry: &GridGeometry, viewport: &Viewport, scale
         && validate_display_region(sheet, geometry, viewport).is_ok()
 }
 
-/// The viewport `options` render of `sheet`, and its size in pixels.
+/// `scale` reduced so a `width`-by-`height` surface fits the pixmap caps;
+/// a poster-sized range still renders instead of failing.
+#[cfg(feature = "raster")]
+fn fitted_scale(width: f32, height: f32, scale: f32) -> f32 {
+    xlsx_raster::fit_surface_scale(
+        f64::from(width),
+        f64::from(height),
+        scale,
+        MAX_PIXMAP_DIM,
+        MAX_PIXMAP_PIXELS,
+    )
+}
+
+/// Without the raster backend the display list goes to a browser canvas,
+/// whose surface the caller sizes; the caps still refuse there.
+#[cfg(not(feature = "raster"))]
+fn fitted_scale(_width: f32, _height: f32, scale: f32) -> f32 {
+    scale
+}
+
+/// The viewport `options` render of `sheet`, its size in pixels, and the
+/// scale it paints at.
 fn png_viewport(
     sheet: &Sheet,
     geometry: &GridGeometry,
     options: &RenderOptions,
-) -> Result<(Viewport, u32, u32)> {
+) -> Result<(Viewport, u32, u32, f32)> {
     let mut viewport = match options.range {
         Some(range) => viewport_for_range_with_geometry(geometry, range),
         None => viewport_for_used_range_with_geometry(sheet, geometry, |grown| {
@@ -8796,11 +8818,12 @@ fn png_viewport(
     viewport.width = capped_extent(viewport.width, options.max_width, options.scale);
     viewport.height = capped_extent(viewport.height, options.max_height, options.scale);
     validate_viewport(&viewport)?;
-    let width = ((viewport.width * options.scale).ceil() as u32).max(1);
-    let height = ((viewport.height * options.scale).ceil() as u32).max(1);
+    let scale = fitted_scale(viewport.width, viewport.height, options.scale);
+    let width = ((viewport.width * scale).ceil() as u32).max(1);
+    let height = ((viewport.height * scale).ceil() as u32).max(1);
     validate_render_size(width, height)?;
     validate_display_region(sheet, geometry, &viewport)?;
-    Ok((viewport, width, height))
+    Ok((viewport, width, height, scale))
 }
 
 fn validate_render_size(width: u32, height: u32) -> Result<()> {
