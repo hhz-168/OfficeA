@@ -316,7 +316,7 @@ fn space_advance_em(family: Option<&str>) -> f64 {
     let Some(family) = family else {
         return CALIBRI_SPACE_EM;
     };
-    match family.trim().to_ascii_lowercase().as_str() {
+    match normalized_family(family).as_str() {
         "calibri" | "carlito" => CALIBRI_SPACE_EM,
         "arial" | "helvetica" | "liberation sans" | "arimo" => 0.2778,
         "times new roman" | "liberation serif" | "tinos" => 0.25,
@@ -331,11 +331,38 @@ fn space_advance_em(family: Option<&str>) -> f64 {
         "arial narrow" => 0.2280,
         "candara" => 0.2168,
         "consolas" => 0.5498,
+        // east asian faces, measured off the font programs M365 for web
+        // embeds in its PDF export (phase7 CJK oracle)
+        "ms gothic" | "ms pgothic" | "ms mincho" | "ms pmincho" | "ms ui gothic"
+        | "ms ゴシック" | "ms pゴシック" | "ms 明朝" | "ms p明朝" | "dotum" | "dotumche"
+        | "batang" | "batangche" | "gulim" | "gulimche" | "돋움" | "돋움체" | "바탕" | "바탕체"
+        | "굴림" | "굴림체" => 0.5,
+        "pmingliu" | "mingliu" | "新細明體" | "細明體" | "標楷體" | "dfkai-sb" => {
+            266.0 / 1024.0
+        }
+        "malgun gothic" | "맑은 고딕" => 0.3516,
+        "nanumgothic" | "nanum gothic" | "나눔고딕" => 0.28,
         _ => 0.25,
     }
 }
 
 const CALIBRI_SPACE_EM: f64 = 0.2261;
+
+/// lowercased family with fullwidth latin folded to ascii, so `ＭＳ Ｐゴシック`
+/// and `MS PGothic` key alike (the katakana stays, and is listed as authored).
+fn normalized_family(family: &str) -> String {
+    family
+        .trim()
+        .chars()
+        .map(|c| match c {
+            'Ａ'..='Ｚ' => char::from_u32(c as u32 - 'Ａ' as u32 + 'a' as u32).unwrap(),
+            'ａ'..='ｚ' => char::from_u32(c as u32 - 'ａ' as u32 + 'a' as u32).unwrap(),
+            '　' => ' ',
+            _ => c,
+        })
+        .collect::<String>()
+        .to_ascii_lowercase()
+}
 
 /// the widest digit advance in em of common office faces and their metric
 /// twins; others count in calibri's.
@@ -343,7 +370,7 @@ fn digit_advance_em(family: Option<&str>) -> f64 {
     let Some(family) = family else {
         return CALIBRI_DIGIT_EM;
     };
-    match family.trim().to_ascii_lowercase().as_str() {
+    match normalized_family(family).as_str() {
         "arial" | "helvetica" | "liberation sans" | "arimo" => 0.5562,
         "times new roman" | "liberation serif" | "tinos" => 0.5,
         "courier new" | "liberation mono" | "cousine" => 0.6001,
@@ -355,6 +382,20 @@ fn digit_advance_em(family: Option<&str>) -> f64 {
         "century gothic" => 0.554,
         "arial narrow" => 0.456,
         "consolas" => 0.5498,
+        // east asian faces, measured off the font programs M365 for web
+        // embeds in its PDF export (phase7 CJK oracle). counting these in
+        // calibri's digit made CJK sheets spill a column onto an extra
+        // print page (MS PGothic) or hide one (Malgun/Nanum)
+        "ms gothic" | "ms pgothic" | "ms mincho" | "ms pmincho" | "ms ui gothic"
+        | "ms ゴシック" | "ms pゴシック" | "ms 明朝" | "ms p明朝" | "dotum" | "dotumche"
+        | "batang" | "batangche" | "gulim" | "gulimche" | "돋움" | "돋움체" | "바탕" | "바탕체"
+        | "굴림" | "굴림체" => 0.5,
+        "pmingliu" | "mingliu" | "新細明體" | "細明體" | "標楷體" | "dfkai-sb" => {
+            481.0 / 1024.0
+        }
+        "microsoft jhenghei" | "微軟正黑體" => 1187.0 / 2048.0,
+        "malgun gothic" | "맑은 고딕" => 1128.0 / 2048.0,
+        "nanumgothic" | "nanum gothic" | "나눔고딕" => 0.606,
         _ => CALIBRI_DIGIT_EM,
     }
 }
@@ -2192,6 +2233,19 @@ mod tests {
         let arial = GridGeometry::new(&sheet, &normal_styles("Arial", 10.0));
         assert_eq!(arial.col_x(1), 119.0);
         assert_eq!(arial.col_x(2) - arial.col_x(1), 64.0);
+    }
+
+    #[test]
+    fn east_asian_normal_faces_count_columns_in_their_own_digit() {
+        // measured off the M365-for-web oracle font programs: MS PGothic
+        // digits are half an em, PMingLiU's 481/1024, Malgun's 1128/2048
+        assert_eq!(digit_advance_em(Some("ＭＳ Ｐゴシック")), 0.5);
+        assert_eq!(digit_advance_em(Some("MS PGothic")), 0.5);
+        assert_eq!(digit_advance_em(Some("新細明體")), 481.0 / 1024.0);
+        assert_eq!(digit_advance_em(Some("맑은 고딕")), 1128.0 / 2048.0);
+        assert_eq!(digit_advance_em(Some("나눔고딕")), 0.606);
+        assert!(digit_advance_em(Some("ＭＳ Ｐゴシック")) < CALIBRI_DIGIT_EM);
+        assert!(digit_advance_em(Some("맑은 고딕")) > CALIBRI_DIGIT_EM);
     }
 
     #[test]
