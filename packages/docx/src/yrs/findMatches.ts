@@ -1,5 +1,5 @@
 import type { YrsLoc, YrsParagraph, YrsParagraphLength, YrsSession, YrsStoryRange, YrsStorySegment } from './index';
-import { findAllMatches, type FindOptions } from '../utils/findReplace';
+import { findAllMatches, type FindOptions } from '../wasm/pureFindReplace';
 import { linkedPageNumber } from './linkedPageNumber';
 
 /** @internal */

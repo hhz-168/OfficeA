@@ -109,6 +109,15 @@ type Engine = Pick<
   | 'pure_select_renderable_fonts_json'
   | 'pure_exclude_fonts_by_name_json'
   | 'pure_normalize_font_families_json'
+  | 'pure_escape_regex_string_utf16'
+  | 'pure_create_search_pattern_json'
+  | 'pure_find_all_matches_utf16'
+  | 'pure_replace_all_in_content_utf16'
+  | 'pure_replace_first_in_content_utf16'
+  | 'pure_get_match_count_text'
+  | 'pure_is_empty_search'
+  | 'pure_find_in_paragraph_json'
+  | 'pure_find_in_document_json'
   | 'parse_docx_relationships'
   | 'parse_docx_s2'
   | 'parse_docx_s3'
@@ -259,6 +268,15 @@ export const pure_resolve_paragraph_style_options_json = binding.pure_resolve_pa
 export const pure_select_renderable_fonts_json = binding.pure_select_renderable_fonts_json;
 export const pure_exclude_fonts_by_name_json = binding.pure_exclude_fonts_by_name_json;
 export const pure_normalize_font_families_json = binding.pure_normalize_font_families_json;
+export const pure_escape_regex_string_utf16 = binding.pure_escape_regex_string_utf16;
+export const pure_create_search_pattern_json = binding.pure_create_search_pattern_json;
+export const pure_find_all_matches_utf16 = binding.pure_find_all_matches_utf16;
+export const pure_replace_all_in_content_utf16 = binding.pure_replace_all_in_content_utf16;
+export const pure_replace_first_in_content_utf16 = binding.pure_replace_first_in_content_utf16;
+export const pure_get_match_count_text = binding.pure_get_match_count_text;
+export const pure_is_empty_search = binding.pure_is_empty_search;
+export const pure_find_in_paragraph_json = binding.pure_find_in_paragraph_json;
+export const pure_find_in_document_json = binding.pure_find_in_document_json;
 export const parse_docx_relationships = binding.parse_docx_relationships;
 export const parse_docx_s2 = binding.parse_docx_s2;
 export const parse_docx_s3 = binding.parse_docx_s3;

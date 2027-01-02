@@ -1817,6 +1817,8 @@ export function pure_create_numbered_list_state(level: number, num_id?: number |
 
 export function pure_create_rgb_color(hex: string): string;
 
+export function pure_create_search_pattern_json(search_text: string, match_case: boolean, match_whole_word: boolean, use_regex: boolean): string;
+
 export function pure_create_theme_color(theme_color: string, tint?: number | null, shade?: number | null): string;
 
 export function pure_darken_color(color_json: string, theme_json: string, percent: number): string;
@@ -1831,7 +1833,15 @@ export function pure_emu_to_twips(emu: number): number;
 
 export function pure_ensure_hex_prefix(hex: string): string;
 
+export function pure_escape_regex_string_utf16(value: Uint16Array): Uint16Array;
+
 export function pure_exclude_fonts_by_name_json(names_json: string, existing_json: string): string;
+
+export function pure_find_all_matches_utf16(content: Uint16Array, search_text: Uint16Array, match_case: boolean, match_whole_word: boolean): Uint32Array;
+
+export function pure_find_in_document_json(document_json: string, search_text: string, match_case: boolean, match_whole_word: boolean): string;
+
+export function pure_find_in_paragraph_json(paragraph_json: string, search_text: string, match_case: boolean, match_whole_word: boolean, paragraph_index: number): string;
 
 export function pure_format_px(px: number): string;
 
@@ -1848,6 +1858,8 @@ export function pure_get_comment_text_json(paragraphs_json: string, absent: bool
 export function pure_get_contrasting_color(color_json: string, theme_json: string): string;
 
 export function pure_get_initials_utf16(name: string): Uint16Array;
+
+export function pure_get_match_count_text(has_result: boolean, total_count: number, current_index: number): string;
 
 export function pure_get_next_indent_level(current_level: number): number;
 
@@ -1876,6 +1888,8 @@ export function pure_is_any_list_state(is_in_list_strict: boolean): boolean;
 export function pure_is_black(color_json: string, theme_json: string): boolean;
 
 export function pure_is_bullet_list_state(state_type?: string | null): boolean;
+
+export function pure_is_empty_search(search_text: string): boolean;
 
 export function pure_is_numbered_list_state(state_type?: string | null): boolean;
 
@@ -1906,6 +1920,10 @@ export function pure_points_to_half_points(points: number): number;
 export function pure_points_to_pixels(points: number): number;
 
 export function pure_redistribute_column_widths(existing: Float64Array, start_col: number, current_span: number, target_span: number): Float64Array;
+
+export function pure_replace_all_in_content_utf16(content: Uint16Array, search_text: Uint16Array, replace_text: Uint16Array, match_case: boolean, match_whole_word: boolean): Uint16Array;
+
+export function pure_replace_first_in_content_utf16(content: Uint16Array, search_text: Uint16Array, replace_text: Uint16Array, match_case: boolean, match_whole_word: boolean, start_index: number): Float64Array;
 
 export function pure_resolve_color(color_json: string, theme_json: string, default_color: string): string;
 
@@ -2433,6 +2451,7 @@ export interface InitOutput {
     readonly pure_create_default_list_state: () => [number, number];
     readonly pure_create_numbered_list_state: (a: number, b: number, c: number) => [number, number];
     readonly pure_create_rgb_color: (a: number, b: number) => [number, number];
+    readonly pure_create_search_pattern_json: (a: number, b: number, c: number, d: number, e: number) => [number, number];
     readonly pure_create_theme_color: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number];
     readonly pure_darken_color: (a: number, b: number, c: number, d: number, e: number) => [number, number];
     readonly pure_deobfuscate_font: (a: number, b: number, c: number, d: number) => [number, number, number, number];
@@ -2440,7 +2459,11 @@ export interface InitOutput {
     readonly pure_emu_to_pixels: (a: number, b: number) => number;
     readonly pure_emu_to_twips: (a: number) => number;
     readonly pure_ensure_hex_prefix: (a: number, b: number) => [number, number];
+    readonly pure_escape_regex_string_utf16: (a: number, b: number) => [number, number];
     readonly pure_exclude_fonts_by_name_json: (a: number, b: number, c: number, d: number) => [number, number];
+    readonly pure_find_all_matches_utf16: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number];
+    readonly pure_find_in_document_json: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number];
+    readonly pure_find_in_paragraph_json: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => [number, number];
     readonly pure_format_px: (a: number) => [number, number];
     readonly pure_generate_theme_tint_shade_matrix: (a: number, b: number) => [number, number];
     readonly pure_get_avatar_color: (a: number, b: number) => [number, number];
@@ -2449,6 +2472,7 @@ export interface InitOutput {
     readonly pure_get_comment_text_json: (a: number, b: number, c: number) => [number, number];
     readonly pure_get_contrasting_color: (a: number, b: number, c: number, d: number) => [number, number];
     readonly pure_get_initials_utf16: (a: number, b: number) => [number, number];
+    readonly pure_get_match_count_text: (a: number, b: number, c: number) => [number, number];
     readonly pure_get_next_indent_level: (a: number) => number;
     readonly pure_get_previous_indent_level: (a: number) => number;
     readonly pure_get_review_color: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => [number, number];
@@ -2463,6 +2487,7 @@ export interface InitOutput {
     readonly pure_is_any_list_state: (a: number) => number;
     readonly pure_is_black: (a: number, b: number, c: number, d: number) => number;
     readonly pure_is_bullet_list_state: (a: number, b: number) => number;
+    readonly pure_is_empty_search: (a: number, b: number) => number;
     readonly pure_is_numbered_list_state: (a: number, b: number) => number;
     readonly pure_is_valid_font_key: (a: number, b: number) => number;
     readonly pure_is_white: (a: number, b: number, c: number, d: number) => number;
@@ -2478,6 +2503,8 @@ export interface InitOutput {
     readonly pure_points_to_half_points: (a: number) => number;
     readonly pure_points_to_pixels: (a: number) => number;
     readonly pure_redistribute_column_widths: (a: number, b: number, c: number, d: number, e: number) => [number, number];
+    readonly pure_replace_all_in_content_utf16: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => [number, number];
+    readonly pure_replace_first_in_content_utf16: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => [number, number];
     readonly pure_resolve_color: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number];
     readonly pure_resolve_color_to_hex: (a: number, b: number, c: number, d: number) => [number, number];
     readonly pure_resolve_highlight_color: (a: number, b: number) => [number, number];

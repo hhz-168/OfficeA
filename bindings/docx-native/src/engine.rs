@@ -5250,6 +5250,119 @@ pub fn pure_normalize_font_families_json(input_json: String, is_dev: bool) -> St
     docx_parse::font_picker::normalize_font_families_json(&input_json, is_dev)
 }
 
+#[napi(catch_unwind, js_name = "pure_escape_regex_string_utf16")]
+pub fn pure_escape_regex_string_utf16(value: Uint16Array) -> Uint16Array {
+    Uint16Array::new(docx_parse::find_replace::escape_regex_string_utf16(&value))
+}
+
+#[napi(catch_unwind, js_name = "pure_create_search_pattern_json")]
+pub fn pure_create_search_pattern_json(
+    search_text: String,
+    match_case: bool,
+    match_whole_word: bool,
+    use_regex: bool,
+) -> String {
+    docx_parse::find_replace::create_search_pattern_json(
+        &search_text,
+        match_case,
+        match_whole_word,
+        use_regex,
+    )
+}
+
+#[napi(catch_unwind, js_name = "pure_find_all_matches_utf16")]
+pub fn pure_find_all_matches_utf16(
+    content: Uint16Array,
+    search_text: Uint16Array,
+    match_case: bool,
+    match_whole_word: bool,
+) -> Uint32Array {
+    Uint32Array::new(docx_parse::find_replace::find_all_matches_flat(
+        &content,
+        &search_text,
+        match_case,
+        match_whole_word,
+    ))
+}
+
+#[napi(catch_unwind, js_name = "pure_replace_all_in_content_utf16")]
+pub fn pure_replace_all_in_content_utf16(
+    content: Uint16Array,
+    search_text: Uint16Array,
+    replace_text: Uint16Array,
+    match_case: bool,
+    match_whole_word: bool,
+) -> Uint16Array {
+    Uint16Array::new(docx_parse::find_replace::replace_all_utf16(
+        &content,
+        &search_text,
+        &replace_text,
+        match_case,
+        match_whole_word,
+    ))
+}
+
+#[napi(catch_unwind, js_name = "pure_replace_first_in_content_utf16")]
+pub fn pure_replace_first_in_content_utf16(
+    content: Uint16Array,
+    search_text: Uint16Array,
+    replace_text: Uint16Array,
+    match_case: bool,
+    match_whole_word: bool,
+    start_index: f64,
+) -> Float64Array {
+    Float64Array::new(docx_parse::find_replace::replace_first_utf16(
+        &content,
+        &search_text,
+        &replace_text,
+        match_case,
+        match_whole_word,
+        start_index,
+    ))
+}
+
+#[napi(catch_unwind, js_name = "pure_get_match_count_text")]
+pub fn pure_get_match_count_text(has_result: bool, total_count: f64, current_index: f64) -> String {
+    docx_parse::find_replace::get_match_count_text_parts(has_result, total_count, current_index)
+}
+
+#[napi(catch_unwind, js_name = "pure_is_empty_search")]
+pub fn pure_is_empty_search(search_text: String) -> bool {
+    docx_parse::find_replace::is_empty_search(&search_text)
+}
+
+#[napi(catch_unwind, js_name = "pure_find_in_paragraph_json")]
+pub fn pure_find_in_paragraph_json(
+    paragraph_json: String,
+    search_text: String,
+    match_case: bool,
+    match_whole_word: bool,
+    paragraph_index: f64,
+) -> String {
+    docx_parse::find_replace::find_in_paragraph_json(
+        &paragraph_json,
+        &search_text,
+        match_case,
+        match_whole_word,
+        paragraph_index,
+    )
+}
+
+#[napi(catch_unwind, js_name = "pure_find_in_document_json")]
+pub fn pure_find_in_document_json(
+    document_json: String,
+    search_text: String,
+    match_case: bool,
+    match_whole_word: bool,
+) -> String {
+    docx_parse::find_replace::find_in_document_json(
+        &document_json,
+        &search_text,
+        match_case,
+        match_whole_word,
+    )
+}
+
 #[napi(catch_unwind, js_name = "sanitizeOoxml")]
 pub fn sanitize_ooxml(env: Env, data: Uint8Array, expected_format: String) -> Result<Uint8Array> {
     let _call = EngineCall::function(env);

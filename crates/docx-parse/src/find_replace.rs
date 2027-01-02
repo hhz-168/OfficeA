@@ -461,3 +461,292 @@ pub fn find_in_document(
     }
     matches
 }
+
+// D7 facade wrappers. Text crosses as UTF-16 units where offsets or
+// lone surrogates matter; document/paragraph trees cross as JSON, so
+// cyclic or BigInt values throw in JS before the call and undefined
+// fields are dropped, as with the other JSON facades.
+
+pub fn escape_regex_string_utf16(value: &[u16]) -> Vec<u16> {
+    let mut out = Vec::with_capacity(value.len());
+    for &unit in value {
+        if matches!(
+            unit as u8 as char,
+            '.' | '*' | '+' | '?' | '^' | '$' | '{' | '}' | '(' | ')' | '|' | '[' | ']' | '\\'
+        ) && unit < 128
+        {
+            out.push(b'\\' as u16);
+        }
+        out.push(unit);
+    }
+    out
+}
+
+pub fn create_search_pattern_json(
+    search_text: &str,
+    match_case: bool,
+    match_whole_word: bool,
+    use_regex: bool,
+) -> String {
+    let options = FindOptions {
+        match_case,
+        match_whole_word,
+        use_regex,
+    };
+    match create_search_pattern(search_text, options) {
+        Some(pattern) => serde_json::json!({
+            "source": pattern.source,
+            "flags": pattern.flags,
+        })
+        .to_string(),
+        None => "null".to_owned(),
+    }
+}
+
+pub fn find_all_matches_flat(
+    content: &[u16],
+    search_text: &[u16],
+    match_case: bool,
+    match_whole_word: bool,
+) -> Vec<u32> {
+    let options = FindOptions {
+        match_case,
+        match_whole_word,
+        use_regex: false,
+    };
+    find_all_matches_utf16(content, search_text, options)
+        .into_iter()
+        .flat_map(|(start, end)| [start as u32, end as u32])
+        .collect()
+}
+
+pub fn replace_all_utf16(
+    content: &[u16],
+    search_text: &[u16],
+    replace_text: &[u16],
+    match_case: bool,
+    match_whole_word: bool,
+) -> Vec<u16> {
+    if search_text.is_empty() {
+        return content.to_vec();
+    }
+    let matches = scan_literal(content, search_text, match_case, match_whole_word);
+    let mut out: Vec<u16> = Vec::new();
+    let mut last = 0;
+    for (start, end) in matches {
+        out.extend_from_slice(&content[last..start]);
+        out.extend(substitution(replace_text, content, start, end));
+        last = end;
+    }
+    out.extend_from_slice(&content[last..]);
+    out
+}
+
+pub fn replace_first_utf16(
+    content: &[u16],
+    search_text: &[u16],
+    replace_text: &[u16],
+    match_case: bool,
+    match_whole_word: bool,
+    start_index: f64,
+) -> Vec<f64> {
+    let options = FindOptions {
+        match_case,
+        match_whole_word,
+        use_regex: false,
+    };
+    let matches = find_all_matches_utf16(content, search_text, options);
+    let chosen = matches
+        .iter()
+        .find(|(start, _)| *start as f64 >= start_index)
+        .or_else(|| matches.first());
+    let Some(&(start, end)) = chosen else {
+        let mut out = vec![0.0, -1.0, -1.0];
+        out.extend(content.iter().map(|&unit| f64::from(unit)));
+        return out;
+    };
+    let mut units: Vec<u16> = Vec::new();
+    units.extend_from_slice(&content[..start]);
+    units.extend_from_slice(replace_text);
+    units.extend_from_slice(&content[end..]);
+    let mut out = vec![1.0, start as f64, (start + replace_text.len()) as f64];
+    out.extend(units.iter().map(|&unit| f64::from(unit)));
+    out
+}
+
+pub fn get_match_count_text_parts(
+    has_result: bool,
+    total_count: f64,
+    current_index: f64,
+) -> String {
+    if !has_result {
+        return get_match_count_text(None);
+    }
+    get_match_count_text(Some(&FindResult {
+        matches: Vec::new(),
+        total_count,
+        current_index,
+    }))
+}
+
+fn matches_json(matches: &[FindMatch]) -> String {
+    let values: Vec<Value> = matches
+        .iter()
+        .map(|m| {
+            serde_json::json!({
+                "paragraphIndex": m.paragraph_index,
+                "contentIndex": m.content_index,
+                "startOffset": m.start_offset,
+                "endOffset": m.end_offset,
+                "text": m.text,
+            })
+        })
+        .collect();
+    Value::Array(values).to_string()
+}
+
+pub fn find_in_paragraph_json(
+    paragraph_json: &str,
+    search_text: &str,
+    match_case: bool,
+    match_whole_word: bool,
+    paragraph_index: f64,
+) -> String {
+    let paragraph: Value = serde_json::from_str(paragraph_json).unwrap_or(Value::Null);
+    let options = FindOptions {
+        match_case,
+        match_whole_word,
+        use_regex: false,
+    };
+    matches_json(&find_in_paragraph(
+        &paragraph,
+        search_text,
+        options,
+        paragraph_index,
+    ))
+}
+
+pub fn find_in_document_json(
+    document_json: &str,
+    search_text: &str,
+    match_case: bool,
+    match_whole_word: bool,
+) -> String {
+    let document: Value = serde_json::from_str(document_json).unwrap_or(Value::Null);
+    let options = FindOptions {
+        match_case,
+        match_whole_word,
+        use_regex: false,
+    };
+    matches_json(&find_in_document(&document, search_text, options))
+}
+
+#[cfg(feature = "wasm")]
+use wasm_bindgen::prelude::*;
+
+#[cfg(feature = "wasm")]
+#[wasm_bindgen]
+pub fn pure_escape_regex_string_utf16(value: &[u16]) -> Vec<u16> {
+    escape_regex_string_utf16(value)
+}
+
+#[cfg(feature = "wasm")]
+#[wasm_bindgen]
+pub fn pure_create_search_pattern_json(
+    search_text: &str,
+    match_case: bool,
+    match_whole_word: bool,
+    use_regex: bool,
+) -> String {
+    create_search_pattern_json(search_text, match_case, match_whole_word, use_regex)
+}
+
+#[cfg(feature = "wasm")]
+#[wasm_bindgen]
+pub fn pure_find_all_matches_utf16(
+    content: &[u16],
+    search_text: &[u16],
+    match_case: bool,
+    match_whole_word: bool,
+) -> Vec<u32> {
+    find_all_matches_flat(content, search_text, match_case, match_whole_word)
+}
+
+#[cfg(feature = "wasm")]
+#[wasm_bindgen]
+pub fn pure_replace_all_in_content_utf16(
+    content: &[u16],
+    search_text: &[u16],
+    replace_text: &[u16],
+    match_case: bool,
+    match_whole_word: bool,
+) -> Vec<u16> {
+    replace_all_utf16(
+        content,
+        search_text,
+        replace_text,
+        match_case,
+        match_whole_word,
+    )
+}
+
+#[cfg(feature = "wasm")]
+#[wasm_bindgen]
+pub fn pure_replace_first_in_content_utf16(
+    content: &[u16],
+    search_text: &[u16],
+    replace_text: &[u16],
+    match_case: bool,
+    match_whole_word: bool,
+    start_index: f64,
+) -> Vec<f64> {
+    replace_first_utf16(
+        content,
+        search_text,
+        replace_text,
+        match_case,
+        match_whole_word,
+        start_index,
+    )
+}
+
+#[cfg(feature = "wasm")]
+#[wasm_bindgen]
+pub fn pure_get_match_count_text(has_result: bool, total_count: f64, current_index: f64) -> String {
+    get_match_count_text_parts(has_result, total_count, current_index)
+}
+
+#[cfg(feature = "wasm")]
+#[wasm_bindgen]
+pub fn pure_is_empty_search(search_text: &str) -> bool {
+    is_empty_search(search_text)
+}
+
+#[cfg(feature = "wasm")]
+#[wasm_bindgen]
+pub fn pure_find_in_paragraph_json(
+    paragraph_json: &str,
+    search_text: &str,
+    match_case: bool,
+    match_whole_word: bool,
+    paragraph_index: f64,
+) -> String {
+    find_in_paragraph_json(
+        paragraph_json,
+        search_text,
+        match_case,
+        match_whole_word,
+        paragraph_index,
+    )
+}
+
+#[cfg(feature = "wasm")]
+#[wasm_bindgen]
+pub fn pure_find_in_document_json(
+    document_json: &str,
+    search_text: &str,
+    match_case: bool,
+    match_whole_word: bool,
+) -> String {
+    find_in_document_json(document_json, search_text, match_case, match_whole_word)
+}

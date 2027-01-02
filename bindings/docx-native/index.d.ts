@@ -434,6 +434,15 @@ export declare function pure_resolve_paragraph_style_options_json(stylesJson: st
 export declare function pure_select_renderable_fonts_json(namesJson: string, embeddedJson: string, excludeJson: string, probeResultsJson: string): string
 export declare function pure_exclude_fonts_by_name_json(namesJson: string, existingJson: string): string
 export declare function pure_normalize_font_families_json(inputJson: string, isDev: boolean): string
+export declare function pure_escape_regex_string_utf16(value: Uint16Array): Uint16Array
+export declare function pure_create_search_pattern_json(searchText: string, matchCase: boolean, matchWholeWord: boolean, useRegex: boolean): string
+export declare function pure_find_all_matches_utf16(content: Uint16Array, searchText: Uint16Array, matchCase: boolean, matchWholeWord: boolean): Uint32Array
+export declare function pure_replace_all_in_content_utf16(content: Uint16Array, searchText: Uint16Array, replaceText: Uint16Array, matchCase: boolean, matchWholeWord: boolean): Uint16Array
+export declare function pure_replace_first_in_content_utf16(content: Uint16Array, searchText: Uint16Array, replaceText: Uint16Array, matchCase: boolean, matchWholeWord: boolean, startIndex: number): Float64Array
+export declare function pure_get_match_count_text(hasResult: boolean, totalCount: number, currentIndex: number): string
+export declare function pure_is_empty_search(searchText: string): boolean
+export declare function pure_find_in_paragraph_json(paragraphJson: string, searchText: string, matchCase: boolean, matchWholeWord: boolean, paragraphIndex: number): string
+export declare function pure_find_in_document_json(documentJson: string, searchText: string, matchCase: boolean, matchWholeWord: boolean): string
 
 export declare function parse_docx_relationships(data: Uint8Array): string
 

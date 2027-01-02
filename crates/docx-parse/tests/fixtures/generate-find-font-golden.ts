@@ -1,4 +1,9 @@
-// Regenerates find-font-golden.json from the TS originals:
+// Frozen find-replace sections (stage 2-3 D7 follow-up): findReplace.ts
+// is now a re-export shim over the Rust resident WASM facade, so the
+// find sections are carried over verbatim from the existing golden and
+// must not be regenerated from Rust or the facade output. The
+// fontResolver/fontExtractor sections still regenerate from the TS
+// originals:
 //   bun crates/docx-parse/tests/fixtures/generate-find-font-golden.ts
 // fontResolver imports @betteroffice/fonts/remote; that module is mocked
 // with the real substitutes table so only the built bundle is bypassed.
@@ -9,7 +14,6 @@ mock.module('@betteroffice/fonts/remote', () =>
   import('../../../../packages/fonts/src/substitutes')
 );
 
-const find = await import('../../../../packages/docx/src/utils/findReplace');
 const resolver = await import('../../../../packages/docx/src/utils/fontResolver');
 const extractor = await import('../../../../packages/docx/src/utils/fontExtractor');
 const substitutes = await import('../../../../packages/fonts/src/substitutes');
@@ -24,150 +28,11 @@ const rand = () => {
 const pick = <T,>(xs: readonly T[]): T => xs[Math.floor(rand() * xs.length)];
 const int = (lo: number, hi: number) => lo + Math.floor(rand() * (hi - lo + 1));
 
-// --- findReplace -------------------------------------------------------------
-const optSets = [
-  { matchCase: false, matchWholeWord: false },
-  { matchCase: true, matchWholeWord: false },
-  { matchCase: false, matchWholeWord: true },
-  { matchCase: true, matchWholeWord: true },
-  { matchCase: false, matchWholeWord: false, useRegex: true },
-];
-const contents = [
-  'Hello hello HELLO', 'aaa aaaa', 'cat scatter cat.', 'a.b aXb a*b',
-  'İstanbul istanbul İSTANBUL', 'ſecret SECRET secret', 'Kelvin KELVIN kelvin',
-  'straße STRASSE', '😀 smile 😀smile', 'word_word word-word word',
-  'tabs\tand\nnewlines here', '', 'x', 'aaaa', 'Ünïcödé ünïcödé',
-  'the THE The tHe', '123 1234 a123 123a', "it's its IT'S",
-];
-const searches = [
-  'hello', 'aa', 'cat', 'a.b', 'istanbul', 'İ', 'secret', 'ſ', 'kelvin', 'K',
-  'strasse', 'straße', '😀', 'smile', 'word', 'here', '', 'x', 'the', '123',
-  "it's", 'ünïcödé', 'a*b', ' ', 'é',
-];
-const findAll: unknown[] = [];
-for (const content of contents) {
-  for (const search of searches) {
-    for (const options of optSets.slice(0, 4)) {
-      findAll.push({
-        content, search, options,
-        out: find.findAllMatches(content, search, options),
-      });
-    }
-  }
-}
-const tokens = ['foo', 'Bar', ' ', 'cat', '.', '😀', 'İ', 'ſ', '_x', '9'];
-for (let i = 0; i < 160; i++) {
-  const content = Array.from({ length: int(1, 8) }, () => pick(tokens)).join(pick(['', ' ', '-']));
-  const search = pick(tokens);
-  const options = pick(optSets.slice(0, 4));
-  findAll.push({ content, search, options, out: find.findAllMatches(content, search, options) });
-}
-
-const replaceTexts = ['X', '$$', '$&', '$`', "$'", '$1', '$<name>', 'a$b', '$$&', '$', ''];
-const replaceAll: unknown[] = [];
-for (const content of contents) {
-  for (const search of ['hello', 'aa', 'cat', 'the', '😀', '']) {
-    for (const replace of replaceTexts) {
-      const options = pick(optSets.slice(0, 4));
-      replaceAll.push({
-        content, search, replace, options,
-        out: find.replaceAllInContent(content, search, replace, options),
-      });
-    }
-  }
-}
-
-const replaceFirst: unknown[] = [];
-for (const content of contents) {
-  for (const startIndex of [0, 1, 3, 6, 100, -5, 2.5]) {
-    const options = pick(optSets.slice(0, 4));
-    replaceFirst.push({
-      content, search: 'hello', replace: 'bye!', options, startIndex,
-      out: find.replaceFirstInContent(content, 'hello', 'bye!', options, startIndex),
-    });
-    replaceFirst.push({
-      content, search: 'aa', replace: 'b', options, startIndex,
-      out: find.replaceFirstInContent(content, 'aa', 'b', options, startIndex),
-    });
-  }
-}
-
-const patterns: unknown[] = [];
-for (const search of [...searches, 'a+b', '(x)', '[a-z]+', '\\d+']) {
-  for (const options of optSets) {
-    const pattern = find.createSearchPattern(search, options);
-    patterns.push({
-      search, options,
-      out: pattern ? { source: pattern.source, flags: pattern.flags } : null,
-    });
-  }
-}
-
-const misc = {
-  defaults: find.createDefaultFindOptions(),
-  highlight: find.getDefaultHighlightOptions(),
-  escaped: searches.map((s) => find.escapeRegexString(s)),
-  countText: [
-    null,
-    { matches: [], totalCount: 0, currentIndex: 0 },
-    { matches: [], totalCount: 1, currentIndex: 0 },
-    { matches: [], totalCount: 5, currentIndex: 2 },
-    { matches: [], totalCount: 2.5, currentIndex: 0.5 },
-  ].map((r) => find.getMatchCountText(r as never)),
-  emptySearch: ['', ' ', '\t\n', ' x ', '　', '﻿'].map((s) => find.isEmptySearch(s)),
-};
-
-function run(text: string, font?: string) {
-  return {
-    type: 'run',
-    formatting: font ? { fontFamily: { ascii: font } } : undefined,
-    content: [{ type: 'text', text }],
-  };
-}
-const paragraphs: unknown[] = [
-  { type: 'paragraph', content: [run('Hello '), run('world hello')] },
-  {
-    type: 'paragraph',
-    content: [
-      run('a\tb'),
-      { type: 'run', content: [{ type: 'tab' }, { type: 'text', text: 'cat' }, { type: 'break', breakType: 'textWrapping' }, { type: 'text', text: 'cat' }, { type: 'break', breakType: 'page' }] },
-      { type: 'hyperlink', children: [run(' link cat'), { type: 'bookmark' }] },
-      { type: 'bookmark' },
-    ],
-  },
-  { type: 'paragraph', content: [] },
-  { type: 'paragraph' },
-  null,
-  { type: 'paragraph', content: [run('😀😀 x😀')] },
-];
-const findParagraph: unknown[] = [];
-paragraphs.forEach((paragraph, i) => {
-  for (const search of ['hello', 'cat', '😀', 'a', '']) {
-    for (const options of optSets.slice(0, 4)) {
-      findParagraph.push({
-        paragraph, search, options, paragraphIndex: i,
-        out: find.findInParagraph(paragraph as never, search, options, i),
-      });
-    }
-  }
-});
-const documents: unknown[] = [
-  { package: { document: { content: [...paragraphs.slice(0, 3), { type: 'table', rows: [{ cells: [{ content: [paragraphs[0]] }] }] }, paragraphs[5]] } } },
-  { package: {} },
-  {},
-  null,
-  { package: { document: { content: [] } } },
-];
-const findDocument: unknown[] = [];
-for (const document of documents) {
-  for (const search of ['hello', 'cat', '']) {
-    const options = pick(optSets.slice(0, 4));
-    findDocument.push({
-      document, search, options,
-      out: find.findInDocument(document as never, search, options),
-    });
-  }
-}
+// --- findReplace (frozen carry-over) -----------------------------------------
+const existing = JSON.parse(
+  await Bun.file(new URL('./find-font-golden.json', import.meta.url)).text()
+);
+const { findAll, replaceAll, replaceFirst, patterns, misc, findParagraph, findDocument } = existing;
 
 // --- fontResolver ------------------------------------------------------------
 const fontNames = [

@@ -44,7 +44,7 @@ import type {
   DocxDisplaySelectionText,
   DocxSelectionUnit,
 } from './viewerSelection';
-import type { FindOptions } from '../utils/findReplace';
+import type { FindOptions } from '../wasm/pureFindReplace';
 import type { DocxFindDisplayMatch } from './findMatches';
 import type { CollaborationCursor } from '../collaboration/types';
 import type { DocxSidebarRead, DocxOutlineHeading } from './sidebarReads';

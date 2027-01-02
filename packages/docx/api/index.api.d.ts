@@ -113,6 +113,7 @@ files/wasm/preflight.api.d.ts
 files/wasm/pureColor.api.d.ts
 files/wasm/pureComment.api.d.ts
 files/wasm/pureCommentDisplay.api.d.ts
+files/wasm/pureFindReplace.api.d.ts
 files/wasm/pureFontDeobfuscation.api.d.ts
 files/wasm/pureFontOptions.api.d.ts
 files/wasm/pureFontPicker.api.d.ts
