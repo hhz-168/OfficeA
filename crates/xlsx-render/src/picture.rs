@@ -1,62 +1,15 @@
-//! Pictures a sheet's drawings anchor: placed and clipped like charts, and
-//! stacked among the charts of their drawing in anchor order.
+//! Pictures a sheet's drawings anchor: placed and clipped like charts.
 
-use xlsx_model::{PictureCrop, SheetChart, SheetPicture};
+use xlsx_model::{PictureCrop, SheetPicture};
 
 use crate::Viewport;
 use crate::chart::{plot_rect_to_rect, resolve_chart_anchor, viewport_geometry};
 use crate::display_list::{DrawCmd, ImageCrop, Rect};
 use crate::geometry::GridGeometry;
 
-/// The pictures one frame shows, each painted once, in anchor order.
-pub(crate) struct PictureLayer<'a> {
-    pending: Vec<Option<(&'a SheetPicture, DrawCmd)>>,
-}
-
-impl<'a> PictureLayer<'a> {
-    pub(crate) fn new(
-        pictures: &'a [SheetPicture],
-        geometry: &GridGeometry,
-        viewport: &Viewport,
-        frozen_rows: u32,
-        frozen_cols: u32,
-    ) -> Self {
-        let pending = pictures
-            .iter()
-            .filter_map(|picture| {
-                picture_command(picture, geometry, viewport, frozen_rows, frozen_cols)
-                    .map(|command| Some((picture, command)))
-            })
-            .collect();
-        Self { pending }
-    }
-
-    /// Paints the pictures `chart`'s drawing stacks beneath it.
-    pub(crate) fn paint_below(&mut self, chart: &SheetChart, commands: &mut Vec<DrawCmd>) {
-        for slot in &mut self.pending {
-            if slot.as_ref().is_some_and(|(picture, _)| {
-                picture.drawing == chart.drawing && picture.anchor_index < chart.anchor_index
-            }) && let Some((_, command)) = slot.take()
-            {
-                commands.push(command);
-            }
-        }
-    }
-
-    /// Paints every picture no chart covered.
-    pub(crate) fn paint_rest(self, commands: &mut Vec<DrawCmd>) {
-        commands.extend(
-            self.pending
-                .into_iter()
-                .flatten()
-                .map(|(_, command)| command),
-        );
-    }
-}
-
 /// `None` when the anchor does not resolve, the picture is outside the
 /// viewport, or its crop leaves nothing.
-fn picture_command(
+pub(crate) fn picture_command(
     picture: &SheetPicture,
     geometry: &GridGeometry,
     viewport: &Viewport,
@@ -116,7 +69,7 @@ mod tests {
     use crate::{RenderError, build_display_list_with_geometry};
     use ooxml_drawingml::chart::ChartSpace;
     use xlsx_model::{
-        AnchorCell, AnchorEditAs, AnchorExtent, ChartAnchor, Sheet, SheetId, Workbook,
+        AnchorCell, AnchorEditAs, AnchorExtent, ChartAnchor, Sheet, SheetChart, SheetId, Workbook,
     };
 
     const DRAWING: &str = "xl/drawings/drawing1.xml";

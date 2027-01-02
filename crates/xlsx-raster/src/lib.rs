@@ -10,11 +10,11 @@ pub use font::measure_text;
 pub use picture::{ImageMap, MAX_FRAME_IMAGE_PIXELS, MAX_IMAGE_PIXELS};
 
 use tiny_skia::{
-    Color, FillRule, IntRect, Mask, Paint, Path, PathBuilder, Pixmap, Rect, Stroke, StrokeDash,
-    Transform,
+    Color, FillRule, GradientStop, IntRect, LinearGradient, Mask, Paint, Path, PathBuilder, Pixmap,
+    Point, Rect, SpreadMode, Stroke, StrokeDash, Transform,
 };
 
-use xlsx_render::{Align, DisplayList, DrawCmd, GeometryPathCommand, Rect as DlRect};
+use xlsx_render::{Align, DisplayList, DrawCmd, GeometryPathCommand, PathGradient, Rect as DlRect};
 
 const WRAPPED_ASCENT_PER_PT: f32 = xlsx_render::geometry::PX_PER_PT as f32 * 0.7;
 const WRAPPED_DESCENT_PER_PT: f32 = xlsx_render::geometry::PX_PER_PT as f32 * 0.2;
@@ -170,12 +170,16 @@ pub fn render_png_with_images(dl: &DisplayList, images: &ImageMap<'_>) -> Result
             DrawCmd::Path {
                 commands,
                 fill,
+                gradient,
                 stroke,
                 clip,
             } => {
                 let path = build_path(commands)?;
                 let mut paint = Paint::default();
                 paint.set_color(parse_color(fill)?);
+                if let Some(gradient) = gradient {
+                    paint.shader = gradient_shader(gradient)?;
+                }
                 paint.anti_alias = true;
                 let stroke = if let Some(stroke) = stroke {
                     let mut paint = Paint::default();
@@ -918,6 +922,24 @@ fn double_underline(style: Option<xlsx_render::RunUnderline>) -> bool {
 }
 
 /// parse a `#rrggbb` string into a tiny-skia color.
+fn gradient_shader(gradient: &PathGradient) -> Result<tiny_skia::Shader<'static>, String> {
+    let mut stops = Vec::with_capacity(gradient.stops.len());
+    for stop in &gradient.stops {
+        stops.push(GradientStop::new(
+            stop.offset.clamp(0.0, 1.0),
+            parse_color(&stop.color)?,
+        ));
+    }
+    LinearGradient::new(
+        Point::from_xy(gradient.x1, gradient.y1),
+        Point::from_xy(gradient.x2, gradient.y2),
+        stops,
+        SpreadMode::Pad,
+        Transform::identity(),
+    )
+    .ok_or_else(|| "invalid gradient".to_string())
+}
+
 fn parse_color(s: &str) -> Result<Color, String> {
     let hex = s
         .strip_prefix('#')
@@ -1903,6 +1925,7 @@ mod tests {
                 GeometryPathCommand::Line { x: 40.7, y: 60.0 },
             ],
             fill: "#ffffff00".into(),
+            gradient: None,
             stroke: Some(xlsx_render::PathStroke {
                 color: "#000000".into(),
                 width: 8.0,
@@ -1961,6 +1984,7 @@ mod tests {
                 GeometryPathCommand::Close,
             ],
             fill: "#000000".into(),
+            gradient: None,
             stroke: Some(xlsx_render::PathStroke {
                 color: "#000000".into(),
                 width: -2.0,

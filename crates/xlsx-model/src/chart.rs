@@ -206,6 +206,51 @@ pub struct ShapeLine {
     pub tail_arrow: bool,
 }
 
+/// One stop of a shape gradient fill; color resolved to `#rrggbb` or
+/// `#rrggbbaa`, position a fraction along the gradient vector.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ShapeGradientStop {
+    pub position: f64,
+    pub color: String,
+}
+
+/// A linear gradient fill (`a:gradFill` with `a:lin`); the angle is degrees
+/// clockwise from the shape's left-to-right axis.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ShapeGradient {
+    pub angle_deg: f64,
+    pub stops: Vec<ShapeGradientStop>,
+}
+
+/// One command of a custom geometry path (`a:custGeom`), in fractions of the
+/// shape frame.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum ShapePathCommand {
+    Move {
+        x: f64,
+        y: f64,
+    },
+    Line {
+        x: f64,
+        y: f64,
+    },
+    Quad {
+        cpx: f64,
+        cpy: f64,
+        x: f64,
+        y: f64,
+    },
+    Cubic {
+        cp1x: f64,
+        cp1y: f64,
+        cp2x: f64,
+        cp2y: f64,
+        x: f64,
+        y: f64,
+    },
+    Close,
+}
+
 /// One run of shape text; color resolved to `#rrggbb`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ShapeTextRun {
@@ -240,8 +285,13 @@ pub struct SheetShape {
     pub flip_h: bool,
     pub flip_v: bool,
     pub rotation_deg: f64,
-    /// Resolved fill `#rrggbb`; `None` paints no fill.
+    /// Resolved fill `#rrggbb` (or `#rrggbbaa`); `None` paints no fill. A
+    /// gradient fill keeps its stops' average here for solid painters.
     pub fill: Option<String>,
+    /// Linear gradient fill, when the shape authors one.
+    pub gradient: Option<ShapeGradient>,
+    /// Custom geometry path; replaces the preset when present.
+    pub custom_path: Option<Vec<ShapePathCommand>>,
     pub line: Option<ShapeLine>,
     pub paragraphs: Vec<ShapeParagraph>,
     /// `a:bodyPr` vertical anchor: `t`, `ctr`, or `b`.

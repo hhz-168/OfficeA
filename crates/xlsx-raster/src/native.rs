@@ -277,12 +277,16 @@ pub fn render_png_with_fonts_and_images(
             DrawCmd::Path {
                 commands,
                 fill,
+                gradient,
                 stroke,
                 clip,
             } => {
                 let path = build_path(commands)?;
                 let mut paint = Paint::default();
                 paint.set_color(parse_color(fill)?);
+                if let Some(gradient) = gradient {
+                    paint.shader = gradient_shader(gradient)?;
+                }
                 paint.anti_alias = true;
                 let stroke = if let Some(stroke) = stroke {
                     let mut paint = Paint::default();

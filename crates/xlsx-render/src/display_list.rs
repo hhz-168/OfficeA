@@ -175,6 +175,10 @@ pub enum DrawCmd {
     Path {
         commands: Vec<GeometryPathCommand>,
         fill: Arc<str>,
+        /// Linear gradient over `fill` when present; endpoints are
+        /// viewport-local pixels, stops carry `#rrggbb[aa]` colors.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        gradient: Option<PathGradient>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         stroke: Option<PathStroke>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -253,6 +257,22 @@ fn is_false(b: &bool) -> bool {
 
 fn is_zero(value: &f32) -> bool {
     *value == 0.0
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PathGradient {
+    pub x1: f32,
+    pub y1: f32,
+    pub x2: f32,
+    pub y2: f32,
+    pub stops: Vec<PathGradientStop>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct PathGradientStop {
+    pub offset: f32,
+    pub color: Arc<str>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -425,6 +445,7 @@ pub fn scaled(dl: DisplayList, factor: f32) -> DisplayList {
             DrawCmd::Path {
                 commands,
                 fill,
+                gradient,
                 stroke,
                 clip,
             } => DrawCmd::Path {
@@ -433,6 +454,13 @@ pub fn scaled(dl: DisplayList, factor: f32) -> DisplayList {
                     .map(|command| scale_path_command(command, factor))
                     .collect(),
                 fill,
+                gradient: gradient.map(|gradient| PathGradient {
+                    x1: gradient.x1 * factor,
+                    y1: gradient.y1 * factor,
+                    x2: gradient.x2 * factor,
+                    y2: gradient.y2 * factor,
+                    stops: gradient.stops,
+                }),
                 stroke: stroke.map(|stroke| PathStroke {
                     color: stroke.color,
                     width: stroke.width * factor,
@@ -671,6 +699,22 @@ mod tests {
                         },
                     ],
                     fill: "#123456".into(),
+                    gradient: Some(PathGradient {
+                        x1: 1.0,
+                        y1: 2.0,
+                        x2: 9.0,
+                        y2: 2.0,
+                        stops: vec![
+                            PathGradientStop {
+                                offset: 0.0,
+                                color: "#ff000080".into(),
+                            },
+                            PathGradientStop {
+                                offset: 1.0,
+                                color: "#0000ff".into(),
+                            },
+                        ],
+                    }),
                     stroke: Some(PathStroke {
                         color: "#654321".into(),
                         width: 2.0,

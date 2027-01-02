@@ -20,6 +20,8 @@ export type {
   LineCmd,
   GeometryPathCommand,
   PathStroke,
+  PathGradient,
+  PathGradientStop,
   PathCmd,
   TextCmd,
   TextWrap,

@@ -85,6 +85,7 @@ fn snapshot_command(command: &DrawCmd) -> Value {
             fill,
             stroke,
             clip,
+            ..
         } => json!({
             "op": "path",
             "commandCount": commands.len(),

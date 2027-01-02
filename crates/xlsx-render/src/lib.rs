@@ -51,7 +51,8 @@ pub use chart::{
 };
 pub use display_list::{
     Align, ChartA11yAttrs, ChartRegion, DisplayList, DrawCmd, GridMeta, HyperlinkRegion, ImageCrop,
-    PathStroke, Rect, TextRun, TextRunBaseline, TextValign, TextWrap, border_dash, scaled,
+    PathGradient, PathGradientStop, PathStroke, Rect, TextRun, TextRunBaseline, TextValign,
+    TextWrap, border_dash, scaled,
 };
 pub use geometry::{
     GridGeometry, PrintMetrics, autofit_relevant, declared_row_height, default_col_width,
@@ -1634,10 +1635,14 @@ where
     }
 
     let mut charts = Vec::new();
-    let mut pictures =
-        picture::PictureLayer::new(pictures, geom, &paint_viewport, frozen_rows, frozen_cols);
-    let mut shapes =
-        shape::ShapeLayer::new(shapes, geom, &paint_viewport, frozen_rows, frozen_cols);
+    let mut drawing = shape::DrawingLayer::new(
+        pictures,
+        shapes,
+        geom,
+        &paint_viewport,
+        frozen_rows,
+        frozen_cols,
+    );
     chart::render_charts(
         sheet_ref,
         geom,
@@ -1647,13 +1652,9 @@ where
         &mut commands,
         &mut charts,
         &mut resolver,
-        &mut |chart, commands| {
-            pictures.paint_below(chart, commands);
-            shapes.paint_below(chart, commands);
-        },
+        &mut |chart, commands| drawing.paint_below(chart, commands),
     )?;
-    pictures.paint_rest(&mut commands);
-    shapes.paint_rest(&mut commands);
+    drawing.paint_rest(&mut commands);
 
     if let Some(x) = cols.divider {
         commands.push(DrawCmd::Line {

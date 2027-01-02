@@ -225,7 +225,20 @@ function paintPath(ctx: CanvasRenderingContext2D, cmd: PathCmd): void {
         break;
     }
   }
-  ctx.fillStyle = cmd.fill;
+  if (cmd.gradient && cmd.gradient.stops.length >= 2) {
+    const gradient = ctx.createLinearGradient(
+      cmd.gradient.x1,
+      cmd.gradient.y1,
+      cmd.gradient.x2,
+      cmd.gradient.y2
+    );
+    for (const stop of cmd.gradient.stops) {
+      gradient.addColorStop(Math.min(1, Math.max(0, stop.offset)), stop.color);
+    }
+    ctx.fillStyle = gradient;
+  } else {
+    ctx.fillStyle = cmd.fill;
+  }
   ctx.fill();
   if (cmd.stroke) {
     ctx.strokeStyle = cmd.stroke.color;

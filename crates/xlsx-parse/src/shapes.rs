@@ -1,6 +1,9 @@
 //! The autoshapes and connectors a sheet's drawings anchor, as a frame draws them.
 
-use xlsx_model::{ShapeLine, ShapeParagraph, ShapeTextRun, SheetShape, Theme};
+use xlsx_model::{
+    ShapeGradient, ShapeGradientStop, ShapeLine, ShapeParagraph, ShapePathCommand, ShapeTextRun,
+    SheetShape, Theme,
+};
 
 use crate::MAX_CHART_ANCHORS;
 use crate::chart::{NS_SPREADSHEET_DRAWING, anchor_geometry, is_anchor, sheet_drawings};
@@ -119,7 +122,10 @@ fn parse_shape(
         })
         .unwrap_or_default();
     let style = node.child("style");
-    let fill = fill_of(sp_pr, theme).unwrap_or_else(|| style_ref_color(style, "fillRef", theme));
+    let (fill, gradient) = match fill_of(sp_pr, theme) {
+        Some((fill, gradient)) => (fill, gradient),
+        None => (style_ref_color(style, "fillRef", theme), None),
+    };
     let line = line_of(sp_pr, theme).or_else(|| {
         style_ref_color(style, "lnRef", theme).map(|color| ShapeLine {
             color,
@@ -143,6 +149,10 @@ fn parse_shape(
             .and_then(|rot| rot.parse::<f64>().ok())
             .map_or(0.0, |rot| rot / 60_000.0),
         fill,
+        gradient,
+        custom_path: sp_pr
+            .and_then(|pr| pr.child("custGeom"))
+            .and_then(custom_path),
         line,
         paragraphs: tx_body.map_or_else(Vec::new, |body| paragraphs(body, theme)),
         text_anchor: tx_body
@@ -153,28 +163,187 @@ fn parse_shape(
     }
 }
 
-/// `Some(None)` is an authored no-fill; `None` leaves the style reference.
-fn fill_of(sp_pr: Option<&Element>, theme: &Theme) -> Option<Option<String>> {
+/// `Some((None, None))` is an authored no-fill; `None` leaves the style
+/// reference. A gradient keeps its stops' average as the solid fill.
+fn fill_of(
+    sp_pr: Option<&Element>,
+    theme: &Theme,
+) -> Option<(Option<String>, Option<ShapeGradient>)> {
     let pr = sp_pr?;
     if pr.child("noFill").is_some() {
-        return Some(None);
+        return Some((None, None));
     }
     if let Some(fill) = pr.child("solidFill") {
-        return Some(color_of(fill, theme));
+        return Some((color_of(fill, theme), None));
     }
     if let Some(gradient) = pr.child("gradFill") {
-        let stops: Vec<String> = gradient
+        let mut stops: Vec<ShapeGradientStop> = gradient
             .child("gsLst")
             .map(|list| {
                 list.child_elements()
                     .filter(|gs| gs.local_name() == "gs")
-                    .filter_map(|gs| color_of(gs, theme))
+                    .filter_map(|gs| {
+                        Some(ShapeGradientStop {
+                            position: gs
+                                .attribute_local("pos")
+                                .and_then(|pos| pos.parse::<f64>().ok())
+                                .map_or(0.0, |pos| (pos / 100_000.0).clamp(0.0, 1.0)),
+                            color: color_of(gs, theme)?,
+                        })
+                    })
                     .collect()
             })
             .unwrap_or_default();
-        return Some(average(&stops));
+        stops.sort_by(|a, b| a.position.total_cmp(&b.position));
+        let colors: Vec<String> = stops.iter().map(|stop| stop.color.clone()).collect();
+        let linear = gradient.child("lin").map(|lin| ShapeGradient {
+            angle_deg: lin
+                .attribute_local("ang")
+                .and_then(|ang| ang.parse::<f64>().ok())
+                .map_or(0.0, |ang| ang / 60_000.0),
+            stops,
+        });
+        return Some((average(&colors), linear.filter(|g| g.stops.len() >= 2)));
     }
     None
+}
+
+/// A custom geometry path in frame fractions. Guide references resolve only
+/// through `val` guides; an arc becomes cubic segments. A path that does not
+/// resolve whole contributes nothing.
+fn custom_path(geom: &Element) -> Option<Vec<ShapePathCommand>> {
+    let mut guides = std::collections::HashMap::new();
+    for list_name in ["avLst", "gdLst"] {
+        if let Some(list) = geom.child(list_name) {
+            for gd in list.child_elements().filter(|gd| gd.local_name() == "gd") {
+                if let (Some(name), Some(value)) = (
+                    gd.attribute_local("name"),
+                    gd.attribute_local("fmla")
+                        .and_then(|fmla| fmla.strip_prefix("val "))
+                        .and_then(|value| value.trim().parse::<f64>().ok()),
+                ) {
+                    guides.insert(name.to_owned(), value);
+                }
+            }
+        }
+    }
+    let coord = |value: &str| -> Option<f64> {
+        value
+            .parse::<f64>()
+            .ok()
+            .or_else(|| guides.get(value).copied())
+    };
+    let mut commands = Vec::new();
+    let mut current = (0.0, 0.0);
+    for path in geom
+        .child("pathLst")?
+        .child_elements()
+        .filter(|path| path.local_name() == "path")
+    {
+        let width = path
+            .attribute_local("w")
+            .and_then(|w| w.parse::<f64>().ok())?;
+        let height = path
+            .attribute_local("h")
+            .and_then(|h| h.parse::<f64>().ok())?;
+        if width <= 0.0 || height <= 0.0 {
+            return None;
+        }
+        let point = |pt: &Element| -> Option<(f64, f64)> {
+            Some((
+                coord(pt.attribute_local("x")?)? / width,
+                coord(pt.attribute_local("y")?)? / height,
+            ))
+        };
+        let points = |node: &Element| -> Option<Vec<(f64, f64)>> {
+            node.child_elements()
+                .filter(|pt| pt.local_name() == "pt")
+                .map(point)
+                .collect()
+        };
+        for node in path.child_elements() {
+            if commands.len() > 16_384 {
+                return None;
+            }
+            match node.local_name() {
+                "moveTo" => {
+                    let pts = points(node)?;
+                    let (x, y) = *pts.first()?;
+                    commands.push(ShapePathCommand::Move { x, y });
+                    current = (x, y);
+                }
+                "lnTo" => {
+                    let pts = points(node)?;
+                    let (x, y) = *pts.first()?;
+                    commands.push(ShapePathCommand::Line { x, y });
+                    current = (x, y);
+                }
+                "quadBezTo" => {
+                    let pts = points(node)?;
+                    let (cpx, cpy) = *pts.first()?;
+                    let (x, y) = *pts.get(1)?;
+                    commands.push(ShapePathCommand::Quad { cpx, cpy, x, y });
+                    current = (x, y);
+                }
+                "cubicBezTo" => {
+                    let pts = points(node)?;
+                    let (cp1x, cp1y) = *pts.first()?;
+                    let (cp2x, cp2y) = *pts.get(1)?;
+                    let (x, y) = *pts.get(2)?;
+                    commands.push(ShapePathCommand::Cubic {
+                        cp1x,
+                        cp1y,
+                        cp2x,
+                        cp2y,
+                        x,
+                        y,
+                    });
+                    current = (x, y);
+                }
+                "arcTo" => {
+                    let attr =
+                        |name: &str| node.attribute_local(name).and_then(&coord);
+                    let (w_r, h_r) = (attr("wR")? / width, attr("hR")? / height);
+                    let start = attr("stAng")? / 60_000.0;
+                    let sweep = attr("swAng")? / 60_000.0;
+                    if w_r <= 0.0 || h_r <= 0.0 {
+                        return None;
+                    }
+                    let center = (
+                        current.0 - w_r * start.to_radians().cos(),
+                        current.1 - h_r * start.to_radians().sin(),
+                    );
+                    let segments = ((sweep.abs() / 90.0).ceil() as usize).clamp(1, 16);
+                    for segment in 0..segments {
+                        let a0 = (start + sweep * segment as f64 / segments as f64).to_radians();
+                        let a1 =
+                            (start + sweep * (segment + 1) as f64 / segments as f64).to_radians();
+                        let k = 4.0 / 3.0 * ((a1 - a0) / 4.0).tan();
+                        let at = |angle: f64| {
+                            (center.0 + w_r * angle.cos(), center.1 + h_r * angle.sin())
+                        };
+                        let tangent = |angle: f64| (-w_r * angle.sin(), h_r * angle.cos());
+                        let (x0, y0) = at(a0);
+                        let (x1, y1) = at(a1);
+                        let (tx0, ty0) = tangent(a0);
+                        let (tx1, ty1) = tangent(a1);
+                        commands.push(ShapePathCommand::Cubic {
+                            cp1x: x0 + k * tx0,
+                            cp1y: y0 + k * ty0,
+                            cp2x: x1 - k * tx1,
+                            cp2y: y1 - k * ty1,
+                            x: x1,
+                            y: y1,
+                        });
+                        current = (x1, y1);
+                    }
+                }
+                "close" => commands.push(ShapePathCommand::Close),
+                _ => return None,
+            }
+        }
+    }
+    (!commands.is_empty()).then_some(commands)
 }
 
 fn line_of(sp_pr: Option<&Element>, theme: &Theme) -> Option<ShapeLine> {
@@ -243,6 +412,7 @@ fn color_of(parent: &Element, theme: &Theme) -> Option<String> {
         _ => None,
     }?;
     let (mut r, mut g, mut b) = parse_hex(&base)?;
+    let mut alpha = 1.0;
     for transform in node.child_elements() {
         let value = transform
             .attribute_local("val")
@@ -267,8 +437,18 @@ fn color_of(parent: &Element, theme: &Theme) -> Option<String> {
                 let (h, s, l) = rgb_to_hsl(r, g, b);
                 (r, g, b) = hsl_to_rgb(h, s, (l + value).clamp(0.0, 1.0));
             }
+            "alpha" => alpha = value.clamp(0.0, 1.0),
             _ => {}
         }
+    }
+    if alpha < 1.0 {
+        return Some(format!(
+            "#{:02x}{:02x}{:02x}{:02x}",
+            (r.clamp(0.0, 1.0) * 255.0).round() as u8,
+            (g.clamp(0.0, 1.0) * 255.0).round() as u8,
+            (b.clamp(0.0, 1.0) * 255.0).round() as u8,
+            (alpha * 255.0).round() as u8
+        ));
     }
     Some(format!(
         "#{:02x}{:02x}{:02x}",
@@ -299,7 +479,7 @@ fn scheme_color(name: &str, theme: &Theme) -> Option<String> {
 
 fn parse_hex(hex: &str) -> Option<(f64, f64, f64)> {
     let hex = hex.trim_start_matches('#');
-    if hex.len() != 6 {
+    if hex.len() != 6 && hex.len() != 8 {
         return None;
     }
     let channel = |range: std::ops::Range<usize>| {
@@ -314,14 +494,28 @@ fn average(colors: &[String]) -> Option<String> {
     if colors.is_empty() {
         return None;
     }
-    let (mut r, mut g, mut b) = (0.0, 0.0, 0.0);
+    let (mut r, mut g, mut b, mut a) = (0.0, 0.0, 0.0, 0.0);
     for color in colors {
         let (cr, cg, cb) = parse_hex(color)?;
         r += cr;
         g += cg;
         b += cb;
+        a += color
+            .strip_prefix('#')
+            .filter(|hex| hex.len() == 8)
+            .and_then(|hex| u8::from_str_radix(&hex[6..8], 16).ok())
+            .map_or(1.0, |alpha| f64::from(alpha) / 255.0);
     }
     let n = colors.len() as f64;
+    if a / n < 1.0 {
+        return Some(format!(
+            "#{:02x}{:02x}{:02x}{:02x}",
+            (r / n * 255.0).round() as u8,
+            (g / n * 255.0).round() as u8,
+            (b / n * 255.0).round() as u8,
+            (a / n * 255.0).round() as u8
+        ));
+    }
     Some(format!(
         "#{:02x}{:02x}{:02x}",
         (r / n * 255.0).round() as u8,
@@ -495,5 +689,53 @@ mod tests {
         assert_eq!(shape.paragraphs[0].runs[0].text, "Yes?");
         assert_eq!(shape.paragraphs[0].runs[0].size_pt, 12.0);
         assert!(shape.paragraphs[0].runs[0].bold);
+    }
+
+    #[test]
+    fn gradient_alpha_and_custom_geometry_resolve() {
+        let drawing = |sp_pr: &str| {
+            vec![
+                (
+                    "xl/worksheets/sheet1.xml".into(),
+                    br#"<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><drawing r:id="rId1"/></worksheet>"#.to_vec(),
+                ),
+                (
+                    "xl/worksheets/_rels/sheet1.xml.rels".into(),
+                    br#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/drawing" Target="../drawings/drawing1.xml"/></Relationships>"#.to_vec(),
+                ),
+                (
+                    "xl/drawings/drawing1.xml".into(),
+                    format!(
+                        r#"<xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><xdr:oneCellAnchor><xdr:from><xdr:col>0</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>0</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from><xdr:ext cx="952500" cy="476250"/><xdr:sp><xdr:nvSpPr><xdr:cNvPr id="2" name="Freeform"/></xdr:nvSpPr><xdr:spPr>{sp_pr}</xdr:spPr></xdr:sp></xdr:oneCellAnchor></xdr:wsDr>"#
+                    )
+                    .into_bytes(),
+                ),
+            ]
+        };
+        let shapes = sheet_shapes(
+            &drawing(
+                r#"<a:custGeom><a:gdLst><a:gd name="mid" fmla="val 100"/></a:gdLst><a:pathLst><a:path w="200" h="100"><a:moveTo><a:pt x="0" y="0"/></a:moveTo><a:lnTo><a:pt x="mid" y="100"/></a:lnTo><a:lnTo><a:pt x="200" y="0"/></a:lnTo><a:close/></a:path></a:pathLst></a:custGeom><a:gradFill><a:gsLst><a:gs pos="100000"><a:srgbClr val="0000FF"/></a:gs><a:gs pos="0"><a:srgbClr val="FF0000"><a:alpha val="50000"/></a:srgbClr></a:gs></a:gsLst><a:lin ang="5400000"/></a:gradFill>"#,
+            ),
+            "xl/worksheets/sheet1.xml",
+            &Theme::default(),
+        );
+        assert_eq!(shapes.len(), 1);
+        let shape = &shapes[0];
+        let gradient = shape.gradient.as_ref().unwrap();
+        assert_eq!(gradient.angle_deg, 90.0);
+        assert_eq!(gradient.stops[0].color, "#ff000080");
+        assert_eq!(gradient.stops[1].color, "#0000ff");
+        assert_eq!(
+            shape.custom_path.as_deref(),
+            Some(
+                [
+                    ShapePathCommand::Move { x: 0.0, y: 0.0 },
+                    ShapePathCommand::Line { x: 0.5, y: 1.0 },
+                    ShapePathCommand::Line { x: 1.0, y: 0.0 },
+                    ShapePathCommand::Close,
+                ]
+                .as_slice()
+            )
+        );
     }
 }

@@ -103,10 +103,24 @@ export interface PathStroke {
   width: number;
 }
 
+export interface PathGradientStop {
+  offset: number;
+  color: string;
+}
+
+export interface PathGradient {
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+  stops: PathGradientStop[];
+}
+
 export interface PathCmd {
   op: 'path';
   commands: GeometryPathCommand[];
   fill: string;
+  gradient?: PathGradient;
   stroke?: PathStroke;
   clip?: Rect;
 }

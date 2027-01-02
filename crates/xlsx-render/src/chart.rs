@@ -1225,6 +1225,7 @@ fn translate_op(op: PlotOp, chart_clip: Rect, end_aligned: bool) -> Result<Optio
             Ok(Some(DrawCmd::Path {
                 commands,
                 fill: fill.into(),
+                gradient: None,
                 stroke: stroke
                     .map(|stroke| {
                         Ok(PathStroke {

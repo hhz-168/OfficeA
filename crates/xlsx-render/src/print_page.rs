@@ -156,15 +156,18 @@ fn grayscale(color: &Arc<str>) -> Arc<str> {
     let hex = color.strip_prefix('#').unwrap_or(color);
     let parse = |s: &str| u8::from_str_radix(s, 16).ok().map(f64::from);
     let rgb = match hex.len() {
-        6 => Some((parse(&hex[0..2]), parse(&hex[2..4]), parse(&hex[4..6]))),
-        8 => Some((parse(&hex[2..4]), parse(&hex[4..6]), parse(&hex[6..8]))),
+        6 | 8 => Some((parse(&hex[0..2]), parse(&hex[2..4]), parse(&hex[4..6]))),
         _ => None,
     };
     let Some((Some(r), Some(g), Some(b))) = rgb else {
         return color.clone();
     };
     let grey = (0.299 * r + 0.587 * g + 0.114 * b).round() as u8;
-    format!("#{grey:02x}{grey:02x}{grey:02x}").into()
+    if hex.len() == 8 {
+        format!("#{grey:02x}{grey:02x}{grey:02x}{}", &hex[6..8]).into()
+    } else {
+        format!("#{grey:02x}{grey:02x}{grey:02x}").into()
+    }
 }
 
 fn grayscale_command(command: &mut DrawCmd) {
@@ -176,8 +179,18 @@ fn grayscale_command(command: &mut DrawCmd) {
         DrawCmd::FillRect { color, .. } | DrawCmd::Line { color, .. } => {
             *color = grayscale(color);
         }
-        DrawCmd::Path { fill, stroke, .. } => {
+        DrawCmd::Path {
+            fill,
+            gradient,
+            stroke,
+            ..
+        } => {
             *fill = grayscale(fill);
+            if let Some(gradient) = gradient {
+                for stop in &mut gradient.stops {
+                    stop.color = grayscale(&stop.color);
+                }
+            }
             if let Some(stroke) = stroke {
                 stroke.color = grayscale(&stroke.color);
             }
@@ -380,9 +393,20 @@ fn place_command(mut command: DrawCmd, band: Rect) -> Option<DrawCmd> {
             *y2 += band.y;
             clip
         }
-        DrawCmd::Path { commands, clip, .. } => {
+        DrawCmd::Path {
+            commands,
+            gradient,
+            clip,
+            ..
+        } => {
             for command in commands {
                 translate_path(command, f64::from(band.x), f64::from(band.y));
+            }
+            if let Some(gradient) = gradient {
+                gradient.x1 += band.x;
+                gradient.y1 += band.y;
+                gradient.x2 += band.x;
+                gradient.y2 += band.y;
             }
             clip
         }
