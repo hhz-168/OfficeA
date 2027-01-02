@@ -2251,14 +2251,37 @@ fn match_(args: &[Expr], ctx: &EvalContext<'_>) -> Value {
             return Err(error);
         }
         let data = argument(args, ctx, 1)?;
-        let kind = optional_number(args, ctx, 2, 1.0)?.trunc();
+        // a written-but-omitted match type, `MATCH(k, block, )`, is the
+        // empty value excel coerces to 0 (exact), not the absent default 1
+        let kind = match args.get(2) {
+            Some(arg) => match evaluate_array(arg, ctx).into_scalar() {
+                CellValue::Error { value } => return Err(value),
+                CellValue::Empty => 0.0,
+                value => ctx.number(&value)?,
+            },
+            None => 1.0,
+        }
+        .trunc();
         let (rows, cols) = keys.dims();
         let count = reserve(ctx, rows, cols)?;
+        // many keys against one ordered block: verify the order once, then
+        // each key is a binary search instead of a scan from the top, which
+        // is quadratic for the `MATCH(ROW(r), ROW(r))` idiom
+        let ordered =
+            kind != 0.0 && count > 16 && data.values.len() > 64 && ordered_block(&data, kind);
+        if ordered && !ctx.consume_cells(data.values.len() as u64) {
+            return Err(ErrorValue::Num);
+        }
         let mut first = true;
         let mut cells = Vec::with_capacity(count);
         for row in 0..rows {
             for col in 0..cols {
-                let (position, visits) = match_position(&data, &keys.broadcast(row, col), kind);
+                let key = keys.broadcast(row, col);
+                let (position, visits) = if ordered {
+                    match_position_ordered(&data, &key, kind)
+                } else {
+                    match_position(&data, &key, kind)
+                };
                 charge_search(ctx, &mut first, visits)?;
                 cells.push(match position {
                     Some(position) => num(position as f64),
@@ -2303,6 +2326,56 @@ fn match_position(data: &Array, target: &CellValue, kind: f64) -> (Option<usize>
         }
     }
     (best, visits)
+}
+
+/// whether every value is one comparable kind in the order `kind` reads:
+/// ascending for a positive kind, descending for a negative one.
+fn ordered_block(data: &Array, kind: f64) -> bool {
+    use std::cmp::Ordering;
+    let same_kind = |a: &CellValue, b: &CellValue| {
+        matches!(
+            (a, b),
+            (CellValue::Number { .. }, CellValue::Number { .. })
+                | (CellValue::Text { .. }, CellValue::Text { .. })
+                | (CellValue::Bool { .. }, CellValue::Bool { .. })
+        )
+    };
+    data.values.windows(2).all(|pair| {
+        step();
+        same_kind(&pair[0], &pair[1])
+            && match cmp_values(&pair[0], &pair[1]) {
+                Ordering::Greater => kind < 0.0,
+                Ordering::Less => kind > 0.0,
+                Ordering::Equal => true,
+            }
+    })
+}
+
+/// `match_position` over a block `ordered_block` verified, by binary search.
+fn match_position_ordered(data: &Array, target: &CellValue, kind: f64) -> (Option<usize>, usize) {
+    use std::cmp::Ordering;
+    if !comparable(&data.values[0], target) {
+        return (None, 1);
+    }
+    let mut visits = 0;
+    let (mut lo, mut hi) = (0usize, data.values.len());
+    while lo < hi {
+        let mid = lo + (hi - lo) / 2;
+        visits += 1;
+        step();
+        let ordering = cmp_values(&data.values[mid], target);
+        let wanted_side = if kind > 0.0 {
+            ordering != Ordering::Greater
+        } else {
+            ordering != Ordering::Less
+        };
+        if wanted_side {
+            lo = mid + 1;
+        } else {
+            hi = mid;
+        }
+    }
+    ((lo > 0).then_some(lo), visits)
 }
 
 /// charge a key's search for the values it visited, except the first key's,

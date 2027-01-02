@@ -1629,3 +1629,62 @@ fn an_unused_fallback_does_not_discard_the_answer() {
         vec![n(3.0), n(1.0), n(3.0), n(4.0)]
     );
 }
+
+#[test]
+fn match_over_an_ordered_block_of_keys() {
+    let mut workbook = Workbook::default();
+    let mut sheet = Sheet::new("Data");
+    for row in 1..=200 {
+        put(&mut sheet, &format!("A{row}"), n(row as f64));
+        put(
+            &mut sheet,
+            &format!("B{row}"),
+            t(if row % 50 == 0 { "hit" } else { "miss" }),
+        );
+        put(&mut sheet, &format!("C{row}"), n(201.0 - row as f64));
+    }
+    put(&mut sheet, "D1", t("hit"));
+    workbook.sheets.push(sheet);
+    let expected: Vec<CellValue> = (1..=200).map(|row| n(row as f64)).collect();
+    assert_eq!(
+        values("MATCH(ROW(A1:A200),ROW(A1:A200))", &workbook),
+        expected
+    );
+    assert_eq!(
+        values(
+            "SMALL(IF(COUNTIF($D$1,B1:B200),MATCH(ROW(A1:A200),ROW(A1:A200))),2)",
+            &workbook
+        ),
+        vec![n(100.0)]
+    );
+    assert_eq!(
+        values("MATCH({200;150;1},C1:C200+0,-1)", &workbook),
+        vec![n(1.0), n(51.0), n(200.0)]
+    );
+}
+
+#[test]
+fn match_with_an_omitted_match_type_is_exact() {
+    let workbook = fixture();
+    assert_eq!(
+        values("MATCH(TRUE,EXACT(\"apple\",A1:A4),)", &workbook),
+        vec![n(2.0)]
+    );
+    assert_eq!(values("MATCH(3,B1:B4+0,)", &workbook), vec![n(1.0)]);
+    assert_eq!(values("MATCH(3,B1:B4+0)", &workbook), vec![n(2.0)]);
+}
+
+#[test]
+fn vlookup_over_a_computed_table() {
+    let workbook = fixture();
+    assert_eq!(
+        values("VLOOKUP(\"pear\",TRIM(A1:B4),2,FALSE)", &workbook),
+        vec![t("3")]
+    );
+    assert_eq!(
+        values("HLOOKUP(\"apple\",TRIM(A1:B4),2,FALSE)", &workbook),
+        vec![CellValue::Error {
+            value: ErrorValue::NA
+        }]
+    );
+}

@@ -33,9 +33,11 @@ fn table_lookup(args: &[Expr], ctx: &EvalContext<'_>, vertical: bool) -> CellVal
     if let CellValue::Error { value } = target {
         return err(value);
     }
-    let area = match crate::eval::required_area(&args[1], ctx) {
-        Ok(a) => a,
-        Err(error) => return err(error),
+    let area = match as_area(&args[1], ctx) {
+        Some(a) => a,
+        // a computed table, as in `VLOOKUP(k, TRIM(range), 2, FALSE)`, is a
+        // block rather than a reference
+        None => return table_lookup_block(args, ctx, vertical, &target),
     };
     let index = match nth_int(args, ctx, 2) {
         Ok(n) => n,
@@ -117,6 +119,77 @@ fn table_lookup(args: &[Expr], ctx: &EvalContext<'_>, vertical: bool) -> CellVal
             match value {
                 Ok(value) => value,
                 Err(error) => err(error),
+            }
+        }
+        None => err(ErrorValue::NA),
+    }
+}
+
+/// `table_lookup` over a computed block instead of a reference.
+fn table_lookup_block(
+    args: &[Expr],
+    ctx: &EvalContext<'_>,
+    vertical: bool,
+    target: &CellValue,
+) -> CellValue {
+    let table = match crate::array::evaluate_array(&args[1], ctx) {
+        crate::array::Value::Scalar(CellValue::Error { value }) => return err(value),
+        value => value.into_array(),
+    };
+    let index = match nth_int(args, ctx, 2) {
+        Ok(n) => n,
+        Err(e) => return err(e),
+    };
+    if index < 1 {
+        return err(ErrorValue::Value);
+    }
+    let approximate = if args.len() == 4 {
+        match nth_number(args, ctx, 3) {
+            Ok(v) => v != 0.0,
+            Err(e) => return err(e),
+        }
+    } else {
+        true
+    };
+    let (lines, depth) = if vertical {
+        (table.rows(), table.cols())
+    } else {
+        (table.cols(), table.rows())
+    };
+    if index as usize > depth {
+        return err(ErrorValue::Ref);
+    }
+    let key = |i: usize| {
+        if vertical {
+            table.at(i, 0)
+        } else {
+            table.at(0, i)
+        }
+    };
+    let mut found = None;
+    for i in 0..lines {
+        let key = key(i);
+        if approximate {
+            if !comparable(&key, target) {
+                continue;
+            }
+            if cmp_values(&key, target) != Ordering::Greater {
+                found = Some(i);
+            } else {
+                break;
+            }
+        } else if exact_hit(&key, target, false) {
+            found = Some(i);
+            break;
+        }
+    }
+    match found {
+        Some(i) => {
+            let off = index as usize - 1;
+            if vertical {
+                table.at(i, off)
+            } else {
+                table.at(off, i)
             }
         }
         None => err(ErrorValue::NA),
