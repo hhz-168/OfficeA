@@ -12,8 +12,8 @@ use crate::ops::{
     position_chunks,
 };
 use crate::{
-    EditCtx, EditingDoc, INS, KIND_KEY, PILCROW_KIND, Position, check_position, insertion_attrs,
-    is_pilcrow, out_len, revision_value, story_ref,
+    DEL, EditCtx, EditingDoc, INS, KIND_KEY, PILCROW_KIND, Position, check_position,
+    insertion_attrs, is_pilcrow, out_len, revision_value, story_ref,
 };
 
 /// Finds the map-backed embed sitting exactly at story `index` (any kind,
@@ -208,9 +208,6 @@ impl EditingDoc {
     pub fn move_embed(&self, ctx: &EditCtx, at: Position, mut to: Position) -> OpResult<Receipt> {
         self.refuse_cell_write(&at.story)?;
         self.refuse_cell_write(&to.story)?;
-        if ctx.is_suggesting() {
-            return Err(OpError::OverlapsTrackedChange);
-        }
         let root = |story: &str| {
             if story == "body" || story.starts_with("body:") {
                 "body".to_owned()
@@ -266,6 +263,43 @@ impl EditingDoc {
                     &txn,
                     at.index,
                     at.index + 1,
+                )?),
+                ..Receipt::default()
+            });
+        }
+        if ctx.is_suggesting() {
+            // Tracked move: stamp the source embed deleted and insert a copy
+            // stamped inserted at the destination (Word del+ins pair).
+            let payload = embed.as_prelim(&txn);
+            crate::identity::promote_at(self, &mut txn, &at.story, &source, at.index);
+            crate::identity::promote_at(self, &mut txn, &to.story, &destination, to.index);
+            let del_id = self.next_id(&txn);
+            let ins_id = self.next_id(&txn);
+            let mut del_attrs = attrs.clone();
+            del_attrs.insert(
+                std::sync::Arc::from(DEL),
+                revision_value(&del_id, &ctx.revision_author()),
+            );
+            source.format(&mut txn, at.index, 1, del_attrs);
+            let mut ins_attrs = attrs;
+            ins_attrs.insert(
+                std::sync::Arc::from(INS),
+                revision_value(&ins_id, &ctx.revision_author()),
+            );
+            ins_attrs.insert(std::sync::Arc::from(DEL), Any::Null);
+            let carry = Carry::capture(&destination, &txn, to.index, to.index, None);
+            destination.insert_embed_with_attributes(&mut txn, to.index, payload, ins_attrs);
+            if let Some(carry) = carry {
+                carry.inserted(&mut txn, to.index, 1);
+            }
+            return Ok(Receipt {
+                revision_ids: vec![del_id, ins_id],
+                range: Some(loc_range_in_txn(
+                    &to.story,
+                    &destination,
+                    &txn,
+                    to.index,
+                    to.index + 1,
                 )?),
                 ..Receipt::default()
             });
@@ -744,5 +778,42 @@ mod tests {
                 && matches!(segment.attributes.get("ins"), Some(value) if *value != Any::Null)
         });
         assert!(inserted);
+    }
+
+    #[test]
+    fn suggesting_move_stamps_del_and_ins_pair() {
+        let doc = EditingDoc::new(7);
+        doc.create_story("body", "ABCD", "Normal", "left").unwrap();
+        doc.apply_raw_ops(
+            "body",
+            vec![crate::RawOp::InsertEmbed {
+                index: 1,
+                kind: "image".into(),
+                payload: vec![("rId".into(), Any::from("rIdImage"))],
+                attrs: Default::default(),
+            }],
+            &ctx(),
+        )
+        .unwrap();
+        let suggesting = EditCtx::local("Ada", "2026-07-14T00:00:00Z").suggesting();
+        let receipt = doc
+            .move_embed(
+                &suggesting,
+                Position::new("body", 1),
+                Position::new("body", 4),
+            )
+            .unwrap();
+        assert_eq!(receipt.revision_ids.len(), 2);
+        let images: Vec<_> = doc
+            .story_segments("body")
+            .unwrap()
+            .into_iter()
+            .filter(|segment| {
+                matches!(&segment.content, SegmentContent::OtherEmbed { kind, .. } if kind == "image")
+            })
+            .collect();
+        assert_eq!(images.len(), 2, "source kept as deleted, copy inserted");
+        assert!(matches!(images[0].attributes.get("del"), Some(v) if *v != Any::Null));
+        assert!(matches!(images[1].attributes.get("ins"), Some(v) if *v != Any::Null));
     }
 }

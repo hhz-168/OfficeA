@@ -2257,9 +2257,20 @@ impl EditSession {
         to_story: &str,
         to_para_id: &str,
         to_offset: u32,
+        author_name: Option<String>,
+        author_date: Option<String>,
     ) -> Result<String, JsValue> {
         self.core
-            .move_embed(story, para_id, offset, to_story, to_para_id, to_offset)
+            .move_embed(
+                story,
+                para_id,
+                offset,
+                to_story,
+                to_para_id,
+                to_offset,
+                author_name,
+                author_date,
+            )
             .map_err(JsValue::from)
     }
 

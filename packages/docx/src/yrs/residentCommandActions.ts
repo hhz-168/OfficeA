@@ -60,7 +60,7 @@ const INLINE_FORMATTING = new Set(['toggleMark', 'toggleStrike', 'formatRange', 
 const SUGGESTING_SUPPORTED = new Set([
   'insertText', 'replaceSelection', 'deleteBackward', 'deleteForward', 'paragraphBreak', 'lineBreak',
   'pasteFragment', 'replacePasteFragment', 'applyEdits', 'replaceMatches', 'insertImage', 'insertTable',
-  'insertTableRow', 'deleteTableRow', 'toggleMark', 'formatRange', 'formatSelection', 'clearFormatting',
+  'insertTableRow', 'deleteTableRow', 'moveEmbed', 'toggleMark', 'formatRange', 'formatSelection', 'clearFormatting',
   'setParagraphAttrs', 'applyParagraphStyle', 'toggleList', 'changeIndent', 'toggleStrike', 'setHyperlink',
 ]);
 const PARAGRAPH_FORMATTING = new Set(['setParagraphAttrs', 'applyParagraphStyle', 'toggleList', 'changeIndent', 'setTabStops', 'removeTabStop']);
@@ -948,7 +948,6 @@ export function preflightDocxCommand(
     if (readOnly) return refuse('read-only');
     if (command.basis.epoch !== context.basis.epoch) return refuse('stale-epoch');
     if (command.payload.expectVersion !== engine.proposalEngine.version()) return refuse('stale-version');
-    if (command.payload.suggesting !== undefined) return refuse('unsupported-suggesting');
     const target = resolveResidentObject(engine, command.payload.handle);
     if (!target) return refuse('stale-object');
     if (target.kind !== 'image') return refuse('unsupported-object');
@@ -1467,7 +1466,7 @@ function applyPreparedDocxCommand(
     const before = engine.proposalEngine.version();
     engine.beginUndoCapture();
     engine.addUndoBoundary();
-    const receipt = engine.moveEmbed(at, selection.focus);
+    const receipt = engine.moveEmbed(at, selection.focus, command.payload.suggesting);
     engine.addUndoBoundary();
     if (!receipt.range) throw new Error('Move receipt lacks range');
     const anchor = { story: receipt.range.story, ...receipt.range.start };

@@ -181,7 +181,7 @@ export type ResidentEngineSession = Pick<
   | 'yrsBlocksForStory'
 > & {
   /** Moves an inline embed in one transaction. Internal: concurrent moves would duplicate it, so collaboration never reaches it. */
-  moveEmbed(at: YrsLoc, to: YrsLoc): YrsReplaceReceipt;
+  moveEmbed(at: YrsLoc, to: YrsLoc, author?: { name: string; date: string }): YrsReplaceReceipt;
   /**
    * Internal: the worker's input-method typing path, not for hosts.
    * Types `text` over `range` (inserts it at a collapsed one) with the cursor formatting `delta`
@@ -950,8 +950,8 @@ function residentEngineSession(clientId: number): ResidentEngineSession {
     }),
     validateTableFragment: (table) => { session.validate_table_fragment(JSON.stringify(table)); },
     insertImage: (at, image, author) => applyCommandMutation(at.story, () => JSON.parse(session.insert_image(at.story, at.paraId, at.offset, JSON.stringify(image), author?.name, author?.date))),
-    moveEmbed: (at, to) => applyCommandMutation(at.story, () => applyCommandMutation(to.story, () =>
-      JSON.parse(session.move_embed(at.story, at.paraId, at.offset, to.story, to.paraId, to.offset)))),
+    moveEmbed: (at, to, author) => applyCommandMutation(at.story, () => applyCommandMutation(to.story, () =>
+      JSON.parse(session.move_embed(at.story, at.paraId, at.offset, to.story, to.paraId, to.offset, author?.name, author?.date)))),
     insertPageBreak: at => applyCommandMutation(at.story, () => {
       const target = pageBreakTarget(resident, session, at);
       session.insert_page_break(target.story, target.paraId, target.offset);

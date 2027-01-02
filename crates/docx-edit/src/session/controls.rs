@@ -49,12 +49,14 @@ impl EditSessionCore {
         to_story: &str,
         to_para_id: &str,
         to_offset: u32,
+        author_name: Option<String>,
+        author_date: Option<String>,
     ) -> EngineResult<String> {
         writable_story(self.engine.doc(), story)?;
         writable_story(self.engine.doc(), to_story)?;
         let index = loc_index(self.engine.doc(), story, para_id, offset)?;
         let to_index = loc_index(self.engine.doc(), to_story, to_para_id, to_offset)?;
-        let ctx = EditCtx::local(String::new(), String::new());
+        let ctx = edit_ctx(author_name, author_date)?;
         let receipt = self
             .engine
             .doc()
