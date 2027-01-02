@@ -1,5 +1,19 @@
 # @betteroffice/docx-i18n
 
+## 0.8.0
+
+### Minor Changes
+
+- 9c88e71: Contents page numbers can be updated through `DocxEditorRef.refreshPageNumbers()` and the right-click menu, as one undoable edit. A linked contents line holds its number as one unit. Edited contents lines keep their page references when saved, and comments ending behind a one-line contents save correctly.
+- 6f9d814: `<ToolbarCommand id="paste" />` now renders a split button with Paste and Paste text only. Its `className` now lands on the wrapper around both buttons, so CSS aimed at the button must target the inner button. **Breaking:** `LocaleStrings` gains four required keys under `pasteOptions`.
+
+### Patch Changes
+
+- 94bc696: Adds heading, Normal, line spacing and font size step shortcuts (`increaseFontSize`, `decreaseFontSize`), each rebindable through `shortcuts` variants. Ctrl or Alt with Backspace or Delete now deletes a word in the main-thread editor.
+- 94bc696: Table menus now show checked states and offer cell margins, cell text direction and row height, including automatic height. `setRowHeight` accepts `null` height or the `auto` rule to clear a row height, and the table properties dialog can switch fixed and autofit layout.
+- 4b02e7a: `DocxEditor` now loads the pure-utils wasm itself instead of crashing when the host has not called `preloadPureUtilsWasm`. Adds Reject all beside Accept all, plus Ctrl/Cmd+P, Ctrl/Cmd+Shift+L and Ctrl/Cmd+M / Shift+M shortcuts.
+- 09e0dca: Word navigation and double-click now follow dictionary word boundaries for Chinese text. Table vertical alignment, header-row repeat, no-wrap, distribute columns and auto-fit menu actions work, and image wrap adds tight, through and top-and-bottom.
+
 ## 0.7.1
 
 ## 0.7.0

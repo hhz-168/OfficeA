@@ -1,5 +1,18 @@
 # @betteroffice/vsdx
 
+## 0.3.3
+
+### Patch Changes
+
+- 9f3b177: VSDX diagrams render faster when shapes inherit many ShapeSheet rows.
+- ad80b88: Opening large files no longer spends extra time on a checksum in Chromium.
+- 1367d75: Poster-sized pages, slides, and ranges now render to PNG at a reduced scale that fits the surface caps instead of failing.
+  Chart category labels now turn when the axis states a rotation or when crowded labels would overlap, instead of always drawing flat.
+- 5db4f61: VSDX pages render faster, especially those with many connectors.
+- Updated dependencies [05000e6]
+- Updated dependencies [82bb691]
+  - @betteroffice/fonts@0.6.1
+
 ## 0.3.2
 
 ### Patch Changes
