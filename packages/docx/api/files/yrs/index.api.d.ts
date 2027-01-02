@@ -757,7 +757,7 @@ export interface YrsRevisionInfo {
     revisionId: string;
     author: string;
     date: string;
-    kind: 'insertion' | 'deletion' | 'pPrIns' | 'pPrDel' | 'pPrChange' | 'rPrChange' | 'trIns' | 'trDel' | 'tableIns' | 'tableDel';
+    kind: 'insertion' | 'deletion' | 'pPrIns' | 'pPrDel' | 'pPrChange' | 'rPrChange' | 'trIns' | 'trDel' | 'tableIns' | 'tableDel' | 'cellIns' | 'cellDel';
     story: string;
     /** Raw affected text, capped at 80 Unicode code points. */
     preview: string;
@@ -1157,11 +1157,11 @@ export interface YrsSession extends CollaborationReplica {
     /** Validates a clipboard table fragment without mutating; throws when invalid. */
     validateTableFragment(table: DocxTableFragment): void;
     /** Inserts a column left or right of the cell that `at` resolves into. */
-    insertColumn(at: YrsCellLoc, side: 'left' | 'right'): YrsTableReceipt;
+    insertColumn(at: YrsCellLoc, side: 'left' | 'right', suggesting?: YrsAuthor): YrsTableReceipt;
     /** Deletes every row covered by an explicit rectangular cell range. */
     deleteRow(range: YrsTableRange, suggesting?: YrsAuthor): YrsTableReceipt;
     /** Deletes every column covered by an explicit rectangular cell range. */
-    deleteColumn(range: YrsTableRange): YrsTableReceipt;
+    deleteColumn(range: YrsTableRange, suggesting?: YrsAuthor): YrsTableReceipt;
     /** Removes a complete table plus its reachable cell stories. */
     deleteTable(table: YrsTableLoc): YrsTableReceipt;
     /** Merges a rectangular range into its top-left cell. */

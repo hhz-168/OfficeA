@@ -508,10 +508,14 @@ test('table_commands_refuse_outside_cells_readonly_and_bad_payloads_without_muta
   }
   expect(execute(arm, tableCommand(arm, 'mergeTableCells', {})))
     .toMatchObject({ status: 'refused', reason: 'invalid-selection' });
-  expect(execute(arm, tableCommand(arm, 'insertTableColumn', { side: 'right', suggesting: { name: 'W', date: '2026-01-01' } })))
-    .toMatchObject({ status: 'refused', reason: 'unsupported-suggesting' });
-  expect(execute(arm, tableCommand(arm, 'deleteTable', { suggesting: { name: 'W', date: '2026-01-01' } })))
-    .toMatchObject({ status: 'refused', reason: 'unsupported-suggesting' });
+  for (const [kind, extra] of [
+    ['deleteTable', {}],
+    ['mergeTableCells', {}],
+    ['splitTableCell', { rows: 1, columns: 2 }],
+  ] as const) {
+    expect(execute(arm, tableCommand(arm, kind, { ...extra, suggesting: { name: 'W', date: '2026-01-01' } })))
+      .toMatchObject({ status: 'refused', reason: 'unsupported-suggesting' });
+  }
 }, TIMEOUT);
 
 test('deleting_the_last_row_removes_the_table_beside_it', async () => {
@@ -651,6 +655,64 @@ test('suggesting_delete_table_row_stamps_a_revision_that_reject_restores', async
   })).status).toBe('applied');
   expect(payload(arm)!.rows).toHaveLength(2);
   expect(cellText(arm, cellStory(arm, 'C'))).toBe('C');
+}, TIMEOUT);
+
+test('suggesting_insert_table_column_stamps_cellins_that_accept_keeps_and_reject_removes', async () => {
+  const author = { name: 'Writer', date: '2026-01-01T00:00:00Z' };
+  const markers = (arm: Arm) => payload(arm)!.rows.flatMap((row) => row.cells)
+    .map((cell) => (cell.tcPr as { cellMarker?: unknown } | undefined)?.cellMarker)
+    .filter(Boolean);
+  const accepted = await inCell();
+  expect(execute(accepted, tableCommand(accepted, 'insertTableColumn', { side: 'right', suggesting: author })).status).toBe('applied');
+  expect(anchors(accepted).filter((anchor) => anchor.row === 0)).toHaveLength(3);
+  expect(markers(accepted)).toHaveLength(2);
+  expect(markers(accepted)[0]).toMatchObject({ kind: 'ins', info: { author: 'Writer', date: author.date } });
+  const revisions = accepted.engine.geometryReader.listRevisions() as { revisionId: string; kind: string }[];
+  expect(revisions.filter((revision) => revision.kind === 'cellIns')).toHaveLength(1);
+  expect(execute(accepted, tableCommand(accepted, 'acceptRevision', {
+    revisionId: revisions[0]!.revisionId, expectVersion: accepted.engine.proposalEngine.version(),
+  })).status).toBe('applied');
+  expect(anchors(accepted).filter((anchor) => anchor.row === 0)).toHaveLength(3);
+  expect(markers(accepted)).toHaveLength(0);
+
+  const rejected = await inCell();
+  expect(execute(rejected, tableCommand(rejected, 'insertTableColumn', { side: 'right', suggesting: author })).status).toBe('applied');
+  const pending = rejected.engine.geometryReader.listRevisions() as { revisionId: string }[];
+  expect(execute(rejected, tableCommand(rejected, 'rejectRevision', {
+    revisionId: pending[0]!.revisionId, expectVersion: rejected.engine.proposalEngine.version(),
+  })).status).toBe('applied');
+  expect(anchors(rejected).filter((anchor) => anchor.row === 0)).toHaveLength(2);
+  expect(markers(rejected)).toHaveLength(0);
+}, TIMEOUT);
+
+test('suggesting_delete_table_column_stamps_celldel_that_reject_restores_and_accept_removes', async () => {
+  const author = { name: 'Writer', date: '2026-01-01T00:00:00Z' };
+  const markers = (arm: Arm) => payload(arm)!.rows.flatMap((row) => row.cells)
+    .map((cell) => (cell.tcPr as { cellMarker?: unknown } | undefined)?.cellMarker)
+    .filter(Boolean);
+
+  const rejected = await inCell('B');
+  expect(execute(rejected, tableCommand(rejected, 'deleteTableColumn', { suggesting: author })).status).toBe('applied');
+  expect(anchors(rejected).filter((anchor) => anchor.row === 0)).toHaveLength(2);
+  expect(markers(rejected)).toHaveLength(2);
+  expect(markers(rejected)[0]).toMatchObject({ kind: 'del', info: { author: 'Writer' } });
+  const pending = rejected.engine.geometryReader.listRevisions() as { revisionId: string; kind: string }[];
+  expect(pending.filter((revision) => revision.kind === 'cellDel')).toHaveLength(1);
+  expect(execute(rejected, tableCommand(rejected, 'rejectRevision', {
+    revisionId: pending[0]!.revisionId, expectVersion: rejected.engine.proposalEngine.version(),
+  })).status).toBe('applied');
+  expect(anchors(rejected).filter((anchor) => anchor.row === 0)).toHaveLength(2);
+  expect(markers(rejected)).toHaveLength(0);
+  expect(cellText(rejected, cellStory(rejected, 'B'))).toBe('B');
+
+  const accepted = await inCell('B');
+  expect(execute(accepted, tableCommand(accepted, 'deleteTableColumn', { suggesting: author })).status).toBe('applied');
+  const revisions = accepted.engine.geometryReader.listRevisions() as { revisionId: string }[];
+  expect(execute(accepted, tableCommand(accepted, 'acceptRevision', {
+    revisionId: revisions[0]!.revisionId, expectVersion: accepted.engine.proposalEngine.version(),
+  })).status).toBe('applied');
+  expect(anchors(accepted).filter((anchor) => anchor.row === 0)).toHaveLength(1);
+  expect(markers(accepted)).toHaveLength(0);
 }, TIMEOUT);
 
 test('cell_margins_text_direction_and_row_height_apply_and_clear', async () => {

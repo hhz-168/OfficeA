@@ -32,6 +32,7 @@ use crate::{
 
 const TR_INS: &str = "trIns";
 const TR_DEL: &str = "trDel";
+const CELL_MARKER: &str = "cellMarker";
 
 /// Story-local locator for one structural table embed.
 ///
@@ -149,6 +150,8 @@ pub(crate) enum TableRowChangeKind {
     Deletion,
     TableInsertion,
     TableDeletion,
+    CellInsertion,
+    CellDeletion,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -292,6 +295,38 @@ fn record_row_revision(resolved: &mut Vec<String>, value: Option<&Any>) {
     if !resolved.contains(&id) {
         resolved.push(id);
     }
+}
+
+/// `tcPr.cellMarker` for a suggested column cell, in the shape seed/save use:
+/// `{kind: "ins"|"del", info: {revisionId, author, date}}`, which saves as
+/// `w:cellIns`/`w:cellDel` inside `w:tcPr`.
+fn cell_marker_value(kind: &str, revision_id: &str, author: &crate::Author) -> Any {
+    to_any_map(HashMap::from([
+        ("kind".to_owned(), Any::from(kind)),
+        (
+            "info".to_owned(),
+            to_any_map(HashMap::from([
+                ("revisionId".to_owned(), Any::from(revision_id)),
+                ("author".to_owned(), Any::from(author.name.as_str())),
+                ("date".to_owned(), Any::from(author.date.as_str())),
+            ])),
+        ),
+    ]))
+}
+
+/// `(kind, revision id, author, date)` of a cell's `cellMarker`, for the
+/// insertion/deletion kinds only; a merge marker is not settled here.
+fn cell_marker_parts(cell: &CellData) -> Option<(String, String, String, String)> {
+    let Any::Map(marker) = cell.tc_pr.get(CELL_MARKER)? else {
+        return None;
+    };
+    let kind = match marker.get("kind") {
+        Some(Any::String(kind)) if matches!(kind.as_ref(), "ins" | "del") => kind.to_string(),
+        _ => return None,
+    };
+    let info = marker.get("info")?;
+    let (id, author, date) = row_revision_parts(info)?;
+    Some((kind, id, author, date))
 }
 
 fn read_table<T: ReadTxn>(map: &MapRef, txn: &T) -> OpResult<TableData> {
@@ -1898,14 +1933,24 @@ pub(crate) fn table_revision_stamps<T: ReadTxn>(
     let Ok(data) = read_table(map, txn) else {
         return Vec::new();
     };
-    data.rows
+    let mut stamps: Vec<(String, String, String)> = data
+        .rows
         .iter()
         .flat_map(|row| {
             [TR_INS, TR_DEL]
                 .into_iter()
                 .filter_map(move |key| row.tr_pr.get(key).and_then(row_revision_parts))
         })
-        .collect()
+        .collect();
+    stamps.extend(
+        data.rows
+            .iter()
+            .flat_map(|row| row.cells.iter())
+            .filter_map(|cell| {
+                cell_marker_parts(cell).map(|(_, id, author, date)| (id, author, date))
+            }),
+    );
+    stamps
 }
 
 /// Collects structural row revisions at their containing table embed. Multiple
@@ -1986,6 +2031,167 @@ pub(crate) fn push_table_row_changes<T: ReadTxn>(
             });
         }
     }
+    for cell in data.rows.iter().flat_map(|row| row.cells.iter()) {
+        let Some((kind, revision_id, author, date)) = cell_marker_parts(cell) else {
+            continue;
+        };
+        let kind = if kind == "ins" {
+            TableRowChangeKind::CellInsertion
+        } else {
+            TableRowChangeKind::CellDeletion
+        };
+        if changes.iter().any(|change: &TableRowChange| {
+            change.start == offset && change.kind == kind && change.revision_id == revision_id
+        }) {
+            continue;
+        }
+        changes.push(TableRowChange {
+            revision_id,
+            kind,
+            author,
+            date,
+            start: offset,
+        });
+    }
+}
+
+/// Removes grid columns `left..right` from `data` in place, mirroring a direct
+/// column deletion: fully covered cells lose their stories, crossing colspans
+/// shrink, the grid and row omissions follow. Returns whether no cells remain.
+fn remove_column_band(
+    txn: &mut TransactionMut<'_>,
+    data: &mut TableData,
+    left: usize,
+    right: usize,
+) -> OpResult<(bool, Vec<String>)> {
+    let (cell_anchors, columns) = anchors(data)?;
+    let ends = row_cell_ends(data.rows.len(), &cell_anchors);
+    let removed_columns = right - left;
+    let mut kept = Vec::new();
+    let mut deleted = Vec::new();
+    for mut anchor in cell_anchors {
+        let start = anchor.column;
+        let end = anchor.column + anchor.colspan;
+        let overlap = end.min(right).saturating_sub(start.max(left));
+        if overlap == 0 {
+            if anchor.column >= right {
+                anchor.column -= removed_columns;
+            }
+            kept.push(anchor);
+        } else if overlap == anchor.colspan {
+            remove_story_tree(txn, &anchor.cell.story, &mut deleted);
+        } else {
+            anchor.colspan -= overlap;
+            if start >= left {
+                anchor.column = left;
+            }
+            kept.push(anchor);
+        }
+    }
+    let remaining = row_cell_ends(data.rows.len(), &kept);
+    let empty = kept.is_empty();
+    data.rows = reconstruct_rows(std::mem::take(&mut data.rows), kept)?;
+    ensure_grid(data, columns);
+    data.grid.drain(left..right.min(data.grid.len()));
+    for (i, end) in ends.into_iter().enumerate().rev() {
+        let row = &mut data.rows[i];
+        let skips = omitted_columns(row, "gridBefore")? + omitted_columns(row, "gridAfter")?;
+        if skips > 0 && end > 0 && remaining[i] == 0 {
+            data.rows.remove(i);
+        } else {
+            resize_omissions(row, end, left..right, 0, &data.grid)?;
+        }
+    }
+    Ok((
+        empty || data.rows.iter().all(|row| row.cells.is_empty()),
+        deleted,
+    ))
+}
+
+/// Settles matching `cellMarker` insertions/deletions in one table. A marker
+/// group sharing one revision id across a whole column band settles as that
+/// column (accepting a deletion or rejecting an insertion removes the band,
+/// crossing colspans shrink); a lone marked cell settles as just that cell.
+/// The opposite verdict only clears the marker. Returns whether the table
+/// lost every cell and its embed must go.
+fn settle_cell_markers(
+    txn: &mut TransactionMut<'_>,
+    data: &mut TableData,
+    accept: bool,
+    filter: Option<&str>,
+    resolved: &mut Vec<String>,
+) -> OpResult<bool> {
+    loop {
+        let group = data
+            .rows
+            .iter()
+            .flat_map(|row| row.cells.iter())
+            .filter_map(cell_marker_parts)
+            .find(|(_, id, ..)| filter.is_none_or(|filter| filter == id));
+        let Some((kind, revision_id, ..)) = group else {
+            return Ok(false);
+        };
+        if !resolved.contains(&revision_id) {
+            resolved.push(revision_id.clone());
+        }
+        let remove = (accept && kind == "del") || (!accept && kind == "ins");
+        if !remove {
+            for cell in data.rows.iter_mut().flat_map(|row| row.cells.iter_mut()) {
+                if cell_marker_parts(cell).is_some_and(|(k, id, ..)| k == kind && id == revision_id)
+                {
+                    cell.tc_pr.remove(CELL_MARKER);
+                }
+            }
+            continue;
+        }
+        let (cell_anchors, _) = anchors(data)?;
+        let marked: Vec<&CellAnchor> = cell_anchors
+            .iter()
+            .filter(|anchor| {
+                cell_marker_parts(&anchor.cell)
+                    .is_some_and(|(k, id, ..)| k == kind && id == revision_id)
+            })
+            .collect();
+        let left = marked.iter().map(|anchor| anchor.column).min().unwrap_or(0);
+        let right = marked
+            .iter()
+            .map(|anchor| anchor.column + anchor.colspan)
+            .max()
+            .unwrap_or(0);
+        let column_band = right > left
+            && cell_anchors.iter().all(|anchor| {
+                let intersects = anchor.column < right && left < anchor.column + anchor.colspan;
+                !intersects
+                    || marked.iter().any(|m| m.cell.story == anchor.cell.story)
+                    || anchor.column < left
+                    || anchor.column + anchor.colspan > right
+            });
+        if column_band {
+            if remove_column_band(txn, data, left, right)?.0 {
+                return Ok(true);
+            }
+        } else {
+            let stories: HashSet<String> = marked
+                .iter()
+                .map(|anchor| anchor.cell.story.clone())
+                .collect();
+            drop(marked);
+            let mut deleted = Vec::new();
+            let mut kept = Vec::new();
+            for anchor in cell_anchors {
+                if stories.contains(anchor.cell.story.as_str()) {
+                    remove_story_tree(txn, &anchor.cell.story, &mut deleted);
+                } else {
+                    kept.push(anchor);
+                }
+            }
+            let empty = kept.is_empty();
+            data.rows = reconstruct_rows(std::mem::take(&mut data.rows), kept)?;
+            if empty {
+                return Ok(true);
+            }
+        }
+    }
 }
 
 /// Resolves every matching `trIns`/`trDel` in one story. Row removals also
@@ -2023,6 +2229,13 @@ pub(crate) fn resolve_table_row_revisions(
             Err(OpError::TableUnavailable) => continue,
             read => read?,
         };
+        let resolved_before = resolved.len();
+        if settle_cell_markers(txn, &mut data, accept, filter, resolved)? {
+            let locator = TableLocator::new(story_id, table_index);
+            delete_table_in_txn(txn, &locator, story, table_offset, &data)?;
+            removed_tables += 1;
+            continue;
+        }
         let mut remove = Vec::new();
         let mut changed = false;
         for (row_index, row) in data.rows.iter_mut().enumerate() {
@@ -2043,10 +2256,10 @@ pub(crate) fn resolve_table_row_revisions(
                 changed = true;
             }
         }
-        if !changed {
+        if !changed && resolved.len() == resolved_before {
             continue;
         }
-        if remove.len() == data.rows.len() {
+        if remove.len() == data.rows.len() && !data.rows.is_empty() {
             let locator = TableLocator::new(story_id, table_index);
             delete_table_in_txn(txn, &locator, story, table_offset, &data)?;
             removed_tables += 1;
@@ -2660,7 +2873,10 @@ impl EditingDoc {
     }
 
     /// Inserts a column left (`after = false`) or right (`after = true`) of
-    /// the target cell. A colspan crossing the boundary grows by one.
+    /// the target cell. A colspan crossing the boundary grows by one. In
+    /// suggesting mode every new cell carries the same `cellIns` marker
+    /// (`tcPr.cellMarker`), so one resolve settles the whole column; a
+    /// crossing colspan grows unmarked and shrinks back if rejected.
     pub fn insert_column(
         &self,
         ctx: &EditCtx,
@@ -2670,6 +2886,7 @@ impl EditingDoc {
         let locator = at.table();
         let _watch = self.watch_provenance(crate::provenance::WatchKind::All);
         let mut txn = self.transact_for(ctx);
+        let revision_id = ctx.is_suggesting().then(|| self.next_id(&txn));
         let (_, table, _) = table_at(&txn, &locator)?;
         let mut data = read_table(&table, &txn)?;
         let (mut cell_anchors, columns) = anchors(&data)?;
@@ -2721,6 +2938,12 @@ impl EditingDoc {
                 });
             let story_id = fresh_cell_story(&mut used, &base, row, column_slot, self.client_id());
             let mut cell = reset_cell_spans(template);
+            if let Some(revision_id) = revision_id.as_ref() {
+                cell.tc_pr.insert(
+                    CELL_MARKER.to_owned(),
+                    cell_marker_value("ins", revision_id, &ctx.revision_author()),
+                );
+            }
             cell.story = story_id.clone();
             inserted.push(CellAnchor {
                 row,
@@ -2746,7 +2969,9 @@ impl EditingDoc {
             new_para_ids.push(create_cell_story(self, &mut txn, &mut ids, story_id)?);
         }
         write_table(&mut txn, &table, &data);
-        receipt(locator, Some(&data), created, Vec::new(), new_para_ids)
+        let mut receipt = receipt(locator, Some(&data), created, Vec::new(), new_para_ids)?;
+        receipt.revision_ids = revision_id.into_iter().collect();
+        Ok(receipt)
     }
 
     /// Deletes every row touched by `range`. Cells crossing the deletion band
@@ -2810,6 +3035,9 @@ impl EditingDoc {
 
     /// Deletes every grid column touched by `range`. Colspans crossing the
     /// deletion band shrink. Deleting all columns removes the whole table.
+    /// In suggesting mode the cells fully inside the band instead carry the
+    /// same `cellDel` marker (`tcPr.cellMarker`) and stay put; crossing
+    /// colspans stay unmarked and shrink only if the deletion is accepted.
     pub fn delete_column(&self, ctx: &EditCtx, range: &TableRange) -> OpResult<TableReceipt> {
         let locator = range.anchor.table();
         let _watch = self.watch_provenance(crate::provenance::WatchKind::All);
@@ -2818,6 +3046,27 @@ impl EditingDoc {
         let mut data = read_table(&table, &txn)?;
         let rect = checked_rect(&data, range)?;
         let (_, columns) = anchors(&data)?;
+        if ctx.is_suggesting() {
+            let revision_id = self.next_id(&txn);
+            let marker = cell_marker_value("del", &revision_id, &ctx.revision_author());
+            let (cell_anchors, _) = anchors(&data)?;
+            let marked: HashSet<String> = cell_anchors
+                .iter()
+                .filter(|anchor| {
+                    anchor.column >= rect.left && anchor.column + anchor.colspan <= rect.right
+                })
+                .map(|anchor| anchor.cell.story.clone())
+                .collect();
+            for cell in data.rows.iter_mut().flat_map(|row| row.cells.iter_mut()) {
+                if marked.contains(&cell.story) {
+                    cell.tc_pr.insert(CELL_MARKER.to_owned(), marker.clone());
+                }
+            }
+            write_table(&mut txn, &table, &data);
+            let mut receipt = receipt(locator, Some(&data), Vec::new(), Vec::new(), Vec::new())?;
+            receipt.revision_ids.push(revision_id);
+            return Ok(receipt);
+        }
         if rect.left == 0 && rect.right == columns {
             return delete_table_in_txn(
                 &mut txn,
@@ -2827,44 +3076,8 @@ impl EditingDoc {
                 &data,
             );
         }
-        let removed_columns = rect.right - rect.left;
-        let (cell_anchors, _) = anchors(&data)?;
-        let ends = row_cell_ends(data.rows.len(), &cell_anchors);
-        let mut kept = Vec::new();
-        let mut deleted = Vec::new();
-        for mut anchor in cell_anchors {
-            let start = anchor.column;
-            let end = anchor.column + anchor.colspan;
-            let overlap = end.min(rect.right).saturating_sub(start.max(rect.left));
-            if overlap == 0 {
-                if anchor.column >= rect.right {
-                    anchor.column -= removed_columns;
-                }
-                kept.push(anchor);
-            } else if overlap == anchor.colspan {
-                remove_story_tree(&mut txn, &anchor.cell.story, &mut deleted);
-            } else {
-                anchor.colspan -= overlap;
-                if start >= rect.left {
-                    anchor.column = rect.left;
-                }
-                kept.push(anchor);
-            }
-        }
-        let remaining = row_cell_ends(data.rows.len(), &kept);
-        data.rows = reconstruct_rows(data.rows, kept)?;
-        ensure_grid(&mut data, columns);
-        data.grid.drain(rect.left..rect.right);
-        for (i, end) in ends.into_iter().enumerate().rev() {
-            let row = &mut data.rows[i];
-            let skips = omitted_columns(row, "gridBefore")? + omitted_columns(row, "gridAfter")?;
-            if skips > 0 && end > 0 && remaining[i] == 0 {
-                data.rows.remove(i);
-            } else {
-                resize_omissions(row, end, rect.left..rect.right, 0, &data.grid)?;
-            }
-        }
-        if data.rows.is_empty() {
+        let (empty, deleted) = remove_column_band(&mut txn, &mut data, rect.left, rect.right)?;
+        if empty {
             parent_story.remove_range(&mut txn, table_story_index, 1);
             return receipt(locator, None, Vec::new(), deleted, Vec::new());
         }
@@ -4351,6 +4564,212 @@ mod tests {
         assert_eq!(rows.as_array().unwrap().len(), 1);
         assert!(matches!(
             accepted.paragraphs("body:t0:r1c0"),
+            Err(crate::EditError::StoryNotFound(_))
+        ));
+    }
+
+    fn cell_markers(rows: &Value) -> Vec<Value> {
+        rows.as_array()
+            .unwrap()
+            .iter()
+            .flat_map(|row| row["cells"].as_array().unwrap().iter())
+            .filter_map(|cell| cell["tcPr"].get("cellMarker").cloned())
+            .collect()
+    }
+
+    #[test]
+    fn suggested_column_insertion_stamps_cellins_and_accept_reject_resolve_it() {
+        let accepted = seed_table();
+        let inserted = accepted
+            .insert_column(&suggesting(), &cell(0, 0), true)
+            .unwrap();
+        assert_eq!((inserted.rows, inserted.columns), (2, 3));
+        let revision_id = inserted.revision_ids[0].clone();
+        let (_, grid, rows) = table_value(&accepted);
+        assert_eq!(grid.as_array().unwrap().len(), 3);
+        let markers = cell_markers(&rows);
+        assert_eq!(markers.len(), 2, "one cellIns per row");
+        for marker in &markers {
+            assert_eq!(marker["kind"], "ins");
+            assert_eq!(marker["info"]["revisionId"], revision_id);
+            assert_eq!(marker["info"]["author"], "Ada");
+            assert_eq!(marker["info"]["date"], "2026-07-14T10:00:00Z");
+        }
+        accepted
+            .accept_change(&direct(), &crate::ChangeTarget::Revision(revision_id))
+            .unwrap();
+        let (_, grid, rows) = table_value(&accepted);
+        assert_eq!(grid.as_array().unwrap().len(), 3, "accept keeps the column");
+        assert!(cell_markers(&rows).is_empty(), "accept clears the markers");
+
+        let rejected = seed_table();
+        let inserted = rejected
+            .insert_column(&suggesting(), &cell(0, 0), true)
+            .unwrap();
+        rejected
+            .reject_change(
+                &direct(),
+                &crate::ChangeTarget::Revision(inserted.revision_ids[0].clone()),
+            )
+            .unwrap();
+        let (_, grid, rows) = table_value(&rejected);
+        assert_eq!(
+            grid.as_array().unwrap(),
+            &[Value::from(2000), Value::from(2000)]
+        );
+        assert!(cell_markers(&rows).is_empty());
+        for story in inserted.created_story_ids {
+            assert!(matches!(
+                rejected.paragraphs(&story),
+                Err(crate::EditError::StoryNotFound(_))
+            ));
+        }
+        assert!(rejected.paragraphs("body:t0:r0c1").is_ok());
+    }
+
+    #[test]
+    fn suggested_column_deletion_stamps_celldel_and_accept_reject_resolve_it() {
+        let rejected = seed_table();
+        let deletion = rejected
+            .delete_column(&suggesting(), &TableRange::cell(cell(0, 1)))
+            .unwrap();
+        assert_eq!(
+            (deletion.rows, deletion.columns),
+            (2, 2),
+            "suggested delete retains the column"
+        );
+        let revision_id = deletion.revision_ids[0].clone();
+        let (_, _, rows) = table_value(&rejected);
+        let markers = cell_markers(&rows);
+        assert_eq!(markers.len(), 2, "one cellDel per row");
+        for marker in &markers {
+            assert_eq!(marker["kind"], "del");
+            assert_eq!(marker["info"]["revisionId"], revision_id);
+            assert_eq!(marker["info"]["author"], "Ada");
+        }
+        rejected
+            .reject_change(&direct(), &crate::ChangeTarget::Revision(revision_id))
+            .unwrap();
+        let (_, grid, rows) = table_value(&rejected);
+        assert_eq!(grid.as_array().unwrap().len(), 2, "reject keeps the column");
+        assert!(cell_markers(&rows).is_empty(), "reject clears the markers");
+        assert!(rejected.paragraphs("body:t0:r0c1").is_ok());
+
+        let accepted = seed_table();
+        let deletion = accepted
+            .delete_column(&suggesting(), &TableRange::cell(cell(0, 1)))
+            .unwrap();
+        accepted
+            .accept_change(
+                &direct(),
+                &crate::ChangeTarget::Revision(deletion.revision_ids[0].clone()),
+            )
+            .unwrap();
+        let (_, grid, rows) = table_value(&accepted);
+        assert_eq!(
+            grid.as_array().unwrap(),
+            &[Value::from(2000)],
+            "accept removes the column"
+        );
+        assert!(cell_markers(&rows).is_empty());
+        assert!(matches!(
+            accepted.paragraphs("body:t0:r0c1"),
+            Err(crate::EditError::StoryNotFound(_))
+        ));
+        assert!(accepted.paragraphs("body:t0:r0c0").is_ok());
+    }
+
+    #[test]
+    fn suggested_delete_of_every_column_accepts_to_no_table_and_rejects_back() {
+        let accepted = seed_table();
+        let deletion = accepted
+            .delete_column(&suggesting(), &TableRange::new(cell(0, 0), cell(1, 1)))
+            .unwrap();
+        assert!(!deletion.deleted_table);
+        accepted
+            .accept_change(
+                &direct(),
+                &crate::ChangeTarget::Revision(deletion.revision_ids[0].clone()),
+            )
+            .unwrap();
+        assert!(
+            project_story(&accepted, "body")
+                .unwrap()
+                .iter()
+                .all(|item| !matches!(item, CanonicalItem::Table { .. }))
+        );
+
+        let rejected = seed_table();
+        let deletion = rejected
+            .delete_column(&suggesting(), &TableRange::new(cell(0, 0), cell(1, 1)))
+            .unwrap();
+        rejected
+            .reject_change(
+                &direct(),
+                &crate::ChangeTarget::Revision(deletion.revision_ids[0].clone()),
+            )
+            .unwrap();
+        let (_, grid, rows) = table_value(&rejected);
+        assert_eq!(grid.as_array().unwrap().len(), 2);
+        assert!(cell_markers(&rows).is_empty());
+    }
+
+    #[test]
+    fn suggested_column_ops_crossing_a_merge_settle_the_span_back() {
+        let merged = || {
+            let doc = seed_table();
+            doc.merge_cells(&direct(), &TableRange::new(cell(0, 0), cell(0, 1)))
+                .unwrap();
+            doc
+        };
+        let rejected = merged();
+        let inserted = rejected
+            .insert_column(&suggesting(), &cell(1, 1), false)
+            .unwrap();
+        let (_, grid, rows) = table_value(&rejected);
+        assert_eq!(grid.as_array().unwrap().len(), 3);
+        assert_eq!(
+            rows[0]["cells"][0]["tcPr"]["colspan"], 3,
+            "crossing merge grows"
+        );
+        assert_eq!(cell_markers(&rows).len(), 1, "only the new cell is marked");
+        rejected
+            .reject_change(
+                &direct(),
+                &crate::ChangeTarget::Revision(inserted.revision_ids[0].clone()),
+            )
+            .unwrap();
+        let (_, grid, rows) = table_value(&rejected);
+        assert_eq!(grid.as_array().unwrap().len(), 2);
+        assert_eq!(
+            rows[0]["cells"][0]["tcPr"]["colspan"], 2,
+            "reject shrinks it back"
+        );
+
+        let accepted = merged();
+        let deletion = accepted
+            .delete_column(&suggesting(), &TableRange::cell(cell(1, 1)))
+            .unwrap();
+        let (_, _, rows) = table_value(&accepted);
+        assert_eq!(
+            cell_markers(&rows).len(),
+            1,
+            "crossing merge stays unmarked"
+        );
+        accepted
+            .accept_change(
+                &direct(),
+                &crate::ChangeTarget::Revision(deletion.revision_ids[0].clone()),
+            )
+            .unwrap();
+        let (_, grid, rows) = table_value(&accepted);
+        assert_eq!(grid.as_array().unwrap().len(), 1);
+        assert_eq!(
+            rows[0]["cells"][0]["tcPr"]["colspan"], 1,
+            "accept shrinks the merge"
+        );
+        assert!(matches!(
+            accepted.paragraphs("body:t0:r1c1"),
             Err(crate::EditError::StoryNotFound(_))
         ));
     }

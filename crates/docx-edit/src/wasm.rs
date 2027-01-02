@@ -1660,10 +1660,17 @@ impl EditSession {
     }
 
     /// Inserts a column left (`after = false`) or right (`after = true`) of
-    /// the cell `at_json` ([`CellLoc`]) names. Always a plain local edit.
-    pub fn insert_column(&self, at_json: &str, after: bool) -> Result<String, JsValue> {
+    /// the cell `at_json` ([`CellLoc`]) names. With an author, the new cells
+    /// carry a `cellIns` marker instead of landing as a plain edit.
+    pub fn insert_column(
+        &self,
+        at_json: &str,
+        after: bool,
+        author_name: Option<String>,
+        author_date: Option<String>,
+    ) -> Result<String, JsValue> {
         self.core
-            .insert_column(at_json, after)
+            .insert_column(at_json, after, author_name, author_date)
             .map_err(JsValue::from)
     }
 
@@ -1681,9 +1688,17 @@ impl EditSession {
     }
 
     /// Deletes every column the [`TableRange`] `range_json` covers, along with
-    /// the stories of the cells removed. Always a plain local edit.
-    pub fn delete_column(&self, range_json: &str) -> Result<String, JsValue> {
-        self.core.delete_column(range_json).map_err(JsValue::from)
+    /// the stories of the cells removed. With an author, the covered cells
+    /// carry a `cellDel` marker instead of being removed.
+    pub fn delete_column(
+        &self,
+        range_json: &str,
+        author_name: Option<String>,
+        author_date: Option<String>,
+    ) -> Result<String, JsValue> {
+        self.core
+            .delete_column(range_json, author_name, author_date)
+            .map_err(JsValue::from)
     }
 
     /// Removes the table `table_json` ([`TableLocator`]) names plus every one
@@ -2860,7 +2875,8 @@ impl EditSession {
     /// `[{"revisionId","author","date","kind","story","preview",
     /// "range":{"story","start":{"paraId","offset"},"end":{…}}}, …]`. `kind`
     /// is one of `"insertion"`, `"deletion"`, `"pPrIns"`, `"pPrDel"`,
-    /// `"pPrChange"`, `"rPrChange"`, `"trIns"`, `"trDel"`, `"tableIns"` or `"tableDel"`.
+    /// `"pPrChange"`, `"rPrChange"`, `"trIns"`, `"trDel"`, `"tableIns"`, `"tableDel"`,
+    /// `"cellIns"` or `"cellDel"`.
     /// `preview` holds the first few characters of the affected text, and is
     /// empty for every structural kind, which covers no text.
     pub fn list_revisions(&self) -> Result<String, JsValue> {

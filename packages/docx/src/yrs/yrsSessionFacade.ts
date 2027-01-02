@@ -1129,12 +1129,14 @@ export function wrapSession(
           )
       );
     },
-    insertColumn: (at, side) => {
+    insertColumn: (at, side, suggesting) => {
       ensureUndo(at.story);
       return mutate(
         () =>
           markReceiptStories(
-            JSON.parse(session.insert_column(JSON.stringify(at), side === 'right')) as YrsTableReceipt
+            JSON.parse(
+              session.insert_column(JSON.stringify(at), side === 'right', suggesting?.name, suggesting?.date)
+            ) as YrsTableReceipt
           )
       );
     },
@@ -1149,10 +1151,15 @@ export function wrapSession(
           )
       );
     },
-    deleteColumn: (range) => {
+    deleteColumn: (range, suggesting) => {
       ensureUndo(range.anchor.story);
       return mutate(
-        () => markReceiptStories(JSON.parse(session.delete_column(JSON.stringify(range))) as YrsTableReceipt)
+        () =>
+          markReceiptStories(
+            JSON.parse(
+              session.delete_column(JSON.stringify(range), suggesting?.name, suggesting?.date)
+            ) as YrsTableReceipt
+          )
       );
     },
     deleteTable: (table) => {

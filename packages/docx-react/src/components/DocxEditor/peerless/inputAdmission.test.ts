@@ -1131,7 +1131,6 @@ test('suggesting mode refuses untracked structure instead of stamping it', () =>
     { kind: 'insertSectionBreak', payload: { type: 'continuous' } },
     { kind: 'mergeTableCells', payload: {} },
     { kind: 'splitTableCell', payload: { rows: 1, columns: 2 } },
-    { kind: 'insertTableColumn', payload: { side: 'right' } },
     { kind: 'setTableProperties', payload: { op: 'patch', patch: { justification: 'center' } } },
   ];
   for (const intent of intents) {
@@ -1140,6 +1139,10 @@ test('suggesting mode refuses untracked structure instead of stamping it', () =>
   expect(submitted).toEqual([]);
   expect(admitIntent(admission, { kind: 'insertTable', payload: { rows: 1, columns: 1 } }).status).toBe('submitted');
   expect(submitted[0]!.payload).toMatchObject({ rows: 1, columns: 1, suggesting: { name: 'Writer' } });
+  expect(admitIntent(admission, { kind: 'insertTableColumn', payload: { side: 'right' } }).status).toBe('submitted');
+  expect(submitted[1]!.payload).toMatchObject({ side: 'right', suggesting: { name: 'Writer' } });
+  expect(admitIntent(admission, { kind: 'deleteTableColumn', payload: {} }).status).toBe('submitted');
+  expect(submitted[2]!.payload).toMatchObject({ suggesting: { name: 'Writer' } });
   admission.dispose();
 });
 

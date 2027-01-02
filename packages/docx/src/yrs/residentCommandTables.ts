@@ -127,8 +127,12 @@ export function preflightTableCommand(
     resolved = { focused: held.cell, range: { anchor: held.cell, head: held.cell }, table: held.table };
   }
   if (rootOf(resolved.table.story) !== 'body') return { reason: 'invalid-selection' };
+  // Row and column insert/delete settle through trIns/trDel and
+  // cellIns/cellDel markers. Merge/split (and every other table command)
+  // have no Word tracked form here, so suggesting still refuses them.
   if (command.payload.suggesting !== undefined &&
-    command.kind !== 'insertTableRow' && command.kind !== 'deleteTableRow') {
+    command.kind !== 'insertTableRow' && command.kind !== 'deleteTableRow' &&
+    command.kind !== 'insertTableColumn' && command.kind !== 'deleteTableColumn') {
     return { reason: 'unsupported-suggesting' };
   }
   if (command.kind === 'mergeTableCells' &&
@@ -275,14 +279,14 @@ export function applyTableCommand(
       break;
     case 'insertTableColumn':
       engine.setCellSelection({ anchor: target.focused, head: target.focused });
-      engine.insertColumn(target.focused, command.payload.side);
+      engine.insertColumn(target.focused, command.payload.side, command.payload.suggesting);
       place(caretInCellStory(engine, keep.story, keep));
       break;
     case 'deleteTableRow':
     case 'deleteTableColumn': {
       const receipt = command.kind === 'deleteTableRow'
         ? engine.deleteRow(target.range, command.payload.suggesting)
-        : engine.deleteColumn(target.range);
+        : engine.deleteColumn(target.range, command.payload.suggesting);
       if (receipt.deletedTable) {
         place(target.near);
         break;

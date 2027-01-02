@@ -5,7 +5,7 @@ import {
   yrsIdToNumericId,
 } from './yrsSidebarProjection';
 
-const TABLE_SITE_TYPES = new Set(['tableInserted', 'tableDeleted', 'rowInserted', 'rowDeleted']);
+const TABLE_SITE_TYPES = new Set(['tableInserted', 'tableDeleted', 'rowInserted', 'rowDeleted', 'cellInserted', 'cellDeleted']);
 
 /** Tracked-change sidebar data derived from the authoritative Yrs session. */
 export interface TrackedChangesResult {
@@ -46,7 +46,11 @@ export function extractTrackedChangesFromYrs(
                   ? 'tableInserted'
                   : revision.kind === 'tableDel'
                     ? 'tableDeleted'
-                    : revision.kind;
+                    : revision.kind === 'cellIns'
+                      ? 'cellInserted'
+                      : revision.kind === 'cellDel'
+                        ? 'cellDeleted'
+                        : revision.kind;
 
     return {
       type,

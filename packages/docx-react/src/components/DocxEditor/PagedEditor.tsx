@@ -1483,7 +1483,7 @@ const PagedEditorComponent = forwardRef<PagedEditorRef, PagedEditorProps>(
             } else if (command.type === 'tableInsertColumn') {
               const at = command.at ?? target.focused;
               session.setCellSelection({ anchor: at, head: at });
-              session.insertColumn(at, command.side);
+              session.insertColumn(at, command.side, structuralAuthor);
             } else if (command.type === 'tableDeleteRow') {
               const receipt = session.deleteRow(target.range, structuralAuthor);
               if (receipt.deletedTable) {
@@ -1493,13 +1493,22 @@ const PagedEditorComponent = forwardRef<PagedEditorRef, PagedEditorProps>(
                 setYrsSelectionInCell(session, surviving);
               }
             } else if (command.type === 'tableDeleteColumn') {
-              const receipt = session.deleteColumn(target.range);
+              const receipt = session.deleteColumn(target.range, structuralAuthor);
               if (receipt.deletedTable) {
                 if (nearTable) session.setSelection(nearTable);
               } else {
                 const surviving = session.cellSelection()?.anchor ?? target.focused;
                 setYrsSelectionInCell(session, surviving);
               }
+            } else if (
+              structuralAuthor &&
+              (command.type === 'tableDelete' ||
+                command.type === 'tableMergeCells' ||
+                command.type === 'tableSplitCell')
+            ) {
+              // No tracked form for whole-table delete, merge or split;
+              // suggesting mode refuses them instead of applying plain.
+              return false;
             } else if (command.type === 'tableDelete') {
               session.deleteTable(table);
               if (nearTable) session.setSelection(nearTable);

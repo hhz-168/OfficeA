@@ -907,7 +907,7 @@ const SUGGESTED = {
   applyEdits: true, replaceMatches: true, insertImage: true, insertTable: true, insertPageBreak: false, insertSectionBreak: false,
   toggleMark: true, formatRange: true, clearFormatting: true, setParagraphAttrs: true, applyParagraphStyle: true,
   formatSelection: true, toggleStrike: true, toggleList: true, changeIndent: true, navigateCell: true,
-  insertTableRow: true, insertTableColumn: false, deleteTableRow: true, deleteTableColumn: false,
+  insertTableRow: true, insertTableColumn: true, deleteTableRow: true, deleteTableColumn: true,
   deleteTable: false, mergeTableCells: false, splitTableCell: false, setTableCellShading: false, setTableBorders: false, setTableProperties: false,
   setTableCellFormat: false, setTableRowHeight: false, toggleTableCellNoWrap: false, toggleTableHeaderRow: false, distributeTableColumns: false,
   selectTableCells: false,
@@ -924,7 +924,7 @@ const SUGGESTED = {
 /** Untracked structure suggesting mode refuses outright instead of applying plain. */
 const UNSUPPORTED_WHILE_SUGGESTING = new Set<AdmissionIntent['kind']>([
   'moveEmbed', 'insertPageBreak', 'insertSectionBreak',
-  'insertTableColumn', 'deleteTableColumn', 'deleteTable', 'mergeTableCells', 'splitTableCell',
+  'deleteTable', 'mergeTableCells', 'splitTableCell',
   'setTableCellShading', 'setTableBorders', 'setTableProperties', 'setTableCellFormat',
   'setTableRowHeight', 'toggleTableCellNoWrap', 'toggleTableHeaderRow', 'distributeTableColumns',
 ]);

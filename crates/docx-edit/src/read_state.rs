@@ -625,6 +625,8 @@ impl EditingDoc {
                         | crate::ChangeKind::TableRowDeletion
                         | crate::ChangeKind::TableInsertion
                         | crate::ChangeKind::TableDeletion
+                        | crate::ChangeKind::TableCellInsertion
+                        | crate::ChangeKind::TableCellDeletion
                 ) {
                     String::new()
                 } else {

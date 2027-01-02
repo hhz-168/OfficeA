@@ -60,7 +60,7 @@ const INLINE_FORMATTING = new Set(['toggleMark', 'toggleStrike', 'formatRange', 
 const SUGGESTING_SUPPORTED = new Set([
   'insertText', 'replaceSelection', 'deleteBackward', 'deleteForward', 'paragraphBreak', 'lineBreak',
   'pasteFragment', 'replacePasteFragment', 'applyEdits', 'replaceMatches', 'insertImage', 'insertTable',
-  'insertTableRow', 'deleteTableRow', 'moveEmbed', 'toggleMark', 'formatRange', 'formatSelection', 'clearFormatting',
+  'insertTableRow', 'deleteTableRow', 'insertTableColumn', 'deleteTableColumn', 'moveEmbed', 'toggleMark', 'formatRange', 'formatSelection', 'clearFormatting',
   'setParagraphAttrs', 'applyParagraphStyle', 'toggleList', 'changeIndent', 'toggleStrike', 'setHyperlink',
 ]);
 const PARAGRAPH_FORMATTING = new Set(['setParagraphAttrs', 'applyParagraphStyle', 'toggleList', 'changeIndent', 'setTabStops', 'removeTabStop']);

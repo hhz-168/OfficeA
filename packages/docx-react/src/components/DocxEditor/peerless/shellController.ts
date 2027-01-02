@@ -994,7 +994,7 @@ export function createPeerlessShellController(initial: Options) {
     const pair = revisions?.binding === binding ? revisions?.value?.entries.find(entry => entry.revisionId === change)?.insertionRevisionId : undefined;
     const { version, value } = await query({ kind: 'readRevisions' });
     const sites = (value ?? []).filter(({ revisionId }) => [change, pair].includes(yrsIdToNumericId(revisionId)));
-    if (sites.some(({ kind, range }) => ['trIns', 'trDel', 'tableIns', 'tableDel'].includes(kind) || !(range.story === 'body' || range.story.startsWith('body:')))) return null;
+    if (sites.some(({ kind, range }) => ['trIns', 'trDel', 'tableIns', 'tableDel', 'cellIns', 'cellDel'].includes(kind) || !(range.story === 'body' || range.story.startsWith('body:')))) return null;
     const [first, ...rest] = sites.filter(({ kind }) => kind === 'insertion' || kind === 'deletion');
     if (!first) return null;
     const run = [first];

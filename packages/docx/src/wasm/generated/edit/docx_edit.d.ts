@@ -303,9 +303,10 @@ export class EditSession {
     decode_font(bytes: Uint8Array): Uint8Array;
     /**
      * Deletes every column the [`TableRange`] `range_json` covers, along with
-     * the stories of the cells removed. Always a plain local edit.
+     * the stories of the cells removed. With an author, the covered cells
+     * carry a `cellDel` marker instead of being removed.
      */
-    delete_column(range_json: string): string;
+    delete_column(range_json: string, author_name?: string | null, author_date?: string | null): string;
     /**
      * Deletes `[start, end)`. Because a range crossing a paragraph boundary
      * includes the boundary pilcrow, a plain delete also merges those
@@ -603,9 +604,10 @@ export class EditSession {
     history_stories(): string[];
     /**
      * Inserts a column left (`after = false`) or right (`after = true`) of
-     * the cell `at_json` ([`CellLoc`]) names. Always a plain local edit.
+     * the cell `at_json` ([`CellLoc`]) names. With an author, the new cells
+     * carry a `cellIns` marker instead of landing as a plain edit.
      */
-    insert_column(at_json: string, after: boolean): string;
+    insert_column(at_json: string, after: boolean, author_name?: string | null, author_date?: string | null): string;
     /**
      * Inserts one inline image embed at `(story, para_id, offset)`.
      * The embed occupies one story unit. Receipt:
@@ -729,7 +731,8 @@ export class EditSession {
      * `[{"revisionId","author","date","kind","story","preview",
      * "range":{"story","start":{"paraId","offset"},"end":{…}}}, …]`. `kind`
      * is one of `"insertion"`, `"deletion"`, `"pPrIns"`, `"pPrDel"`,
-     * `"pPrChange"`, `"rPrChange"`, `"trIns"`, `"trDel"`, `"tableIns"` or `"tableDel"`.
+     * `"pPrChange"`, `"rPrChange"`, `"trIns"`, `"trDel"`, `"tableIns"`, `"tableDel"`,
+     * `"cellIns"` or `"cellDel"`.
      * `preview` holds the first few characters of the affected text, and is
      * empty for every structural kind, which covers no text.
      */
@@ -2172,7 +2175,7 @@ export interface InitOutput {
     readonly editsession_create_story: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => [number, number, number, number];
     readonly editsession_created_list_definitions_json: (a: number) => [number, number];
     readonly editsession_decode_font: (a: number, b: number, c: number) => [number, number, number, number];
-    readonly editsession_delete_column: (a: number, b: number, c: number) => [number, number, number, number];
+    readonly editsession_delete_column: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => [number, number, number, number];
     readonly editsession_delete_range: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number) => [number, number, number, number];
     readonly editsession_delete_row: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => [number, number, number, number];
     readonly editsession_delete_story: (a: number, b: number, c: number) => [number, number];
@@ -2218,7 +2221,7 @@ export interface InitOutput {
     readonly editsession_header_footer_aliases_json: (a: number) => [number, number];
     readonly editsession_headings_json: (a: number, b: number, c: number) => [number, number, number, number];
     readonly editsession_history_stories: (a: number) => [number, number];
-    readonly editsession_insert_column: (a: number, b: number, c: number, d: number) => [number, number, number, number];
+    readonly editsession_insert_column: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => [number, number, number, number];
     readonly editsession_insert_image: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number) => [number, number, number, number];
     readonly editsession_insert_line_break: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number) => [number, number, number, number];
     readonly editsession_insert_page_break: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number];

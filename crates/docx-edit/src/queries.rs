@@ -269,6 +269,8 @@ pub enum ChangeKind {
     TableRowDeletion,
     TableInsertion,
     TableDeletion,
+    TableCellInsertion,
+    TableCellDeletion,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -476,6 +478,8 @@ fn raw_changes<'a, T: ReadTxn>(
             TableRowChangeKind::Deletion => ChangeKind::TableRowDeletion,
             TableRowChangeKind::TableInsertion => ChangeKind::TableInsertion,
             TableRowChangeKind::TableDeletion => ChangeKind::TableDeletion,
+            TableRowChangeKind::CellInsertion => ChangeKind::TableCellInsertion,
+            TableRowChangeKind::CellDeletion => ChangeKind::TableCellDeletion,
         },
         author: change.author,
         date: change.date,

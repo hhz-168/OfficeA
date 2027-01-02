@@ -182,7 +182,8 @@ impl EditSessionCore {
     /// `[{"revisionId","author","date","kind","story","preview",
     /// "range":{"story","start":{"paraId","offset"},"end":{…}}}, …]`. `kind`
     /// is one of `"insertion"`, `"deletion"`, `"pPrIns"`, `"pPrDel"`,
-    /// `"pPrChange"`, `"rPrChange"`, `"trIns"`, `"trDel"`, `"tableIns"` or `"tableDel"`.
+    /// `"pPrChange"`, `"rPrChange"`, `"trIns"`, `"trDel"`, `"tableIns"`, `"tableDel"`,
+    /// `"cellIns"` or `"cellDel"`.
     /// `preview` holds the first few characters of the affected text, and is
     /// empty for every structural kind, which covers no text.
     pub fn list_revisions(&self) -> EngineResult<String> {
@@ -205,6 +206,8 @@ impl EditSessionCore {
                     ChangeKind::TableRowDeletion => "trDel",
                     ChangeKind::TableInsertion => "tableIns",
                     ChangeKind::TableDeletion => "tableDel",
+                    ChangeKind::TableCellInsertion => "cellIns",
+                    ChangeKind::TableCellDeletion => "cellDel",
                 };
                 json!({
                     "revisionId": revision.change.revision_id,
