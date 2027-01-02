@@ -129,11 +129,12 @@ mod packed_glyphs;
 mod prepare;
 mod tabs;
 
+pub use floats::polygon_line_segments;
 pub use font_slots::{FontSlotUse, font_slot_characters, font_slot_use};
 pub use input::{
-    AttrsIn, BlockIn, CompatIn, DefaultsIn, FloatSegmentIn, FloatZoneIn, FontChainDependencies,
-    FontChains, IndentIn, MeasureInput, MeasureRequest, RotationBoundsIn, RunFontSlotsIn, RunIn,
-    RunLanguageSlotsIn, SpacingIn, TabStopIn,
+    AttrsIn, BlockIn, CompatIn, DefaultsIn, FloatPointIn, FloatSegmentIn, FloatZoneIn,
+    FontChainDependencies, FontChains, IndentIn, MeasureInput, MeasureRequest, RotationBoundsIn,
+    RunFontSlotsIn, RunIn, RunLanguageSlotsIn, SpacingIn, TabStopIn,
 };
 pub use intrinsic::measure_intrinsic_widths;
 pub use list_marker::{
@@ -326,6 +327,7 @@ pub(crate) const MAX_LINES: usize = 100_000;
 pub(crate) const MAX_TAB_STOPS: usize = 1_000;
 pub(crate) const MAX_FLOAT_ZONES: usize = 200;
 pub(crate) const MAX_ZONE_SEGMENTS: usize = 100;
+pub(crate) const MAX_ZONE_POLYGON_POINTS: usize = 2048;
 
 /// Converts points to CSS pixels (1pt = 96/72px).
 pub(crate) fn pt_to_px(pt: f32) -> f32 {

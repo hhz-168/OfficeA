@@ -724,6 +724,31 @@ pub struct FloatZoneIn {
     /// overlapping line is pushed below.
     #[serde(default)]
     pub full_width_block: bool,
+    /// Tight/through wrap contour (`wp:wrapPolygon`) already mapped to
+    /// pixels: `x` from the content-area left edge, `y` in the same space
+    /// as `topY`/`bottomY`. When present with at least three points, each
+    /// line's usable strips are the complement of the polygon's slice over
+    /// the line's Y interval, replacing the margins/segments above.
+    #[serde(default)]
+    pub polygon: Option<Vec<FloatPointIn>>,
+    /// Wrap distance expanding the polygon slice on the left.
+    #[serde(default)]
+    pub polygon_dist_left: f32,
+    /// Wrap distance expanding the polygon slice on the right.
+    #[serde(default)]
+    pub polygon_dist_right: f32,
+    /// OOXML `wrapText`: `left`/`right` keep text on that side only,
+    /// `largest` keeps the wider side per line, anything else (the schema
+    /// default `bothSides`) keeps every strip. Only read with `polygon`.
+    #[serde(default)]
+    pub wrap_text: Option<String>,
+}
+
+/// One wrap-polygon vertex in pixels.
+#[derive(Debug, Clone, Copy, Deserialize)]
+pub struct FloatPointIn {
+    pub x: f32,
+    pub y: f32,
 }
 
 /// Usable strip with a left offset and available width in pixels.
@@ -781,6 +806,31 @@ pub(super) fn validate_float_context(
                 segments.len(),
                 super::MAX_ZONE_SEGMENTS
             )));
+        }
+        let polygon = zone.polygon.as_deref().unwrap_or(&[]);
+        if polygon.len() > super::MAX_ZONE_POLYGON_POINTS {
+            return Err(MeasureError::Unsupported(format!(
+                "too many zone polygon points ({} > {})",
+                polygon.len(),
+                super::MAX_ZONE_POLYGON_POINTS
+            )));
+        }
+        for point in polygon {
+            if !(point.x.is_finite() && (-100_000.0..=100_000.0).contains(&point.x))
+                || !(point.y.is_finite() && point.y.abs() <= MAX_FLOAT_Y_PX)
+            {
+                return Err(MeasureError::Unsupported(
+                    "zone polygon point out of range".to_string(),
+                ));
+            }
+        }
+        for (name, v) in [
+            ("zone.polygonDistLeft", zone.polygon_dist_left),
+            ("zone.polygonDistRight", zone.polygon_dist_right),
+        ] {
+            if !(v.is_finite() && (-100_000.0..=100_000.0).contains(&v)) {
+                return Err(MeasureError::Unsupported(format!("{name} out of range")));
+            }
         }
         for seg in segments {
             for (name, v) in [

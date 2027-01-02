@@ -201,6 +201,33 @@ fn zone_in(zone: &FloatingZone) -> Option<FloatZoneIn> {
             ),
         },
         full_width_block: zone.full_width_block,
+        polygon: match &zone.polygon {
+            None => None,
+            Some(polygon) => Some(
+                polygon
+                    .points
+                    .iter()
+                    .map(|&(x, y)| {
+                        Some(ooxml_text::measure::FloatPointIn {
+                            x: finite(x)?,
+                            y: finite(y)?,
+                        })
+                    })
+                    .collect::<Option<Vec<_>>>()?,
+            ),
+        },
+        polygon_dist_left: zone
+            .polygon
+            .as_ref()
+            .map_or(0.0, |polygon| polygon.dist_left as f32),
+        polygon_dist_right: zone
+            .polygon
+            .as_ref()
+            .map_or(0.0, |polygon| polygon.dist_right as f32),
+        wrap_text: zone
+            .polygon
+            .as_ref()
+            .and_then(|polygon| polygon.wrap_text.clone()),
     })
 }
 
@@ -1458,6 +1485,7 @@ mod parity_tests {
             bottom_y: 40.0,
             segments: Vec::new(),
             full_width_block: false,
+            polygon: None,
         }];
         assert_parity(
             "zones",
@@ -1763,6 +1791,7 @@ mod parity_tests {
                     bottom_y: 60.0,
                     segments: Vec::new(),
                     full_width_block: full_width,
+                    polygon: None,
                 }]
             });
 
@@ -1981,6 +2010,7 @@ mod parity_tests {
                         bottom_y: zone[3],
                         segments: Vec::new(),
                         full_width_block: false,
+                        polygon: None,
                     }]
                 });
                 assert_eq!(

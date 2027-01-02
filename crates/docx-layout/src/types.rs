@@ -1273,6 +1273,9 @@ pub struct ShapeBlock {
     pub wrap_type: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub wrap_text: Option<String>,
+    /// `wp:wrapPolygon` points in authored coordinates (21600 = extent).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wrap_polygon: Option<Vec<Value>>,
     #[serde(
         default,
         skip_serializing_if = "Option::is_none",
@@ -1927,6 +1930,7 @@ impl PartialEq for ShapeBlock {
             position: _,
             wrap_type: _,
             wrap_text: _,
+            wrap_polygon: _,
             relative_height: _,
             behind_doc: _,
             decorative: _,
@@ -1958,6 +1962,7 @@ impl PartialEq for ShapeBlock {
             && self.wrap_distances == other.wrap_distances
             && self.position == other.position
             && self.wrap_type == other.wrap_type
+            && self.wrap_polygon == other.wrap_polygon
             && self.wrap_text == other.wrap_text
             && self.relative_height == other.relative_height
             && self.behind_doc == other.behind_doc

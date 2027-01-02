@@ -3652,8 +3652,11 @@ fn lower_image_values(
         flip_h,
         flip_v,
         rotation_bounds,
-        wrap_text: None,
-        wrap_polygon: None,
+        wrap_text: map_string(values, "wrapText"),
+        wrap_polygon: values
+            .get("wrapPolygon")
+            .and_then(any_json)
+            .and_then(|value| value.as_array().cloned()),
         allow_overlap: None,
         layout_in_cell: None,
         no_change_aspect: map_bool(values, "noChangeAspect"),
@@ -3886,6 +3889,7 @@ fn lower_shape_block<T: ReadTxn>(
             position: None,
             wrap_type: None,
             wrap_text: None,
+            wrap_polygon: None,
             relative_height: None,
             behind_doc: None,
             decorative: None,

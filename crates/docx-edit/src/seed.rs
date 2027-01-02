@@ -3550,6 +3550,7 @@ pub(crate) fn image_payload(image: &Value) -> JsonObject {
         "borderColorValue": nullish(field(outline, "color")),
         "borderStyle": border_style,
         "wrapText": wrap_text,
+        "wrapPolygon": nullish(field(wrap, "polygon")),
         "hlinkHref": nullish(field(Some(image), "hlinkHref")),
         "cropTop": nullish(field(field(Some(image), "crop"), "top")),
         "cropRight": nullish(field(field(Some(image), "crop"), "right")),

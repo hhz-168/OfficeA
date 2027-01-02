@@ -159,6 +159,17 @@ pub(crate) struct FloatStrip {
     pub(crate) available_width: f64,
 }
 
+/// A tight/through wrap contour in pixels: `points` use the zone's own
+/// coordinate space (`x` from the content-area left edge, `y` like
+/// `top_y`/`bottom_y`), so shifting a zone shifts the points with it.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct PolygonExclusion {
+    pub(crate) points: Vec<(f64, f64)>,
+    pub(crate) dist_left: f64,
+    pub(crate) dist_right: f64,
+    pub(crate) wrap_text: Option<String>,
+}
+
 #[derive(Clone, Debug)]
 pub(crate) struct FloatingZone {
     pub(crate) left_margin: f64,
@@ -169,6 +180,9 @@ pub(crate) struct FloatingZone {
     /// past it on both sides; empty means the side margins describe the zone.
     pub(crate) segments: Vec<FloatStrip>,
     pub(crate) full_width_block: bool,
+    /// Tight/through contour; when present it replaces the margins and
+    /// segments with a per-line polygon slice.
+    pub(crate) polygon: Option<PolygonExclusion>,
 }
 
 #[derive(Clone, Debug)]
@@ -1940,6 +1954,16 @@ impl FlowState {
                 active_zones.extend(zones.iter().map(|zone| FloatingZone {
                     top_y: zone.top_y + *cumulative_y,
                     bottom_y: zone.bottom_y + *cumulative_y,
+                    polygon: zone.polygon.as_ref().map(|polygon| {
+                        PolygonExclusion {
+                            points: polygon
+                                .points
+                                .iter()
+                                .map(|&(x, y)| (x, y + *cumulative_y))
+                                .collect(),
+                            ..polygon.clone()
+                        }
+                    }),
                     ..zone.clone()
                 }));
             } else {
@@ -2023,6 +2047,7 @@ impl FlowState {
                     bottom_y: (band.bottom + *cumulative_y).min(MAX_COLUMN_ZONE_Y),
                     segments: Vec::new(),
                     full_width_block: false,
+                    polygon: None,
                 }
             }));
             local_zones.as_slice()
@@ -2098,6 +2123,7 @@ impl FloatingZone {
             && self.top_y.to_bits() == other.top_y.to_bits()
             && self.bottom_y.to_bits() == other.bottom_y.to_bits()
             && self.full_width_block == other.full_width_block
+            && self.polygon == other.polygon
             && self.segments.len() == other.segments.len()
             && self
                 .segments
@@ -2526,16 +2552,39 @@ fn float_zone_available_width(y: f64, height: f64, zones: &[FloatingZone], base_
         if zone.full_width_block {
             return 0.0;
         }
-        if zone.segments.is_empty() {
+        if zone.polygon.is_none() && zone.segments.is_empty() {
             left = left.max(zone.left_margin);
             right = right.max(zone.right_margin);
             continue;
         }
-        let zone_strips: Vec<(f64, f64)> = zone
-            .segments
+        let zone_strips: Vec<(f64, f64)> = match &zone.polygon {
+            Some(polygon) => ooxml_text::measure::polygon_line_segments(
+                &polygon
+                    .points
+                    .iter()
+                    .map(|&(x, y)| (x as f32, y as f32))
+                    .collect::<Vec<_>>(),
+                polygon.dist_left as f32,
+                polygon.dist_right as f32,
+                polygon.wrap_text.as_deref(),
+                y as f32,
+                (y + height) as f32,
+                base_width as f32,
+            )
             .iter()
-            .map(|strip| (strip.left_offset, strip.left_offset + strip.available_width))
-            .collect();
+            .map(|strip| {
+                (
+                    strip.left_offset as f64,
+                    strip.left_offset as f64 + strip.available_width as f64,
+                )
+            })
+            .collect(),
+            None => zone
+                .segments
+                .iter()
+                .map(|strip| (strip.left_offset, strip.left_offset + strip.available_width))
+                .collect(),
+        };
         strips = Some(match strips {
             None => zone_strips,
             Some(acc) => acc
@@ -3732,6 +3781,7 @@ fn extract_frame_zone(
                 bottom_y,
                 segments: Vec::new(),
                 full_width_block,
+                polygon: None,
             },
             anchor_block_index: block_index,
             margin_relative: true,
@@ -3849,6 +3899,38 @@ fn extract_shape_zone(
             (right.max(0.0), 0.0)
         }
     };
+    let polygon = if full_width_block && shape.wrap_type.as_deref() == Some("topAndBottom") {
+        None
+    } else {
+        let transform = shape.transform.as_ref();
+        wrap_polygon_exclusion(
+            shape.wrap_polygon.as_ref(),
+            shape.wrap_type.as_deref(),
+            shape.wrap_text.as_deref(),
+            x,
+            y,
+            shape.width,
+            shape.height,
+            distances.map_or(0.0, |d| d.left),
+            distances.map_or(0.0, |d| d.right),
+            transform
+                .and_then(|t| t.get("flipH"))
+                .and_then(Value::as_bool)
+                .unwrap_or(false),
+            transform
+                .and_then(|t| t.get("flipV"))
+                .and_then(Value::as_bool)
+                .unwrap_or(false),
+            transform
+                .and_then(|t| t.get("rotation"))
+                .and_then(Value::as_f64),
+        )
+    };
+    let (left_margin, right_margin, segments, full_width_block) = if polygon.is_some() {
+        (0.0, 0.0, Vec::new(), false)
+    } else {
+        (left_margin, right_margin, segments, full_width_block)
+    };
     zones.push(AnchoredFloatingZone {
         zone: FloatingZone {
             left_margin,
@@ -3857,6 +3939,7 @@ fn extract_shape_zone(
             bottom_y,
             segments,
             full_width_block,
+            polygon,
         },
         anchor_block_index: block_index,
         margin_relative: is_margin_relative(Some(position)),
@@ -3897,7 +3980,7 @@ fn extract_image_zones(
                 .and_then(|value| value.pos_offset)
                 .map_or(0.0, emu_to_pixels)
         };
-        let (left_margin, right_margin, full_width_block) =
+        let (left_margin, right_margin, full_width_block, float_x) =
             if let (Some(frame), Some(page)) = (horizontal_frame, page_geometry) {
                 let geom = crate::display_list::PageFloatGeom {
                     page_width: frame_page_width.unwrap_or(page.page_width),
@@ -3923,7 +4006,7 @@ fn extract_image_zones(
                     && x - dist_left <= 0.0
                     && x + image.width + dist_right >= content_width
                 {
-                    (0.0, 0.0, true)
+                    (0.0, 0.0, true, Some(x))
                 } else {
                     let (left, right) = if x + image.width / 2.0 < content_width / 2.0 {
                         (x + image.width + dist_right, 0.0)
@@ -3931,10 +4014,10 @@ fn extract_image_zones(
                         (0.0, content_width - x + dist_left)
                     };
                     let (left, right) = clamp_margins(left, right, content_width);
-                    (left, right, false)
+                    (left, right, false, Some(x))
                 }
             } else {
-                anchored_margins(
+                anchored_margins_x(
                     image.position.as_ref(),
                     image.css_float.as_deref(),
                     image.width,
@@ -3943,7 +4026,31 @@ fn extract_image_zones(
                     content_width,
                 )
             };
-        if left_margin <= 0.0 && right_margin <= 0.0 && !full_width_block {
+        // Tight/through with a contour: per-line polygon slices replace the
+        // bounding-rectangle margins (and a full-width rectangle verdict —
+        // the contour may still leave room beside it on some lines).
+        let polygon = float_x.and_then(|x| {
+            wrap_polygon_exclusion(
+                image.wrap_polygon.as_ref(),
+                image.wrap_type.as_deref(),
+                image.wrap_text.as_deref(),
+                x,
+                top_y,
+                image.width,
+                image.height,
+                image.dist_left.unwrap_or(12.0),
+                image.dist_right.unwrap_or(12.0),
+                image.flip_h.unwrap_or(false),
+                image.flip_v.unwrap_or(false),
+                image.rotation_deg,
+            )
+        });
+        let (left_margin, right_margin, full_width_block) = if polygon.is_some() {
+            (0.0, 0.0, false)
+        } else {
+            (left_margin, right_margin, full_width_block)
+        };
+        if polygon.is_none() && left_margin <= 0.0 && right_margin <= 0.0 && !full_width_block {
             continue;
         }
         zones.push(AnchoredFloatingZone {
@@ -3954,6 +4061,7 @@ fn extract_image_zones(
                 bottom_y: top_y + image.height + image.dist_bottom.unwrap_or(0.0),
                 segments: Vec::new(),
                 full_width_block,
+                polygon,
             },
             anchor_block_index: block_index,
             margin_relative: is_margin_relative(image.position.as_ref()),
@@ -4116,6 +4224,7 @@ fn table_floating_zone_at_x(
         bottom_y: top_y + measure.total_height + floating.bottom_from_text.unwrap_or(0.0),
         segments: Vec::new(),
         full_width_block: false,
+        polygon: None,
     }
 }
 
@@ -4156,6 +4265,7 @@ fn extract_text_box_zone(
                 bottom_y,
                 segments: Vec::new(),
                 full_width_block: true,
+                polygon: None,
             },
             anchor_block_index: block_index,
             margin_relative,
@@ -4187,6 +4297,7 @@ fn extract_text_box_zone(
             bottom_y: top_y + height + text_box.dist_bottom.unwrap_or(0.0),
             segments: Vec::new(),
             full_width_block,
+            polygon: None,
         },
         anchor_block_index: block_index,
         margin_relative,
@@ -4196,6 +4307,76 @@ fn extract_text_box_zone(
 /// Side margins for a wrapped float, plus whether its exclusion covers the
 /// whole column, leaving no strip to wrap into: lines then drop below it
 /// instead of running under it.
+/// The pixel contour of a tight/through float, when it carries a usable
+/// `wp:wrapPolygon`. Authored coordinates are relative to the shape extent
+/// with 21600 spanning the full width/height (ECMA-376 `CT_WrapPath`), so a
+/// point maps to `origin + coord / 21600 * extent`. Coordinates outside
+/// 0..=21600 are kept — Word writes them for contours reaching past the
+/// bounding box. A rotated float's contour rotates with it, which the
+/// axis-aligned slice cannot express, so rotation falls back to the
+/// rectangle zone; flips mirror the points instead.
+#[allow(clippy::too_many_arguments)]
+fn wrap_polygon_exclusion(
+    polygon: Option<&Vec<Value>>,
+    wrap_type: Option<&str>,
+    wrap_text: Option<&str>,
+    origin_x: f64,
+    origin_y: f64,
+    width: f64,
+    height: f64,
+    dist_left: f64,
+    dist_right: f64,
+    flip_h: bool,
+    flip_v: bool,
+    rotation_deg: Option<f64>,
+) -> Option<PolygonExclusion> {
+    if !matches!(wrap_type, Some("tight" | "through")) || width <= 0.0 || height <= 0.0 {
+        return None;
+    }
+    if rotation_deg.is_some_and(|deg| deg.is_finite() && deg.rem_euclid(360.0) > 0.001) {
+        return None;
+    }
+    let authored = polygon?;
+    if authored.len() < 3 || authored.len() > 2048 {
+        return None;
+    }
+    let mut points = Vec::with_capacity(authored.len());
+    for point in authored {
+        let x = point.get("x").and_then(Value::as_f64)?;
+        let y = point.get("y").and_then(Value::as_f64)?;
+        if !x.is_finite() || !y.is_finite() || x.abs() > 1_000_000.0 || y.abs() > 1_000_000.0 {
+            return None;
+        }
+        let x = if flip_h { 21600.0 - x } else { x };
+        let y = if flip_v { 21600.0 - y } else { y };
+        points.push((
+            origin_x + x / 21600.0 * width,
+            origin_y + y / 21600.0 * height,
+        ));
+    }
+    let (mut min_x, mut max_x, mut min_y, mut max_y) = (
+        f64::INFINITY,
+        f64::NEG_INFINITY,
+        f64::INFINITY,
+        f64::NEG_INFINITY,
+    );
+    for &(x, y) in &points {
+        min_x = min_x.min(x);
+        max_x = max_x.max(x);
+        min_y = min_y.min(y);
+        max_y = max_y.max(y);
+    }
+    if max_x - min_x <= 0.0 || max_y - min_y <= 0.0 {
+        return None;
+    }
+    Some(PolygonExclusion {
+        points,
+        dist_left: dist_left.max(0.0),
+        dist_right: dist_right.max(0.0),
+        wrap_text: wrap_text.map(str::to_owned),
+    })
+}
+
 fn anchored_margins(
     position: Option<&ImageRunPosition>,
     css_float: Option<&str>,
@@ -4204,6 +4385,27 @@ fn anchored_margins(
     dist_right: f64,
     content_width: f64,
 ) -> (f64, f64, bool) {
+    let (left, right, full, _) = anchored_margins_x(
+        position,
+        css_float,
+        width,
+        dist_left,
+        dist_right,
+        content_width,
+    );
+    (left, right, full)
+}
+
+/// [`anchored_margins`] plus the float's resolved left edge, when the
+/// position determines one.
+fn anchored_margins_x(
+    position: Option<&ImageRunPosition>,
+    css_float: Option<&str>,
+    width: f64,
+    dist_left: f64,
+    dist_right: f64,
+    content_width: f64,
+) -> (f64, f64, bool, Option<f64>) {
     let horizontal = position.and_then(|value| value.horizontal.as_ref());
     let (left, right, x) = if horizontal.and_then(|value| value.align.as_deref()) == Some("left") {
         (width + dist_right, 0.0, Some(0.0))
@@ -4231,10 +4433,10 @@ fn anchored_margins(
         && x - dist_left <= 0.0
         && x + width + dist_right >= content_width
     {
-        return (0.0, 0.0, true);
+        return (0.0, 0.0, true, Some(x));
     }
     let (left, right) = clamp_margins(left, right, content_width);
-    (left, right, false)
+    (left, right, false, x)
 }
 
 fn clamp_margins(left: f64, right: f64, content_width: f64) -> (f64, f64) {
@@ -10748,6 +10950,64 @@ mod tests {
             );
         }
     }
+    #[test]
+    fn a_tight_image_polygon_excludes_per_line_not_by_its_rectangle() {
+        let paragraph = |wrap_type: &str, polygon: Value| -> ParagraphBlock {
+            serde_json::from_value(json!({
+                "id": "p",
+                "runs": [{"kind": "image", "src": "image", "width": 200, "height": 100,
+                          "wrapType": wrap_type, "wrapText": "bothSides",
+                          "wrapPolygon": polygon,
+                          "distLeft": 0, "distRight": 0, "distTop": 0, "distBottom": 0,
+                          "position": {"horizontal": {"relativeTo": "margin", "align": "left"},
+                                       "vertical": {"relativeTo": "paragraph", "posOffset": 0}}}]
+            }))
+            .unwrap()
+        };
+        // Authored triangle: apex at the top-left, full width at the bottom.
+        let triangle = json!([{"x": 0, "y": 0}, {"x": 21600, "y": 21600}, {"x": 0, "y": 21600}]);
+        let mut zones = Vec::new();
+        extract_image_zones(
+            &paragraph("tight", triangle.clone()),
+            0,
+            600.0,
+            None,
+            None,
+            None,
+            &mut zones,
+        );
+        assert_eq!(zones.len(), 1);
+        let zone = &zones[0].zone;
+        let polygon = zone.polygon.as_ref().expect("polygon zone");
+        assert_eq!(
+            polygon.points,
+            vec![(0.0, 0.0), (200.0, 100.0), (0.0, 100.0)]
+        );
+        // Near the apex a line keeps 580px; near the base only 400px. The
+        // bounding rectangle would leave 400px on both lines.
+        let top = float_zone_available_width(0.0, 10.0, std::slice::from_ref(zone), 600.0);
+        let bottom = float_zone_available_width(90.0, 10.0, std::slice::from_ref(zone), 600.0);
+        assert_eq!((top, bottom), (580.0, 400.0));
+
+        // Square wrap ignores the polygon, and tight without one keeps the
+        // rectangle margin: documents without a contour are unchanged.
+        for (wrap_type, polygon) in [("square", triangle), ("tight", Value::Null)] {
+            let mut zones = Vec::new();
+            extract_image_zones(
+                &paragraph(wrap_type, polygon),
+                0,
+                600.0,
+                None,
+                None,
+                None,
+                &mut zones,
+            );
+            assert_eq!(zones.len(), 1, "{wrap_type}");
+            assert!(zones[0].zone.polygon.is_none(), "{wrap_type}");
+            assert_eq!(zones[0].zone.left_margin, 200.0, "{wrap_type}");
+        }
+    }
+
     /// A stale `w:gridCol` must not force a wrap: the heading in
     /// `oxi-en-administrative-04` fits one line in Word only because Word
     /// re-measures the `auto` column the declared grid left 5.84px short.

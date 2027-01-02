@@ -286,6 +286,10 @@ fn lower_shape(
         }),
         wrap_type: field(shape, "wrap").and_then(|wrap| string(wrap, "type")),
         wrap_text: field(shape, "wrap").and_then(|wrap| string(wrap, "wrapText")),
+        wrap_polygon: field(shape, "wrap")
+            .and_then(|wrap| field(wrap, "polygon"))
+            .and_then(Value::as_array)
+            .cloned(),
         relative_height: field(shape, "relativeHeight")
             .and_then(Value::as_f64)
             .map(|height| height.max(0.0) as u64)
