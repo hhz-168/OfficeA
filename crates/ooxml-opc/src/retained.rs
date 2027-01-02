@@ -2,7 +2,10 @@ use std::collections::HashSet;
 use std::io::{Cursor, Read};
 use std::sync::Arc;
 
-use crate::{MAX_ENTRY_COUNT, MAX_TOTAL_UNCOMPRESSED_BYTES, normalized_security_path};
+use crate::{
+    MAX_ENTRY_COUNT, MAX_TOTAL_UNCOMPRESSED_BYTES, normalized_security_path,
+    read_tolerating_bad_crc,
+};
 
 /// The most a read reserves before the part's bytes arrive.
 const PREALLOCATED: u64 = 32 * 1024 * 1024;
@@ -166,9 +169,7 @@ impl RetainedPackage {
         let entry = archive
             .by_index(part.index)
             .map_err(|e| format!("bad zip entry {}: {e}", part.name))?;
-        entry
-            .take(limit)
-            .read_to_end(out)
+        read_tolerating_bad_crc(entry.take(limit), out, part.size)
             .map_err(|e| format!("read failed for {}: {e}", part.name))?;
         Ok(())
     }

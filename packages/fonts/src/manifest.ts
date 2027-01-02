@@ -448,6 +448,11 @@ export const WORD_FAMILY_ALIASES: Record<string, string> = {
   'liberation sans': 'arial',
   'nimbus sans': 'arial',
   'helvetica neue': 'arial',
+  // Office's own Arial/Cambria variants, laid out against the base metrics.
+  'arial nova': 'arial',
+  'arial nova cond': 'arial',
+  'arial unicode ms': 'arial',
+  'cambria math': 'cambria',
   carlito: 'calibri',
   tinos: 'times new roman',
   'liberation serif': 'times new roman',

@@ -141,10 +141,7 @@ pub fn unzip_parts_where(
             remaining,
         );
         let mut buf = Vec::with_capacity(capacity);
-        entry
-            .by_ref()
-            .take(remaining + 1)
-            .read_to_end(&mut buf)
+        read_tolerating_bad_crc(entry.by_ref().take(remaining + 1), &mut buf, declared)
             .map_err(|e| format!("read failed for {name}: {e}"))?;
         if buf.len() as u64 > remaining {
             return Err(format!("inflated size exceeds {budget} bytes"));
@@ -157,6 +154,27 @@ pub fn unzip_parts_where(
     }
 
     Ok(parts)
+}
+
+/// Office opens packages whose entries carry a wrong CRC-32 when the inflated
+/// bytes are complete, so a checksum error at exactly the declared size is
+/// not a read failure. Any other error, or a short read, still fails.
+pub(crate) fn read_tolerating_bad_crc(
+    mut reader: impl Read,
+    buf: &mut Vec<u8>,
+    declared: u64,
+) -> std::io::Result<()> {
+    match reader.read_to_end(buf) {
+        Ok(_) => Ok(()),
+        Err(error)
+            if buf.len() as u64 == declared
+                && error.kind() == std::io::ErrorKind::InvalidData
+                && error.to_string().contains("checksum") =>
+        {
+            Ok(())
+        }
+        Err(error) => Err(error),
+    }
 }
 
 /// Write `(path, bytes)` entries into a deflated zip, in the given order.
@@ -727,6 +745,22 @@ mod tests {
         ] {
             assert!(!SourceContainer::new(bytes).holds_exactly(names(&parts)));
         }
+    }
+
+    #[test]
+    fn a_wrong_entry_crc_still_reads_the_complete_part() {
+        let mut zipped = rezip_parts(&sample()).expect("rezip");
+        // Corrupt the first entry's CRC in both headers, as some producers do.
+        zipped[14] ^= 0xff;
+        let central = zipped
+            .windows(4)
+            .position(|window| window == [0x50, 0x4b, 0x01, 0x02])
+            .expect("central directory");
+        zipped[central + 16] ^= 0xff;
+        assert_eq!(unzip_parts(&zipped).expect("unzip"), sample());
+        let retained =
+            RetainedPackage::new(std::sync::Arc::from(zipped)).expect("retained package");
+        assert_eq!(retained.read(0).expect("read"), sample()[0].1);
     }
 
     #[test]

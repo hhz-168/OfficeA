@@ -268,7 +268,7 @@ const WINGDINGS: [(u8, char); 22] = [
     (0xA7, '▪'), // square4
     (0xA8, '□'), // box2
     (0xD7, '◄'), // head2left
-    (0xD8, '►'), // head2right
+    (0xD8, '➢'), // head2right
     (0xD9, '▲'), // head2up
     (0xFB, '✗'), // ballot X
     (0xFC, '✓'), // checkmark

@@ -90,14 +90,23 @@ slides):
 
 | Engine | SSIM median | SSIM p10 | Page-count agreement |
 |---|---|---|---|
-| OfficeA (this fork) | **0.9375** | **0.8716** | **100%** |
+| OfficeA (this fork) | **0.9375** | **0.8760** | **100%** |
 | OnlyOffice | 0.9370 | 0.7980 | 100% |
 | LibreOffice | 0.8657 | 0.6955 | 97% |
 
-Paired per document, OfficeA wins 51, ties 4, and loses 45 against
+Paired per document, OfficeA wins 50, ties 4, and loses 46 against
 OnlyOffice. Datetime fields are evaluated as of the oracle render date
 for scoring; OnlyOffice's scores reflect its own conversion date, which
 is unknown, so the pairing carries that asymmetry.
+
+A separate 100-presentation holdout set that was not used for
+development did not reproduce the lead: on the 99 without hidden
+slides, OnlyOffice's median was 0.9348 against this fork's 0.9320,
+paired 39 wins, 3 ties, and 57 losses (same oracle, SSIM, and datetime
+conditions; the one hidden-slide presentation is excluded because
+OnlyOffice includes hidden slides). Fixes since that measurement were
+developed against that holdout, so it no longer counts as unseen; a
+fresh holdout is needed before claiming the lead generalises.
 
 Known limitations: the Word oracle is a single Word for Mac build
 (Windows Word pagination may differ systematically); the public corpora

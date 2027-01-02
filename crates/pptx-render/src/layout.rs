@@ -59,7 +59,6 @@ mod pattern;
 use pattern::{Hatch, MAX_HATCH_COMMANDS, PatternPaint};
 
 const EMU_PER_CSS_PIXEL: f32 = 9_525.0;
-const EMU_PER_POINT: f64 = 12_700.0;
 const CSS_PIXELS_PER_POINT: f64 = 96.0 / 72.0;
 const PICTURE_FILL: &str = "picture";
 const LINE_END_MIN_BASE_PX: f32 = 0.7 / 25.4 * 96.0;
@@ -9486,9 +9485,7 @@ fn emu_to_px(value: i64) -> f32 {
     safe_geometry(value as f32 / EMU_PER_CSS_PIXEL)
 }
 
-/// A slide's page box is a whole number of points, the unit PowerPoint
-/// exports and prints it in, so the extent snaps there before the px scale.
-/// a slide is white paper, so a background the deck made fully transparent is
+/// A slide is white paper, so a background the deck made fully transparent is
 /// not a hole onto whatever is behind it.
 fn is_invisible(paint: &Paint) -> bool {
     fn clear(color: &str) -> bool {
@@ -9500,8 +9497,16 @@ fn is_invisible(paint: &Paint) -> bool {
     }
 }
 
+/// The page box PowerPoint exports: its PDF page box quantises the authored
+/// extent to a 1/600-inch grid (an A4 slide exports 842.04 x 595.56 pt), so
+/// snapping to whole points moves the right and bottom edges by up to a
+/// device pixel.
 fn slide_extent_px(value: i64) -> f32 {
-    safe_geometry(((value as f64 / EMU_PER_POINT).round() * CSS_PIXELS_PER_POINT) as f32)
+    const EMU_PER_600TH_INCH: f64 = 1_524.0;
+    safe_geometry(
+        ((value as f64 / EMU_PER_600TH_INCH).round() * EMU_PER_600TH_INCH
+            / f64::from(EMU_PER_CSS_PIXEL)) as f32,
+    )
 }
 
 fn safe_geometry(value: f32) -> f32 {
@@ -10436,14 +10441,15 @@ mod tests {
 
     #[test]
     fn a_slide_extent_matches_the_page_powerpoint_exports() {
-        let page_px = |emu| (f64::from(slide_extent_px(emu)) * 150.0 / 96.0).ceil() as u32;
+        let page_px = |emu| (slide_extent_px(emu) * (150.0 / 96.0)).ceil() as u32;
         for (emu, px, dots) in [
             (12_192_000, 1280.0, 2000),
             (6_858_000, 720.0, 1125),
-            (10_691_813, 1122.6666, 1755),
-            (7_559_675, 793.3333, 1240),
-            (7_556_500, 793.3333, 1240),
-            (10_693_400, 1122.6666, 1755),
+            (10_691_813, 1122.56, 1755),
+            (7_559_675, 793.6, 1240),
+            (7_556_500, 793.28, 1240),
+            (10_693_400, 1122.72, 1755),
+            (7_562_850, 794.08, 1241),
         ] {
             assert!((slide_extent_px(emu) - px).abs() < 0.001, "{emu}");
             assert_eq!(page_px(emu), dots, "{emu}");
